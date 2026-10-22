@@ -50,7 +50,8 @@ export type WorkbenchDataView =
   | 'genealogy'
   | 'ruin'
   | 'biography'
-  | 'settings';
+  | 'settings'
+  | 'alchemy';
 
 export interface WorkbenchDataChangedDetail {
   views: WorkbenchDataView[];
@@ -69,7 +70,8 @@ export interface WorkbenchDataChangedDetail {
     | 'biography-references'
     | 'butterfly-deleted'
     | 'butterfly-retried'
-    | 'canon-memory-refreshed';
+    | 'canon-memory-refreshed'
+    | 'alchemy-changed';
 }
 
 export interface WorkbenchStatusDetail {
@@ -117,6 +119,7 @@ export interface GenealogyCharacterOption {
 }
 
 export interface EyonHistoryWorkbenchFacade {
+  alchemy?: import('../alchemy/contracts.ts').AlchemyWorkbenchApi;
   version: string;
   contextRevision?: number;
   /** 只展开工作台可见文本中的动态宿主宏；不修改存储或聊天正文。 */

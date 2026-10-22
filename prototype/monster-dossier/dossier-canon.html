@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚嗣王庭 · 因果档案</title>
+<style>
+  /* 令牌：工作台 appearance.ts + 王庭典籍 */
+  :root{
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-read:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+    --font-prose:"EyonCourtKai","LXGW ZhenKai","Kaiti SC",STKaiti,KaiTi,serif;
+    --r:10px;
+  }
+  :root[data-theme="light"]{
+    --bg:#e3dde9;
+    --paper:#f4eee6; --paper-2:#efe7db; --paper-edge:#cbb996;
+    --ink:#403441; --ink-soft:#6c5f6b; --mute:#8d7f86;
+    --gold:#9b825f; --gold-2:#b9a17d; --gold-3:#735f42;
+    --seal:#96322c;
+    --rule:rgba(120,95,50,.30); --rule-soft:rgba(120,95,50,.14);
+    --shadow:0 30px 70px -38px rgba(46,26,66,.55);
+  }
+  :root[data-theme="dark"]{
+    --bg:#100d17;
+    --paper:#201b2b; --paper-2:#1a1522; --paper-edge:#51445f;
+    --ink:#ece7ee; --ink-soft:#c8c0ce; --mute:#948b9b;
+    --gold:#b49c78; --gold-2:#c6b08e; --gold-3:#8a7556;
+    --seal:#b5453f;
+    --rule:rgba(180,156,120,.30); --rule-soft:rgba(180,156,120,.14);
+    --shadow:0 30px 70px -38px rgba(0,0,0,.8);
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;padding:30px 24px 44px;background:var(--bg);color:var(--ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased;display:flex;justify-content:center;align-items:flex-start}
+
+  .spread{position:relative;width:min(1180px,100%);display:grid;grid-template-columns:432px minmax(0,1fr);background:var(--paper);border:1px solid var(--paper-edge);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow)}
+  .spread::after{content:"";position:absolute;top:0;bottom:0;left:432px;width:1px;background:var(--rule);box-shadow:14px 0 26px -16px rgba(0,0,0,.35)}
+  .page{position:relative;padding:38px 40px 26px;display:flex;flex-direction:column}
+
+  /* ── 版框 ── */
+  .frame{position:absolute;inset:14px;border:1px solid var(--rule);border-radius:3px;pointer-events:none}
+  .frame::before{content:"";position:absolute;inset:5px;border:1px solid var(--rule-soft)}
+  .corner{position:absolute;width:26px;height:26px;color:var(--gold);opacity:.55}
+  .corner.tl{top:2px;left:2px}
+  .corner.tr{top:2px;right:2px;transform:scaleX(-1)}
+  .corner.bl{bottom:2px;left:2px;transform:scaleY(-1)}
+  .corner.br{bottom:2px;right:2px;transform:scale(-1,-1)}
+  .cloud{position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:76px;height:14px;color:var(--gold);opacity:.5;background:var(--paper)}
+
+  /* ── 界行 ── */
+  .cols-ruled{background-image:repeating-linear-gradient(90deg,transparent 0 31px,var(--rule-soft) 31px 32px);background-size:32px 100%}
+
+  /* ── 左页 ── */
+  .cover{padding-left:56px}
+  .bookmark{position:absolute;left:22px;top:40px;bottom:40px;width:1px;background:var(--rule-soft)}
+  .wave{writing-mode:vertical-rl;position:absolute;left:30px;top:44px;height:150px;padding:2px 0;font:500 11px/1 var(--font-ui);letter-spacing:.34em;color:var(--gold);border-right:1px solid var(--rule);padding-right:9px}
+
+  .title-slip{margin:0 0 0 10px}
+  .title-slip h1{margin:0;font:600 30px/1.34 var(--font-read);letter-spacing:.06em}
+  .title-slip .tier{margin:10px 0 0;font:500 10.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--mute)}
+  .title-slip .tier b{color:var(--gold);font-weight:600}
+
+  .flourish{display:block;width:100%;height:22px;margin:22px 0 0;color:var(--gold);opacity:.62}
+
+  .omen{margin:24px 0 0;padding:0 0 0 18px;position:relative;font:400 19px/2.05 var(--font-prose);color:var(--ink)}
+  .omen::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:2px;background:linear-gradient(180deg,var(--gold),transparent)}
+  .omen .q{color:var(--gold);opacity:.6}
+
+  .cover-foot{margin-top:auto;padding-top:30px;display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:18px;align-items:end}
+  .rubric{font:400 12.5px/1.8 var(--font-prose);color:var(--seal);opacity:.88}
+  .rubric .by{display:block;margin-top:6px;font:500 10px/1.6 var(--font-ui);letter-spacing:.2em;opacity:.8}
+  .seal{width:76px;height:76px;transform:rotate(-5deg) translateY(-10px);opacity:.9}
+
+  /* ── 右页 ── */
+  .back{padding-left:64px}
+  .gutter{position:absolute;left:22px;top:38px;bottom:26px;width:26px;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .gutter .fishtail{width:20px;height:34px;color:var(--gold);opacity:.6}
+  .gutter .num{writing-mode:vertical-rl;font:500 11px/1 var(--font-ui);letter-spacing:.22em;color:var(--ink-soft);margin-top:auto}
+  .gutter::before{content:"";position:absolute;left:13px;top:0;bottom:0;width:1px;background:var(--rule-soft)}
+
+  .back-head{display:flex;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+  .back-head .k{font:600 10.5px/1 var(--font-ui);letter-spacing:.26em;color:var(--gold)}
+  .back-head .v{font:400 14px/1 var(--font-read)}
+  .back-head .r{margin-left:auto;font:500 10.5px/1 var(--font-ui);letter-spacing:.12em;color:var(--mute)}
+
+  .src{margin:16px 0 0}
+  .src .floor{display:inline-block;padding:5px 10px;border:1px solid var(--rule);border-radius:20px;font:500 10px/1 var(--font-ui);letter-spacing:.18em;color:var(--gold)}
+  .src blockquote{margin:10px 0 0;font:400 15.5px/1.95 var(--font-prose)}
+
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:0 30px;margin:14px 0 0}
+  .field{padding:13px 0 0;border-top:1px solid var(--rule-soft)}
+  .field h3{margin:0 0 6px;font:600 10px/1 var(--font-ui);letter-spacing:.26em;color:var(--mute)}
+  .field p{margin:0;font:400 14px/1.9 var(--font-prose)}
+  .signs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+  .signs span{padding:3px 8px;border:1px solid var(--rule-soft);border-radius:3px;font:400 11.5px/1.4 var(--font-ui);color:var(--mute)}
+  .voices{display:grid;gap:8px}
+  .voice{border-left:2px solid var(--rule);padding:2px 0 2px 11px}
+  .voice .who{display:block;font:600 10.5px/1.5 var(--font-ui);letter-spacing:.14em;color:var(--gold)}
+  .voice p{margin:2px 0 0;font:400 13px/1.75 var(--font-prose);color:var(--ink-soft)}
+
+  /* 能力与战利品 */
+  .lower{margin:18px 0 0;padding:14px 0 0;border-top:1px solid var(--rule)}
+  .lower h3{margin:0 0 8px;font:600 10px/1 var(--font-ui);letter-spacing:.26em;color:var(--mute)}
+  .abilities{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+  .ability{padding:8px 0 0;border-top:1px solid var(--rule-soft)}
+  .ability:first-child,.ability:nth-child(2){border-top:0;padding-top:0}
+  .ability .name{display:flex;align-items:baseline;gap:8px;font:600 13.5px/1.4 var(--font-read)}
+  .ability .name i{font:400 10px/1 Georgia,serif;color:var(--gold);font-style:normal}
+  .ability p{margin:3px 0 0;font:400 12.5px/1.8 var(--font-prose);color:var(--ink-soft)}
+  .ability .c{display:block;margin-top:3px;color:var(--gold);font:400 11.5px/1.7 var(--font-ui)}
+
+  table.rewards{width:100%;border-collapse:collapse;margin:6px 0 0}
+  table.rewards th{text-align:left;padding:0 6px 6px;border-bottom:1px solid var(--rule-soft);font:600 9.5px/1 var(--font-ui);letter-spacing:.2em;color:var(--mute)}
+  table.rewards td{padding:7px 6px;border-bottom:1px solid var(--rule-soft);font:400 12.5px/1.65 var(--font-prose);vertical-align:top}
+  table.rewards tr:last-child td{border-bottom:0}
+  table.rewards .name{font-weight:600;white-space:nowrap}
+  table.rewards .cat{color:var(--gold);font:600 10px/1 var(--font-ui);letter-spacing:.1em;white-space:nowrap}
+  .pips{display:inline-flex;gap:3px;vertical-align:-1px;margin-right:5px}
+  .pips i{width:5px;height:5px;background:var(--gold);transform:rotate(45deg);display:block;opacity:.85}
+
+  .back-foot{margin-top:22px;display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--rule);font:500 10px/1 var(--font-ui);letter-spacing:.2em;color:var(--mute)}
+  .back-foot .line{flex:1;height:1px;background:var(--rule-soft)}
+
+  @media (max-width:860px){
+    body{padding:12px 10px 26px}
+    .spread{grid-template-columns:1fr;width:100%}
+    .spread::after{display:none}
+    .page{padding:26px 20px 22px}
+    .cover{padding-left:44px}
+    .bookmark{left:16px;top:24px;bottom:24px}
+    .wave{left:22px;top:28px;height:auto}
+    .title-slip h1{font-size:24px}
+    .omen{font-size:16px;line-height:1.95}
+    .cover-foot{grid-template-columns:1fr;gap:14px}
+    .seal{width:64px;height:64px}
+    .back{padding-left:46px}
+    .gutter{left:14px;top:22px;bottom:20px}
+    .fields{grid-template-columns:1fr}
+    .abilities{grid-template-columns:1fr}
+    .ability:nth-child(2){border-top:1px solid var(--rule-soft);padding-top:8px}
+    .back-head{flex-wrap:wrap;gap:6px 10px}
+    .back-head .r{flex-basis:100%;margin-left:0}
+    table.rewards thead{display:none}
+    table.rewards tr{display:block;padding:8px 0;border-bottom:1px solid var(--rule-soft)}
+    table.rewards tr:last-child{border-bottom:0}
+    table.rewards td{display:inline-block;border:0;padding:0 10px 0 0}
+    table.rewards td:last-child{display:block;padding:4px 0 0}
+    table.rewards .cat{color:var(--gold)}  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 共用纹样 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="corner-orn">
+      <path d="M2 24V2h22" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M7 24V7h17" fill="none" stroke="currentColor" stroke-width="1" opacity=".8"/>
+      <path d="M2 2c7 0 11 2 14 6s4 8 4 13" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".9"/>
+      <path d="M11 2c0 6 3 10 8 12 4 2 8 2 12 2" fill="none" stroke="currentColor" stroke-width=".8" opacity=".55"/>
+    </g>
+    <g id="cloud-orn">
+      <path d="M2 12c3-7 9-7 12-1 3-6 9-6 12 0 3-5 9-5 12 1 3-5 9-5 12 0 3-6 9-6 12 1" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M38 2v10" stroke="currentColor" stroke-width="1"/>
+    </g>
+    <g id="fishtail">
+      <path d="M10 1v32M2 6l8 7-8 7M18 6l-8 7 8 7" fill="none" stroke="currentColor" stroke-width="1.2"/>
+    </g>
+    <g id="divider-orn">
+      <path d="M-92 12H-14M14 12H92" fill="none" stroke="currentColor" stroke-width="1"/>
+      <path d="M-14 12q-9-9-16-2 5 7 16 2M14 12q9-9 16-2-5 7-16 2" fill="none" stroke="currentColor" stroke-width="1"/>
+      <path d="M0 6l6 6-6 6-6-6z" fill="currentColor"/>
+      <path d="M-50 12l2-4 2 4 4 2-4 2-2 4-2-4-4-2zM50 12l2-4 2 4 4 2-4 2-2 4-2-4-4-2z" fill="currentColor" opacity=".7"/>
+    </g>
+    <g id="seal-mark">
+      <rect x="1" y="1" width="76" height="76" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="6" y="6" width="66" height="66" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity=".75"/>
+      <g fill="currentColor" font-family="Songti SC,Noto Serif SC,serif" font-size="21" text-anchor="middle">
+        <text x="25" y="33">因</text><text x="53" y="33">果</text>
+        <text x="25" y="62">档</text><text x="53" y="62">案</text>
+      </g>
+    </g>
+  </defs>
+</svg>
+
+<article class="spread">
+
+  <!-- ══ 左页 · 封 ══ -->
+  <section class="page cover">
+    <div class="frame">
+      <svg class="corner tl" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner tr" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner bl" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner br" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="cloud" viewBox="0 0 76 14"><use href="#cloud-orn"/></svg>
+    </div>
+    <div class="bookmark"></div>
+    <div class="wave">第 3 波 · 沉</div>
+
+    <div class="title-slip">
+      <h1>白潮寄螯<br>赫尔莫</h1>
+      <p class="tier">第二层级 · <b>五百 FP</b> · 神明纪元 114 年</p>
+    </div>
+
+    <svg class="flourish" viewBox="-100 -2 200 26"><use href="#divider-orn"/></svg>
+
+    <p class="omen"><span class="q">「</span>玛丽婶说她那天清早看见山德士先生从后门出去，靴子上全是泥。可码头的老雅各又说他一整天没出过城——两个人吵了半个多月，只有一点没吵：他回来时手里攥着一只空贝壳，谁碰就跟谁急。<span class="q">」</span></p>
+
+    <div class="cover-foot">
+      <div class="rubric">
+        「主人第一次把这样一只东西捞上来……我、我把它记下来了。你要先看它的壳，还是先看那七张血契？」
+        <span class="by">此波由主人第 6 楼起 · 传闻未核，勿作史料 · 誊于虚嗣王庭 · 伊雍</span>
+      </div>
+      <svg class="seal" viewBox="0 0 78 78" style="color:var(--seal)"><use href="#seal-mark"/></svg>
+    </div>
+  </section>
+
+  <!-- ══ 右页 · 内 ══ -->
+  <section class="page back">
+    <div class="frame">
+      <svg class="corner tl" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner tr" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner bl" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+      <svg class="corner br" viewBox="0 0 26 26"><use href="#corner-orn"/></svg>
+    </div>
+
+    <div class="gutter">
+      <svg class="fishtail" viewBox="0 0 20 34"><use href="#fishtail"/></svg>
+      <span class="num">— i —</span>
+    </div>
+
+    <div class="back-head">
+      <span class="k">源</span>
+      <span class="v">你的第 6 楼</span>
+      <span class="r">第 3 波 · 沉向历史</span>
+    </div>
+
+    <div class="src">
+      <span class="floor">你当时说</span>
+      <blockquote>「趁我还没去洗身子穿皮甲，你总该跟我透个底了吧？」</blockquote>
+    </div>
+
+    <div class="fields">
+      <div>
+        <div class="field">
+          <h3>沉 积</h3>
+          <p>它沉在珍珠湾的地下回流渠里，寄居在一具被摩得发亮的旧螺壳中。那一夜之后，赌厅的珊瑚基座开始发酥——人们只当是潮水。</p>
+        </div>
+        <div class="field">
+          <h3>形 貌</h3>
+          <p>两米出头，右螯粗如石槌，左螯细如镊。步足半透，甲缝里渗出带花果甜味的白沫，在水面拉出长长的油膜。</p>
+          <div class="signs"><span>渠壁结乳白硬晶</span><span>水面浮羊皮残片</span><span>闸后数息一响</span></div>
+        </div>
+        <div class="field">
+          <h3>滞 因</h3>
+          <p>壳里裹着七张没销毁的血契，和一枚初代城建官的铜印。它不散，是因为那笔旧债还没有人认。</p>
+        </div>
+      </div>
+      <div>
+        <div class="field">
+          <h3>三 种 说 法</h3>
+          <div class="voices">
+            <div class="voice"><span class="who">赌场后巷的老赌徒</span><p>那不是活物。是抵押品的怨气，专捡违约的人。</p></div>
+            <div class="voice"><span class="who">巡夜更夫</span><p>我爷爷也见过。它只吃带蜜的东西，不吃肉。</p></div>
+            <div class="voice"><span class="who">典当行账房</span><p>谁也没见过。是有人编出来吓唬欠债的。</p></div>
+          </div>
+        </div>
+        <div class="field">
+          <h3>余 波</h3>
+          <p>它被取走之后，北坡的羊会重新过那条沟；但再过一冬，沟边会开始少人。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="lower">
+      <h3>能 力 与 应 对</h3>
+      <div class="abilities">
+        <div class="ability">
+          <div class="name"><i>01</i>潮压</div>
+          <p>右螯击水，水墙把人推离岸线。出水之后要先蓄势，蓄势时两只螯都垂着。<span class="c">应对：退潮时贴住渠壁，等它举螯。</span></p>
+        </div>
+        <div class="ability">
+          <div class="name"><i>02</i>寄壳</div>
+          <p>缩进旧螺壳，寻常刀砍不动；壳口朝下时，它看不见外头的动静。<span class="c">应对：撒盐逼它出壳，或封住壳口把它拖上滩。</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="lower">
+      <h3>条 件 战 利 品</h3>
+      <table class="rewards">
+        <thead><tr><th>名称</th><th>类别</th><th>品质</th><th>取得条件</th></tr></thead>
+        <tbody>
+          <tr><td class="name">潮生螺壳</td><td class="cat">器物</td><td><span class="pips"><i></i><i></i><i></i></span>稀有</td><td>完整取下且壳口未裂。泡在水里能存一口气。</td></tr>
+          <tr><td class="name">珍珠湾的听许</td><td class="cat">权利</td><td><span class="pips"><i></i><i></i></span>优良</td><td>七张血契交还典当行账房。可向湾里任一船主讨一次赊账。</td></tr>
+          <tr><td class="name">未销血契的人情</td><td class="cat">人情</td><td><span class="pips"><i></i><i></i><i></i><i></i></span>史诗</td><td>替那七张血契找到认账的人。日后可向赌厅旧主讨一次人情。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="back-foot">
+      <span>虚嗣王庭 · 因果档案</span>
+      <span class="line"></span>
+      <span>誊写者 伊雍</span>
+    </div>
+  </section>
+</article>
+
+<script>
+  (() => {
+    const t = (location.href.match(/[?#]theme=(dark|light)/) || [])[1];
+    if (t) document.documentElement.dataset.theme = t;
+  })();
+</script>
+</body>
+</html>

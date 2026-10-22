@@ -1,0 +1,1186 @@
+{
+  "revision": "overview-v5",
+  "passed": true,
+  "runs": [
+    {
+      "round": 1,
+      "checks": [
+        "所有贴图已加载",
+        "桌前书写贴图替换王座立绘",
+        "UI固定书卷字体并已真实加载",
+        "时空牌只显示一侧且未进入时禁用墟境查看",
+        "王庭总览与历史长河只有一个当前页入口",
+        "墟境子导航初始收起",
+        "点击展开三个子模块",
+        "未进入时锁定任务与蝴蝶",
+        "连续点击保留最后导航状态",
+        "未组装模块不冒充生成成功",
+        "关闭导览后焦点归还",
+        "伊雍气泡可打开且聚焦关闭键",
+        "伊雍气泡可随时关闭",
+        "聚焦气泡关闭键不横移美术舞台",
+        "书脊展开对应卷宗",
+        "正文默认14px霞鹜臻楷",
+        "阅读设置只影响正文且保持读者层",
+        "阅读设置不改工作台字体",
+        "档案目录打开同一份卷宗",
+        "删除入口只展示说明，不删除演示档案",
+        "关闭操作说明仍保留卷宗",
+        "关闭卷宗返回档案目录并恢复焦点",
+        "昼夜模式同步改变根配色",
+        "日间墙面使用对应贴图且舞台未偏移",
+        "墟境状态锁定生成并开放任务蝴蝶",
+        "进入墟境默认展示墟境牌，现实锚点留在背页",
+        "键盘切到现实锚点且按钮焦点不丢失",
+        "查看时空不改旅程、地点、楼层或锁定状态",
+        "切换不改变柜体尺寸",
+        "空格键可反向切回，背页内容隐藏且不可聚焦",
+        "实际采样看到纸牌从背页位移到前页，全程没有双层文字重影",
+        "连续切换只保留最后一侧，未卡在途中",
+        "光色设置持久化但旅程演示不污染保存",
+        "320px无横向溢出",
+        "320px人物、书写区域和提示签牌全部退出手机画面",
+        "320px柜体是唯一内容入口且从画面顶部展开",
+        "320px主按钮在纸页内容安全区内",
+        "320px主操作首屏可见",
+        "320px触控按钮至少44px",
+        "320px导航抽屉可访问",
+        "375px无横向溢出",
+        "375px人物、书写区域和提示签牌全部退出手机画面",
+        "375px柜体是唯一内容入口且从画面顶部展开",
+        "375px主按钮在纸页内容安全区内",
+        "375px主操作首屏可见",
+        "375px触控按钮至少44px",
+        "375px导航抽屉可访问",
+        "390px无横向溢出",
+        "390px人物、书写区域和提示签牌全部退出手机画面",
+        "390px柜体是唯一内容入口且从画面顶部展开",
+        "390px主按钮在纸页内容安全区内",
+        "390px主操作首屏可见",
+        "390px触控按钮至少44px",
+        "390px导航抽屉可访问",
+        "390px日间壁龛与柜体继续重排，无横向溢出",
+        "390px触控切时空不触发旅程切换",
+        "414px无横向溢出",
+        "414px人物、书写区域和提示签牌全部退出手机画面",
+        "414px柜体是唯一内容入口且从画面顶部展开",
+        "414px主按钮在纸页内容安全区内",
+        "414px主操作首屏可见",
+        "414px触控按钮至少44px",
+        "414px导航抽屉可访问",
+        "768px无横向溢出",
+        "768px人物、书写区域和提示签牌全部退出手机画面",
+        "768px柜体是唯一内容入口且从画面顶部展开",
+        "768px主按钮在纸页内容安全区内",
+        "1024px无横向溢出",
+        "1024px书桌与人物完整显示不裁切",
+        "1024px桌椅与人物接触阴影落在同一支撑线",
+        "1024px主按钮在纸页内容安全区内",
+        "1440px无横向溢出",
+        "1440px书桌与人物完整显示不裁切",
+        "1440px桌椅与人物接触阴影落在同一支撑线",
+        "1440px主按钮在纸页内容安全区内",
+        "减弱动态时帘幕保持展开静态",
+        "减少动态时双层阅览牌直接到位且保留两侧数据",
+        "200%等效重排宽度无溢出",
+        "长地点完整换行，切面不让书柜上下跳动",
+        "同轮资料刷新保留主动选中的现实页",
+        "换轮回到当前墟境页，退出旅程回现实页",
+        "退出后墟境查看重新锁定，空档案目录仍可打开",
+        "贴图加载失败仍可读取圣卷和打开正文",
+        "缺图时卷宗与关闭键依然可用",
+        "总览书柜只展示蝴蝶档案，不混入传记或墟境史稿",
+        "投影保留完整原文与旧标题，失败档案不伪装已完成",
+        "浏览器中原文完整显示为一段，证据文本不执行HTML",
+        "失败档案只显示待重试，不展示未落定结论",
+        "重试入口说明正确且不提交存档",
+        "刷新后档案不存在则关闭阅读层并显示空态",
+        "无JavaScript异常",
+        "无外部请求或宿主访问"
+      ],
+      "errors": [],
+      "external": [],
+      "motionSamples": [
+        {
+          "elapsed": 14.099999999627471,
+          "transform": "matrix(1, 0, 0, 1, 5.69486, -5.69486)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 18.700000000186265,
+          "transform": "matrix(1, 0, 0, 1, 5.24567, -5.24567)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 21.5,
+          "transform": "matrix(1, 0, 0, 1, 4.52262, -4.52262)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 27.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 3.88787, -3.88787)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 35.200000000186265,
+          "transform": "matrix(1, 0, 0, 1, 3.34546, -3.34546)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 38.799999999813735,
+          "transform": "matrix(1, 0, 0, 1, 2.85517, -2.85517)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 45.200000000186265,
+          "transform": "matrix(1, 0, 0, 1, 2.43091, -2.43091)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 54.5,
+          "transform": "matrix(1, 0, 0, 1, 2.09211, -2.09211)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 58.200000000186265,
+          "transform": "matrix(1, 0, 0, 1, 1.80177, -1.80177)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 63.5,
+          "transform": "matrix(1, 0, 0, 1, 1.54111, -1.54111)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 69.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 1.31568, -1.31568)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 75.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 1.13214, -1.13214)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 82.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.97188, -0.97188)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 93.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.834145, -0.834145)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 97.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.722809, -0.722809)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 106,
+          "transform": "matrix(1, 0, 0, 1, 0.52772, -0.52772)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 112.5,
+          "transform": "matrix(1, 0, 0, 1, 0.45458, -0.45458)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 119,
+          "transform": "matrix(1, 0, 0, 1, 0.388843, -0.388843)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 124.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.328337, -0.328337)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 130.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.28093, -0.28093)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 136.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.236364, -0.236364)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 142.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.200899, -0.200899)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 148.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.167637, -0.167637)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 154.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.140828, -0.140828)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 159.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.117689, -0.117689)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 167,
+          "transform": "matrix(1, 0, 0, 1, 0.0971499, -0.0971499)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 172.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0796209, -0.0796209)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 178.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0649477, -0.0649477)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 186.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0515573, -0.0515573)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 192.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0415285, -0.0415285)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 196.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0324177, -0.0324177)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 202.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0254607, -0.0254607)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 209.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0193384, -0.0193384)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 215.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0144609, -0.0144609)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 221,
+          "transform": "matrix(1, 0, 0, 1, 0.0106159, -0.0106159)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 228,
+          "transform": "matrix(1, 0, 0, 1, 0.00748959, -0.00748959)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 234,
+          "transform": "matrix(1, 0, 0, 1, 0.00526059, -0.00526059)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 240,
+          "transform": "matrix(1, 0, 0, 1, 0.00342514, -0.00342514)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 250.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.00208037, -0.00208037)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 253.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.00121851, -0.00121851)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 258.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.000627876, -0.000627876)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 263.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.000268141, -0.000268141)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 269.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 8.16106e-05, -8.16106e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 276.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 1.21194e-05, -1.21194e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 283.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 5.87478e-08, -5.87478e-08)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 288.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 294.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 299.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 306.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 311.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 318.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 324.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 330.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 336.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 342.5,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 348.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 354.5,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "checks": [
+        "所有贴图已加载",
+        "桌前书写贴图替换王座立绘",
+        "UI固定书卷字体并已真实加载",
+        "时空牌只显示一侧且未进入时禁用墟境查看",
+        "王庭总览与历史长河只有一个当前页入口",
+        "墟境子导航初始收起",
+        "点击展开三个子模块",
+        "未进入时锁定任务与蝴蝶",
+        "连续点击保留最后导航状态",
+        "未组装模块不冒充生成成功",
+        "关闭导览后焦点归还",
+        "伊雍气泡可打开且聚焦关闭键",
+        "伊雍气泡可随时关闭",
+        "聚焦气泡关闭键不横移美术舞台",
+        "书脊展开对应卷宗",
+        "正文默认14px霞鹜臻楷",
+        "阅读设置只影响正文且保持读者层",
+        "阅读设置不改工作台字体",
+        "档案目录打开同一份卷宗",
+        "删除入口只展示说明，不删除演示档案",
+        "关闭操作说明仍保留卷宗",
+        "关闭卷宗返回档案目录并恢复焦点",
+        "昼夜模式同步改变根配色",
+        "日间墙面使用对应贴图且舞台未偏移",
+        "墟境状态锁定生成并开放任务蝴蝶",
+        "进入墟境默认展示墟境牌，现实锚点留在背页",
+        "键盘切到现实锚点且按钮焦点不丢失",
+        "查看时空不改旅程、地点、楼层或锁定状态",
+        "切换不改变柜体尺寸",
+        "空格键可反向切回，背页内容隐藏且不可聚焦",
+        "实际采样看到纸牌从背页位移到前页，全程没有双层文字重影",
+        "连续切换只保留最后一侧，未卡在途中",
+        "光色设置持久化但旅程演示不污染保存",
+        "320px无横向溢出",
+        "320px人物、书写区域和提示签牌全部退出手机画面",
+        "320px柜体是唯一内容入口且从画面顶部展开",
+        "320px主按钮在纸页内容安全区内",
+        "320px主操作首屏可见",
+        "320px触控按钮至少44px",
+        "320px导航抽屉可访问",
+        "375px无横向溢出",
+        "375px人物、书写区域和提示签牌全部退出手机画面",
+        "375px柜体是唯一内容入口且从画面顶部展开",
+        "375px主按钮在纸页内容安全区内",
+        "375px主操作首屏可见",
+        "375px触控按钮至少44px",
+        "375px导航抽屉可访问",
+        "390px无横向溢出",
+        "390px人物、书写区域和提示签牌全部退出手机画面",
+        "390px柜体是唯一内容入口且从画面顶部展开",
+        "390px主按钮在纸页内容安全区内",
+        "390px主操作首屏可见",
+        "390px触控按钮至少44px",
+        "390px导航抽屉可访问",
+        "390px日间壁龛与柜体继续重排，无横向溢出",
+        "390px触控切时空不触发旅程切换",
+        "414px无横向溢出",
+        "414px人物、书写区域和提示签牌全部退出手机画面",
+        "414px柜体是唯一内容入口且从画面顶部展开",
+        "414px主按钮在纸页内容安全区内",
+        "414px主操作首屏可见",
+        "414px触控按钮至少44px",
+        "414px导航抽屉可访问",
+        "768px无横向溢出",
+        "768px人物、书写区域和提示签牌全部退出手机画面",
+        "768px柜体是唯一内容入口且从画面顶部展开",
+        "768px主按钮在纸页内容安全区内",
+        "1024px无横向溢出",
+        "1024px书桌与人物完整显示不裁切",
+        "1024px桌椅与人物接触阴影落在同一支撑线",
+        "1024px主按钮在纸页内容安全区内",
+        "1440px无横向溢出",
+        "1440px书桌与人物完整显示不裁切",
+        "1440px桌椅与人物接触阴影落在同一支撑线",
+        "1440px主按钮在纸页内容安全区内",
+        "减弱动态时帘幕保持展开静态",
+        "减少动态时双层阅览牌直接到位且保留两侧数据",
+        "200%等效重排宽度无溢出",
+        "长地点完整换行，切面不让书柜上下跳动",
+        "同轮资料刷新保留主动选中的现实页",
+        "换轮回到当前墟境页，退出旅程回现实页",
+        "退出后墟境查看重新锁定，空档案目录仍可打开",
+        "贴图加载失败仍可读取圣卷和打开正文",
+        "缺图时卷宗与关闭键依然可用",
+        "总览书柜只展示蝴蝶档案，不混入传记或墟境史稿",
+        "投影保留完整原文与旧标题，失败档案不伪装已完成",
+        "浏览器中原文完整显示为一段，证据文本不执行HTML",
+        "失败档案只显示待重试，不展示未落定结论",
+        "重试入口说明正确且不提交存档",
+        "刷新后档案不存在则关闭阅读层并显示空态",
+        "无JavaScript异常",
+        "无外部请求或宿主访问"
+      ],
+      "errors": [],
+      "external": [],
+      "motionSamples": [
+        {
+          "elapsed": 6,
+          "transform": "matrix(1, 0, 0, 1, 7, -7)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 11.399999999441206,
+          "transform": "matrix(1, 0, 0, 1, 6.10788, -6.10788)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 17.5,
+          "transform": "matrix(1, 0, 0, 1, 5.26553, -5.26553)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 23.700000000186265,
+          "transform": "matrix(1, 0, 0, 1, 4.54018, -4.54018)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 29.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 3.90318, -3.90318)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 35.700000000186265,
+          "transform": "matrix(1, 0, 0, 1, 3.34161, -3.34161)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 41.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 2.8665, -2.8665)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 47.700000000186265,
+          "transform": "matrix(1, 0, 0, 1, 2.45302, -2.45302)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 54.200000000186265,
+          "transform": "matrix(1, 0, 0, 1, 2.1057, -2.1057)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 60.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 1.80428, -1.80428)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 65.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 1.54713, -1.54713)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 72,
+          "transform": "matrix(1, 0, 0, 1, 1.33077, -1.33077)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 77.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 1.14225, -1.14225)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 84.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.980554, -0.980554)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 90.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.84372, -0.84372)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 96.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.725636, -0.725636)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 102.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.620426, -0.620426)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 108.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.531174, -0.531174)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 114.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.454051, -0.454051)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 120.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.389404, -0.389404)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 126.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.331458, -0.331458)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 132.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.282113, -0.282113)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 138.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.23804, -0.23804)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 144.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.202356, -0.202356)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 150.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.169871, -0.169871)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 156.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.141907, -0.141907)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 162.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.11789, -0.11789)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 169,
+          "transform": "matrix(1, 0, 0, 1, 0.0970101, -0.0970101)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 174.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0797666, -0.0797666)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 181.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.0650716, -0.0650716)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 187.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.0522273, -0.0522273)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 193.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.0419347, -0.0419347)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 199.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0330188, -0.0330188)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 205.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0257403, -0.0257403)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 211.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0195659, -0.0195659)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 217.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.0147166, -0.0147166)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 224.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0.0107045, -0.0107045)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 229.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.00764774, -0.00764774)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 235.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.00527946, -0.00527946)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 241.5,
+          "transform": "matrix(1, 0, 0, 1, 0.0034644, -0.0034644)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 247.5,
+          "transform": "matrix(1, 0, 0, 1, 0.00216216, -0.00216216)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 253.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.00123751, -0.00123751)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 259.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.000632118, -0.000632118)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 265.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0.00027484, -0.00027484)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 271.79999999981374,
+          "transform": "matrix(1, 0, 0, 1, 8.65661e-05, -8.65661e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 279.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 1.40812e-05, -1.40812e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 285,
+          "transform": "matrix(1, 0, 0, 1, 1.4454e-08, -1.4454e-08)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 289.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 295.8999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 302.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 308.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 314.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 320.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 326.29999999981374,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 332.3999999994412,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 339,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 345.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 351.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "checks": [
+        "所有贴图已加载",
+        "桌前书写贴图替换王座立绘",
+        "UI固定书卷字体并已真实加载",
+        "时空牌只显示一侧且未进入时禁用墟境查看",
+        "王庭总览与历史长河只有一个当前页入口",
+        "墟境子导航初始收起",
+        "点击展开三个子模块",
+        "未进入时锁定任务与蝴蝶",
+        "连续点击保留最后导航状态",
+        "未组装模块不冒充生成成功",
+        "关闭导览后焦点归还",
+        "伊雍气泡可打开且聚焦关闭键",
+        "伊雍气泡可随时关闭",
+        "聚焦气泡关闭键不横移美术舞台",
+        "书脊展开对应卷宗",
+        "正文默认14px霞鹜臻楷",
+        "阅读设置只影响正文且保持读者层",
+        "阅读设置不改工作台字体",
+        "档案目录打开同一份卷宗",
+        "删除入口只展示说明，不删除演示档案",
+        "关闭操作说明仍保留卷宗",
+        "关闭卷宗返回档案目录并恢复焦点",
+        "昼夜模式同步改变根配色",
+        "日间墙面使用对应贴图且舞台未偏移",
+        "墟境状态锁定生成并开放任务蝴蝶",
+        "进入墟境默认展示墟境牌，现实锚点留在背页",
+        "键盘切到现实锚点且按钮焦点不丢失",
+        "查看时空不改旅程、地点、楼层或锁定状态",
+        "切换不改变柜体尺寸",
+        "空格键可反向切回，背页内容隐藏且不可聚焦",
+        "实际采样看到纸牌从背页位移到前页，全程没有双层文字重影",
+        "连续切换只保留最后一侧，未卡在途中",
+        "光色设置持久化但旅程演示不污染保存",
+        "320px无横向溢出",
+        "320px人物、书写区域和提示签牌全部退出手机画面",
+        "320px柜体是唯一内容入口且从画面顶部展开",
+        "320px主按钮在纸页内容安全区内",
+        "320px主操作首屏可见",
+        "320px触控按钮至少44px",
+        "320px导航抽屉可访问",
+        "375px无横向溢出",
+        "375px人物、书写区域和提示签牌全部退出手机画面",
+        "375px柜体是唯一内容入口且从画面顶部展开",
+        "375px主按钮在纸页内容安全区内",
+        "375px主操作首屏可见",
+        "375px触控按钮至少44px",
+        "375px导航抽屉可访问",
+        "390px无横向溢出",
+        "390px人物、书写区域和提示签牌全部退出手机画面",
+        "390px柜体是唯一内容入口且从画面顶部展开",
+        "390px主按钮在纸页内容安全区内",
+        "390px主操作首屏可见",
+        "390px触控按钮至少44px",
+        "390px导航抽屉可访问",
+        "390px日间壁龛与柜体继续重排，无横向溢出",
+        "390px触控切时空不触发旅程切换",
+        "414px无横向溢出",
+        "414px人物、书写区域和提示签牌全部退出手机画面",
+        "414px柜体是唯一内容入口且从画面顶部展开",
+        "414px主按钮在纸页内容安全区内",
+        "414px主操作首屏可见",
+        "414px触控按钮至少44px",
+        "414px导航抽屉可访问",
+        "768px无横向溢出",
+        "768px人物、书写区域和提示签牌全部退出手机画面",
+        "768px柜体是唯一内容入口且从画面顶部展开",
+        "768px主按钮在纸页内容安全区内",
+        "1024px无横向溢出",
+        "1024px书桌与人物完整显示不裁切",
+        "1024px桌椅与人物接触阴影落在同一支撑线",
+        "1024px主按钮在纸页内容安全区内",
+        "1440px无横向溢出",
+        "1440px书桌与人物完整显示不裁切",
+        "1440px桌椅与人物接触阴影落在同一支撑线",
+        "1440px主按钮在纸页内容安全区内",
+        "减弱动态时帘幕保持展开静态",
+        "减少动态时双层阅览牌直接到位且保留两侧数据",
+        "200%等效重排宽度无溢出",
+        "长地点完整换行，切面不让书柜上下跳动",
+        "同轮资料刷新保留主动选中的现实页",
+        "换轮回到当前墟境页，退出旅程回现实页",
+        "退出后墟境查看重新锁定，空档案目录仍可打开",
+        "贴图加载失败仍可读取圣卷和打开正文",
+        "缺图时卷宗与关闭键依然可用",
+        "总览书柜只展示蝴蝶档案，不混入传记或墟境史稿",
+        "投影保留完整原文与旧标题，失败档案不伪装已完成",
+        "浏览器中原文完整显示为一段，证据文本不执行HTML",
+        "失败档案只显示待重试，不展示未落定结论",
+        "重试入口说明正确且不提交存档",
+        "刷新后档案不存在则关闭阅读层并显示空态",
+        "无JavaScript异常",
+        "无外部请求或宿主访问"
+      ],
+      "errors": [],
+      "external": [],
+      "motionSamples": [
+        {
+          "elapsed": 5.6000000005587935,
+          "transform": "matrix(1, 0, 0, 1, 7, -7)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 9.200000000186265,
+          "transform": "matrix(1, 0, 0, 1, 6.07642, -6.07642)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 14.900000000372529,
+          "transform": "matrix(1, 0, 0, 1, 5.26297, -5.26297)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 21.300000000745058,
+          "transform": "matrix(1, 0, 0, 1, 4.53791, -4.53791)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 27.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 3.9012, -3.9012)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 33,
+          "transform": "matrix(1, 0, 0, 1, 3.33991, -3.33991)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 39.10000000055879,
+          "transform": "matrix(1, 0, 0, 1, 2.86504, -2.86504)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 46,
+          "transform": "matrix(1, 0, 0, 1, 2.45177, -2.45177)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 51,
+          "transform": "matrix(1, 0, 0, 1, 2.09929, -2.09929)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 57,
+          "transform": "matrix(1, 0, 0, 1, 1.79881, -1.79881)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 63.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.54247, -1.54247)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 70.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.32345, -1.32345)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 75.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 1.14167, -1.14167)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 81.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.977613, -0.977613)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 87.6000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.841184, -0.841184)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 93.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.719811, -0.719811)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 100.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.618541, -0.618541)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 106,
+          "transform": "matrix(1, 0, 0, 1, 0.528193, -0.528193)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 112.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.453816, -0.453816)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 118.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.387165, -0.387165)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 124.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.328644, -0.328644)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 130.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.281196, -0.281196)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 136.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.23725, -0.23725)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 142.5,
+          "transform": "matrix(1, 0, 0, 1, 0.199395, -0.199395)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 148.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.168297, -0.168297)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 154.6000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.140975, -0.140975)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 160.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.117817, -0.117817)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 166.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.096638, -0.096638)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 172.5,
+          "transform": "matrix(1, 0, 0, 1, 0.0794489, -0.0794489)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 178.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.0648015, -0.0648015)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 184.6000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.0523792, -0.0523792)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 190.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.0417431, -0.0417431)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 196.6000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.0327271, -0.0327271)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 203.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.0256085, -0.0256085)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 208.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.0194586, -0.0194586)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 216.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0.0147021, -0.0147021)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 221.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.0106931, -0.0106931)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 226.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.00763876, -0.00763876)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 233.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.00527259, -0.00527259)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 239.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.00340877, -0.00340877)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 245.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0.00215852, -0.00215852)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 251.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.0012106, -0.0012106)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 257.5,
+          "transform": "matrix(1, 0, 0, 1, 0.000630573, -0.000630573)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 263.5,
+          "transform": "matrix(1, 0, 0, 1, 0.000265366, -0.000265366)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 272.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 8.61702e-05, -8.61702e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 277.20000000018626,
+          "transform": "matrix(1, 0, 0, 1, 1.4551e-05, -1.4551e-05)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 281.5,
+          "transform": "matrix(1, 0, 0, 1, 4.96458e-08, -4.96458e-08)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 288.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 293.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 299.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 305.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 311.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 317.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 323.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 329.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 336.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 341.70000000018626,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 347.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        },
+        {
+          "elapsed": 354.1000000005588,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "backTextHidden": true
+        }
+      ]
+    }
+  ],
+  "sources": {
+    "index.html": "4d10be08e510031743e53289dc92d4bf95f3e42929682dd3a2924f94fc8f814c",
+    "court.css": "e0095522f3cd246bafa7cfc77f58057e13f4091b2c5253d9e9c692752566e7c7",
+    "court.js": "d38fc90519572e225c5711154fbec895d9c373f73d31d1bc337b225f69a57238",
+    "overview-model.js": "e5c7223ce6821d5f4e0faa665d6a9c670720ab1b3dc078f58a22d9c3344a23c4",
+    "check.mjs": "8cd3e15fcb2ab6c9d9a9ade6cfd6fafaf31f0f959c91a68e55e9a490b62877bb"
+  }
+}

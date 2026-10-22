@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="night">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>影蛇王庭 · 王庭总览原型</title>
+  <link rel="icon" href="assets/crest.png">
+  <link rel="preload" href="assets/LXGWZhenKaiGB-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="court.css">
+  <script defer src="overview-model.js"></script>
+  <script defer src="court.js"></script>
+  <script defer src="assets/alpine.min.js"></script>
+</head>
+<body x-data="court" :class="{ 'curtains-open': curtainsOpen }">
+  <svg class="symbol-bank" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-court" viewBox="0 0 24 24"><path d="M4 21V8l4-3 4 3 4-3 4 3v13M8 21V11l4-4 4 4v10M2 21h20M12 2v4M10 4h4"/></symbol>
+    <symbol id="i-river" viewBox="0 0 24 24"><path d="M7 3c12 2-9 7 3 9s-6 8 7 9M3 6h4M17 9h4M3 17h4"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 4v15M4 14V9h16v5M7 19v-5h10v5"/><circle cx="12" cy="3" r="2"/><circle cx="4" cy="16" r="2"/><circle cx="20" cy="16" r="2"/><path d="M5 21h4M15 21h4"/></symbol>
+    <symbol id="i-ruin" viewBox="0 0 24 24"><path d="M4 20V8l8-5 8 5v12M2 20h20M8 20V10h8v10M12 7v3M10 8h4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-3-7-3-10-2v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-7-1-10 2Zm0 0v14M5 8h4M15 8h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="9" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="19" r="2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+    <symbol id="i-quill" viewBox="0 0 24 24"><path d="M4 21 18 3c4 6-1 12-9 13M10 12l5 1M5 17l3 1M3 21h9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <a class="skip-link" href="#journey">跳到当前旅程</a>
+  <aside class="sidebar" aria-label="工作台导航">
+    <div class="court-seal"><img src="assets/crest.png" alt="影蛇王庭蛇与羽毛笔徽记" width="160" height="160"><span>伊雍历史工作台</span></div>
+    <nav class="nav-list" aria-label="王庭空间">
+      <button class="nav-item selected" aria-current="page"><svg><use href="#i-court"/></svg><span>王庭总览</span><span class="nav-diamond" aria-hidden="true">◆</span></button>
+      <button class="nav-item" @click="space('宗族谱系')"><svg><use href="#i-tree"/></svg><span>宗族谱系</span></button>
+      <button class="nav-item" @click="ruinOpen = !ruinOpen" :aria-expanded="ruinOpen" aria-controls="ruin-nav"><svg><use href="#i-ruin"/></svg><span>墟境探索</span><span class="chevron" :class="{ expanded: ruinOpen }" aria-hidden="true">⌄</span></button>
+      <div class="subnav" id="ruin-nav" :class="{ expanded: ruinOpen }" :inert="!ruinOpen"><div>
+        <button @click="space('墟境生成')" :disabled="inRuin">墟境生成 <svg x-show="inRuin"><use href="#i-lock"/></svg></button>
+        <button @click="space('墟境任务')" :disabled="!inRuin">墟境任务 <svg x-show="!inRuin"><use href="#i-lock"/></svg></button>
+        <button @click="space('蝴蝶效应')" :disabled="!inRuin">蝴蝶效应 <svg x-show="!inRuin"><use href="#i-lock"/></svg></button>
+      </div></div>
+      <button class="nav-item" @click="space('传记书库')"><svg><use href="#i-book"/></svg><span>传记书库</span></button>
+    </nav>
+    <div class="sidebar-bottom">
+      <button class="nav-item" @click="settings()"><svg><use href="#i-settings"/></svg><span>工作台设置</span></button>
+    </div>
+  </aside>
+
+  <main class="palace">
+    <header class="masthead">
+      <button class="icon-button mobile-menu" aria-label="打开导航" @click="open('navigation')"><svg><use href="#i-menu"/></svg></button>
+      <div class="wordmark"><img src="assets/title.webp" alt="影蛇王庭" width="260" height="95"><span class="accessible-only">王庭总览</span></div>
+      <div class="header-actions">
+        <button class="icon-button theme-toggle" @click="toggleTheme()" :aria-label="theme === 'night' ? '切换白天模式' : '切换夜晚模式'"><svg><use :href="theme === 'night' ? '#i-sun' : '#i-moon'"/></svg></button>
+        <button class="icon-button" aria-label="打开设置" @click="settings()"><svg><use href="#i-settings"/></svg></button>
+      </div>
+    </header>
+
+    <section class="audience-hall" aria-labelledby="hall-title">
+      <img class="wall-plate" :src="theme === 'day' ? 'assets/wall-day-v3.png' : 'assets/wall-v3.png'" src="assets/wall-v3.png" alt="" aria-hidden="true" width="1536" height="1024">
+      <img class="hall-floor" src="assets/floor-v3.png" alt="" aria-hidden="true" width="2172" height="724">
+      <div class="curtain curtain-left" aria-hidden="true"><img src="assets/curtain-left-v2.png" alt="" width="724" height="2172"></div>
+      <div class="curtain curtain-right" aria-hidden="true"><img src="assets/curtain-left-v2.png" alt="" width="724" height="2172"></div>
+
+      <div class="hall-work">
+        <img class="cabinet-art" src="assets/rack-v3.png" alt="" aria-hidden="true" width="1536" height="1024">
+        <div class="hall-heading"><h1 id="hall-title">王庭总览</h1><button class="text-button curtain-replay" @click="replayCurtain()" aria-label="重播帘幕开合">启幕 <svg><use href="#i-arrow"/></svg></button></div>
+        <section class="journey-folio" id="journey" aria-labelledby="journey-title" tabindex="-1">
+          <img class="folio-art" src="assets/folio-v2.png" alt="" aria-hidden="true" width="1536" height="1024">
+          <div class="folio-content">
+            <div class="folio-top"><span>当前时空</span><span class="status" :class="{ active: inRuin }" x-text="inRuin ? overview.runtime.stateLabel : '身在现世'">身在现世</span></div>
+            <h2 id="journey-title">现实锚点</h2>
+            <p class="journey-time" x-text="overview.runtime.realityTime">复兴纪元488年 · 3月1日</p>
+            <dl class="journey-details">
+              <div><dt>所在</dt><dd x-text="overview.runtime.realityLocation"></dd></div>
+            </dl>
+            <div class="runtime-strip"><span x-text="inRuin ? '现实锚点已锁定' : overview.runtime.stateLabel"></span><span x-text="overview.archives.length + ' 份历史档案'"></span></div>
+            <div class="ruin-presence" x-show="inRuin" x-cloak><strong>墟境时空</strong><span x-text="overview.runtime.ruinTime"></span><span x-text="overview.runtime.ruinLocation"></span><small x-text="'轮次 · ' + overview.runtime.runId"></small></div>
+            <div class="folio-action"><button class="primary-button" @click="space(inRuin ? '蝴蝶效应' : '墟境生成')"><svg><use href="#i-quill"/></svg><span x-text="inRuin ? '前往蝴蝶效应' : '前往墟境生成'">前往墟境生成</span><svg><use href="#i-arrow"/></svg></button></div>
+          </div>
+        </section>
+
+        <section class="archive-shelf" aria-labelledby="archive-title">
+          <div class="shelf-heading"><h2 id="archive-title">蝴蝶效应档案</h2><button class="text-button" @click="open('archive-list')">查看全部 <svg><use href="#i-arrow"/></svg></button></div>
+          <div class="spines">
+            <template x-for="entry in overview.archives.slice(0,3)" :key="entry.key"><button class="spine" @click="read(entry.key)"><span class="spine-type" x-text="entry.scope"></span><span class="spine-title" x-text="entry.title"></span><svg><use href="#i-arrow"/></svg></button></template>
+          </div>
+          <p class="archive-empty" x-show="!overview.archives.length" x-cloak>这段历史尚未留下回响</p>
+        </section>
+      </div>
+
+      <section class="eyon-alcove" aria-label="伊雍的王座">
+        <div class="throne-contact" aria-hidden="true"></div>
+        <img class="throne" src="assets/throne-v2.png" alt="" aria-hidden="true" width="1024" height="1536">
+        <img class="eyon" src="assets/eyon-v3.png" alt="伊雍，黑色直长发渐白，发梢化作白蛇，身着黑色玫瑰裙与白外衣" width="1024" height="1536">
+        <div class="eyon-caption"><h2>伊雍</h2><span>影蛇圣女</span></div>
+        <button class="eyon-talk" aria-controls="eyon-bubble" :aria-expanded="bubble" @click="bubble = !bubble; if (bubble) $nextTick(() => $refs.bubbleClose.focus())"><svg><use href="#i-quill"/></svg>伊雍提示</button>
+        <div class="eyon-bubble" id="eyon-bubble" x-show="bubble" x-cloak role="region" aria-label="伊雍的提示">
+          <button class="icon-button" aria-label="关闭伊雍提示" x-ref="bubbleClose" @click="bubble = false; $nextTick(() => document.querySelector('.eyon-talk').focus())"><svg><use href="#i-close"/></svg></button>
+          <strong>伊雍</strong><p x-text="inRuin ? '主人，旅程尚未结束。任务与蝴蝶效应已可查看，遣返前请先在工作台确认波动设置。' : '主人，卷宗已经整理好了。你可以先读一段旧事，也可以选定下一次要介入的历史。'"></p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="navigation" class="navigation-dialog" aria-label="工作台导航">
+    <div class="dialog-header"><h2>王庭空间</h2><button class="icon-button" aria-label="关闭导航" @click="close('navigation')"><svg><use href="#i-close"/></svg></button></div>
+    <nav class="nav-list">
+      <button class="nav-item selected" @click="close('navigation')"><svg><use href="#i-court"/></svg>王庭总览</button>
+      <button class="nav-item" @click="space('宗族谱系')"><svg><use href="#i-tree"/></svg>宗族谱系</button>
+      <button class="nav-item" @click="ruinOpen = !ruinOpen" :aria-expanded="ruinOpen"><svg><use href="#i-ruin"/></svg>墟境探索<span class="chevron" :class="{ expanded: ruinOpen }">⌄</span></button>
+      <div class="subnav" :class="{ expanded: ruinOpen }" :inert="!ruinOpen"><div>
+        <button @click="space('墟境生成')" :disabled="inRuin">墟境生成 <svg x-show="inRuin"><use href="#i-lock"/></svg></button>
+        <button @click="space('墟境任务')" :disabled="!inRuin">墟境任务 <svg x-show="!inRuin"><use href="#i-lock"/></svg></button>
+        <button @click="space('蝴蝶效应')" :disabled="!inRuin">蝴蝶效应 <svg x-show="!inRuin"><use href="#i-lock"/></svg></button>
+      </div></div>
+      <button class="nav-item" @click="space('传记书库')"><svg><use href="#i-book"/></svg>传记书库</button>
+      <button class="nav-item" @click="settings()"><svg><use href="#i-settings"/></svg>工作台设置</button>
+    </nav>
+  </dialog>
+
+  <dialog id="reader" class="reader-dialog" aria-labelledby="reader-title">
+    <div class="dialog-header"><div><span class="reader-category" x-text="record.type"></span><h2 id="reader-title" x-text="record.title"></h2></div><button class="icon-button" aria-label="关闭卷宗" @click="close('reader')"><svg><use href="#i-close"/></svg></button></div>
+    <div class="reader-toolbar"><span x-text="record.time"></span><button class="text-button" @click="settings()">阅读设置 <svg><use href="#i-settings"/></svg></button></div>
+    <div class="record-badges"><span x-text="record.scope"></span><span x-text="record.status"></span></div>
+    <p class="reader-note" x-show="record.failure" x-text="record.failure"></p>
+    <ol class="record-route" aria-label="穿越路径"><template x-for="step in (record.route || [])" :key="step[0]"><li><strong x-text="step[0]"></strong><span x-text="step[1]"></span><span x-text="step[2]"></span></li></template></ol>
+    <section class="record-body" :style="{ '--record-font': proseFont === 'kai' ? 'CourtKai, KaiTi, serif' : 'system-ui, sans-serif', '--record-size': proseSize + 'px' }">
+      <div class="record-short"><section><h3>墟境行动记录</h3><p x-text="record.action"></p></section><section><h3>可感知证据</h3><ul x-show="!record.retryable"><template x-for="(evidence, index) in (record.evidence || [])" :key="index"><li x-text="evidence"></li></template></ul><p x-show="record.retryable">等待重新归档后核定</p></section></div>
+      <h3>历史演变</h3><article class="reading-prose"><p x-text="record.retryable ? '因果链已经冻结，等待重新归档后落定' : record.text"></p></article>
+    </section>
+    <div class="record-actions"><button class="text-button" x-show="record.retryable" @click="previewArchiveOperation('retry')">重新归档</button><button class="text-button danger-text" @click="previewArchiveOperation('delete')">删除档案</button><span class="reader-note">仅展示档案，不操作正式存档</span></div>
+  </dialog>
+
+  <dialog id="archive-list" class="archive-list-dialog" aria-labelledby="archive-list-title"><div class="dialog-header"><h2 id="archive-list-title">蝴蝶效应档案</h2><button class="icon-button" aria-label="关闭档案目录" @click="close('archive-list')"><svg><use href="#i-close"/></svg></button></div><template x-for="entry in overview.archives" :key="entry.key"><button class="archive-list-entry" @click="read(entry.key)"><strong x-text="entry.title"></strong><span x-text="entry.scope + ' · ' + entry.status"></span></button></template></dialog>
+  <dialog id="archive-operation" class="space-dialog" aria-labelledby="archive-operation-title"><div class="dialog-header"><h2 id="archive-operation-title">档案操作预览</h2><button class="icon-button" aria-label="关闭档案操作预览" @click="close('archive-operation')"><svg><use href="#i-close"/></svg></button></div><p x-text="archiveOperation === 'retry' ? '正式脚本接入后，这里调用重新归档流程。本次没有提交或改写存档。' : '正式脚本接入后，这里调用删除档案流程。本次没有删除任何存档。'"></p><button class="primary-button" @click="close('archive-operation')">返回卷宗</button></dialog>
+
+  <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-header"><h2 id="settings-title">工作台设置</h2><button class="icon-button" aria-label="关闭设置" @click="close('settings')"><svg><use href="#i-close"/></svg></button></div>
+    <div class="setting-row"><label for="theme-setting">王庭光色</label><select id="theme-setting" x-model="theme" @change="saveSettings()"><option value="night">夜晚 · 紫黑</option><option value="day">白天 · 灰紫</option></select></div>
+    <div class="setting-row"><label for="prose-font">正文字体</label><select id="prose-font" x-model="proseFont" @change="saveSettings()"><option value="kai">霞鹜臻楷</option><option value="system">系统字体</option></select></div>
+    <div class="setting-row"><label for="prose-size">正文字号</label><select id="prose-size" x-model.number="proseSize" @change="saveSettings()"><option :value="14">14px</option><option :value="16">16px</option><option :value="18">18px</option></select></div>
+    <p class="setting-help">工作台文字保持固定字体，阅读设置只影响卷宗正文</p>
+    <fieldset class="preview-settings"><legend>原型状态预览</legend><label for="journey-state">当前旅程</label><select id="journey-state" :value="inRuin ? 'active' : 'idle'" @change="setJourneyPreview($event.target.value)"><option value="idle">现世</option><option value="active">墟境中</option></select><p>仅切换网页展示，不执行进入或遣返</p></fieldset>
+  </dialog>
+
+  <dialog id="space" class="space-dialog" aria-labelledby="space-title">
+    <div class="dialog-header"><h2 id="space-title" x-text="spaceTitle"></h2><button class="icon-button" aria-label="关闭空间导览" @click="close('space')"><svg><use href="#i-close"/></svg></button></div>
+    <p class="space-description" x-text="spaceDescription"></p>
+    <p class="setting-help">本次只制作王庭总览，其他空间尚未组装，不会调用API</p>
+    <button class="primary-button" @click="close('space')">返回觐见厅 <svg><use href="#i-arrow"/></svg></button>
+  </dialog>
+  <noscript><div class="noscript">这是可交互原型，请启用JavaScript以展开卷宗与设置</div></noscript>
+</body>
+</html>

@@ -1,0 +1,1144 @@
+{
+  "passed": true,
+  "revision": "v0.14.40-lite-preview",
+  "runs": [
+    {
+      "round": 1,
+      "checks": [
+        "仅加载旧版字标与徽记，不加载宫廷/人物/柜体大图或UI字体",
+        "操作字体沿用固定黑体，两个时间面一次只有一个可读",
+        "墟境中默认展示当前墟境时空，生成锁定",
+        "Enter切到现实锚点，原按钮保留焦点",
+        "切换只改展示，不修改保存的runtime/档案",
+        "切页不推动阅览牌高度或位置",
+        "实际采样到纸牌位移，背侧全程无重复文字",
+        "快速连按保持最后一次查看，不卡住",
+        "首页只列档案目录，未自动展开正文",
+        "点击对应条目打开正确全文",
+        "档案头部只有三个迁移节点，时地不混用当前运行值",
+        "进入与离开完整保留各自时分和位置，连接表达穿越和探索",
+        "没有改写后现世栏、孤立的顶部日期或删除归返数据",
+        "默认正文14px，工作台头部仍为固定操作字体",
+        "阅读设置只影响正文，关闭设置仍在同一份档案",
+        "删除动作仅说明预览，不删除存档",
+        "关闭档案后回到原目录条目",
+        "保存后光色和正文字号读回，查看面仍按本轮状态选择",
+        "320px首页无横向溢出",
+        "320px主要操作首屏可见",
+        "320px读卷不横溢、不裁剪完整地点",
+        "320px历程按设备方向串联",
+        "320px阅读与关闭触控区至少44px",
+        "320px导航可以开关，不混入角色贴图",
+        "375px首页无横向溢出",
+        "375px主要操作首屏可见",
+        "375px读卷不横溢、不裁剪完整地点",
+        "375px历程按设备方向串联",
+        "375px阅读与关闭触控区至少44px",
+        "375px导航可以开关，不混入角色贴图",
+        "390px首页无横向溢出",
+        "390px主要操作首屏可见",
+        "390px读卷不横溢、不裁剪完整地点",
+        "390px历程按设备方向串联",
+        "390px阅读与关闭触控区至少44px",
+        "390px导航可以开关，不混入角色贴图",
+        "414px首页无横向溢出",
+        "414px主要操作首屏可见",
+        "414px读卷不横溢、不裁剪完整地点",
+        "414px历程按设备方向串联",
+        "414px阅读与关闭触控区至少44px",
+        "414px导航可以开关，不混入角色贴图",
+        "768px首页无横向溢出",
+        "768px主要操作首屏可见",
+        "768px读卷不横溢、不裁剪完整地点",
+        "768px历程按设备方向串联",
+        "1024px首页无横向溢出",
+        "1024px主要操作首屏可见",
+        "1024px读卷不横溢、不裁剪完整地点",
+        "1024px历程按设备方向串联",
+        "1440px首页无横向溢出",
+        "1440px主要操作首屏可见",
+        "1440px读卷不横溢、不裁剪完整地点",
+        "1440px历程按设备方向串联",
+        "减少动态时直接到位，内容与开关保留",
+        "同轮刷新保留选中的现实牌",
+        "长地点完整换行，记录时刻不被当前运行时地替换",
+        "8000字原文连续一段且全文未截断",
+        "缺失锚点明确提示，不编造时间地点",
+        "模型文字不能执行HTML且重复证据不被删",
+        "待重试原档保留失败信息，不显示未落定结论",
+        "回现实锁墟境查看，空档关闭旧读卷",
+        "图片字体失败也能看日期、地点和正文",
+        "没有JavaScript异常",
+        "没有外站、API或宿主调用"
+      ],
+      "errors": [],
+      "motion": [
+        {
+          "elapsed": 8.700000001117587,
+          "transform": "matrix(1, 0, 0, 1, 6.9595, -5.21962)",
+          "hidden": true
+        },
+        {
+          "elapsed": 14.700000001117587,
+          "transform": "matrix(1, 0, 0, 1, 6.02832, -4.52124)",
+          "hidden": true
+        },
+        {
+          "elapsed": 20.700000001117587,
+          "transform": "matrix(1, 0, 0, 1, 5.19812, -3.89859)",
+          "hidden": true
+        },
+        {
+          "elapsed": 26.800000000745058,
+          "transform": "matrix(1, 0, 0, 1, 4.45761, -3.34321)",
+          "hidden": true
+        },
+        {
+          "elapsed": 32.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 3.81626, -2.86219)",
+          "hidden": true
+        },
+        {
+          "elapsed": 39,
+          "transform": "matrix(1, 0, 0, 1, 3.27366, -2.45524)",
+          "hidden": true
+        },
+        {
+          "elapsed": 45,
+          "transform": "matrix(1, 0, 0, 1, 2.79431, -2.09573)",
+          "hidden": true
+        },
+        {
+          "elapsed": 51.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 2.39262, -1.79447)",
+          "hidden": true
+        },
+        {
+          "elapsed": 57.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 2.05537, -1.54153)",
+          "hidden": true
+        },
+        {
+          "elapsed": 63.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 1.76247, -1.32185)",
+          "hidden": true
+        },
+        {
+          "elapsed": 69.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 1.51222, -1.13416)",
+          "hidden": true
+        },
+        {
+          "elapsed": 75.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 1.30125, -0.975937)",
+          "hidden": true
+        },
+        {
+          "elapsed": 81.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.11705, -0.837786)",
+          "hidden": true
+        },
+        {
+          "elapsed": 87.60000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.958753, -0.719065)",
+          "hidden": true
+        },
+        {
+          "elapsed": 93.70000000111759,
+          "transform": "matrix(1, 0, 0, 1, 0.82455, -0.618412)",
+          "hidden": true
+        },
+        {
+          "elapsed": 99.70000000111759,
+          "transform": "matrix(1, 0, 0, 1, 0.706761, -0.53007)",
+          "hidden": true
+        },
+        {
+          "elapsed": 105.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.605072, -0.453804)",
+          "hidden": true
+        },
+        {
+          "elapsed": 111.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.5172, -0.3879)",
+          "hidden": true
+        },
+        {
+          "elapsed": 118,
+          "transform": "matrix(1, 0, 0, 1, 0.442381, -0.331786)",
+          "hidden": true
+        },
+        {
+          "elapsed": 124,
+          "transform": "matrix(1, 0, 0, 1, 0.376515, -0.282386)",
+          "hidden": true
+        },
+        {
+          "elapsed": 130.10000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.320427, -0.24032)",
+          "hidden": true
+        },
+        {
+          "elapsed": 136,
+          "transform": "matrix(1, 0, 0, 1, 0.271835, -0.203876)",
+          "hidden": true
+        },
+        {
+          "elapsed": 142.10000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.229125, -0.171844)",
+          "hidden": true
+        },
+        {
+          "elapsed": 148.2000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0.192295, -0.144221)",
+          "hidden": true
+        },
+        {
+          "elapsed": 154.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.160594, -0.120446)",
+          "hidden": true
+        },
+        {
+          "elapsed": 160.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.133785, -0.100339)",
+          "hidden": true
+        },
+        {
+          "elapsed": 166.60000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.110769, -0.083077)",
+          "hidden": true
+        },
+        {
+          "elapsed": 172.5,
+          "transform": "matrix(1, 0, 0, 1, 0.0904729, -0.0678547)",
+          "hidden": true
+        },
+        {
+          "elapsed": 178.60000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.0737818, -0.0553364)",
+          "hidden": true
+        },
+        {
+          "elapsed": 184.5,
+          "transform": "matrix(1, 0, 0, 1, 0.0594113, -0.0445585)",
+          "hidden": true
+        },
+        {
+          "elapsed": 190.60000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.0475101, -0.0356326)",
+          "hidden": true
+        },
+        {
+          "elapsed": 196.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.0375415, -0.0281562)",
+          "hidden": true
+        },
+        {
+          "elapsed": 202.7000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0.0291317, -0.0218488)",
+          "hidden": true
+        },
+        {
+          "elapsed": 209,
+          "transform": "matrix(1, 0, 0, 1, 0.0222302, -0.0166727)",
+          "hidden": true
+        },
+        {
+          "elapsed": 214.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.0166309, -0.0124732)",
+          "hidden": true
+        },
+        {
+          "elapsed": 221.10000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.0122154, -0.00916156)",
+          "hidden": true
+        },
+        {
+          "elapsed": 227.10000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.00867479, -0.00650609)",
+          "hidden": true
+        },
+        {
+          "elapsed": 233.10000000149012,
+          "transform": "matrix(1, 0, 0, 1, 0.00594462, -0.00445846)",
+          "hidden": true
+        },
+        {
+          "elapsed": 239.2000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0.00392224, -0.00294168)",
+          "hidden": true
+        },
+        {
+          "elapsed": 245.2000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0.00244449, -0.00183337)",
+          "hidden": true
+        },
+        {
+          "elapsed": 251.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.00139635, -0.00104726)",
+          "hidden": true
+        },
+        {
+          "elapsed": 257.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.000711173, -0.00053338)",
+          "hidden": true
+        },
+        {
+          "elapsed": 263.6000000014901,
+          "transform": "matrix(1, 0, 0, 1, 0.000302886, -0.000227165)",
+          "hidden": true
+        },
+        {
+          "elapsed": 269.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 9.60615e-05, -7.20461e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 275.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 1.52582e-05, -1.14437e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 281.7000000011176,
+          "transform": "matrix(1, 0, 0, 1, 4.19331e-08, -3.14498e-08)",
+          "hidden": true
+        },
+        {
+          "elapsed": 287.7000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 293.6000000014901,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 299.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 306,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 312.1000000014901,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 318.2000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 324,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 330.1000000014901,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 336,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 342.2000000011176,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        }
+      ],
+      "requests": [
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/prose.woff2",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/crest.webp"
+      ]
+    },
+    {
+      "round": 2,
+      "checks": [
+        "仅加载旧版字标与徽记，不加载宫廷/人物/柜体大图或UI字体",
+        "操作字体沿用固定黑体，两个时间面一次只有一个可读",
+        "墟境中默认展示当前墟境时空，生成锁定",
+        "Enter切到现实锚点，原按钮保留焦点",
+        "切换只改展示，不修改保存的runtime/档案",
+        "切页不推动阅览牌高度或位置",
+        "实际采样到纸牌位移，背侧全程无重复文字",
+        "快速连按保持最后一次查看，不卡住",
+        "首页只列档案目录，未自动展开正文",
+        "点击对应条目打开正确全文",
+        "档案头部只有三个迁移节点，时地不混用当前运行值",
+        "进入与离开完整保留各自时分和位置，连接表达穿越和探索",
+        "没有改写后现世栏、孤立的顶部日期或删除归返数据",
+        "默认正文14px，工作台头部仍为固定操作字体",
+        "阅读设置只影响正文，关闭设置仍在同一份档案",
+        "删除动作仅说明预览，不删除存档",
+        "关闭档案后回到原目录条目",
+        "保存后光色和正文字号读回，查看面仍按本轮状态选择",
+        "320px首页无横向溢出",
+        "320px主要操作首屏可见",
+        "320px读卷不横溢、不裁剪完整地点",
+        "320px历程按设备方向串联",
+        "320px阅读与关闭触控区至少44px",
+        "320px导航可以开关，不混入角色贴图",
+        "375px首页无横向溢出",
+        "375px主要操作首屏可见",
+        "375px读卷不横溢、不裁剪完整地点",
+        "375px历程按设备方向串联",
+        "375px阅读与关闭触控区至少44px",
+        "375px导航可以开关，不混入角色贴图",
+        "390px首页无横向溢出",
+        "390px主要操作首屏可见",
+        "390px读卷不横溢、不裁剪完整地点",
+        "390px历程按设备方向串联",
+        "390px阅读与关闭触控区至少44px",
+        "390px导航可以开关，不混入角色贴图",
+        "414px首页无横向溢出",
+        "414px主要操作首屏可见",
+        "414px读卷不横溢、不裁剪完整地点",
+        "414px历程按设备方向串联",
+        "414px阅读与关闭触控区至少44px",
+        "414px导航可以开关，不混入角色贴图",
+        "768px首页无横向溢出",
+        "768px主要操作首屏可见",
+        "768px读卷不横溢、不裁剪完整地点",
+        "768px历程按设备方向串联",
+        "1024px首页无横向溢出",
+        "1024px主要操作首屏可见",
+        "1024px读卷不横溢、不裁剪完整地点",
+        "1024px历程按设备方向串联",
+        "1440px首页无横向溢出",
+        "1440px主要操作首屏可见",
+        "1440px读卷不横溢、不裁剪完整地点",
+        "1440px历程按设备方向串联",
+        "减少动态时直接到位，内容与开关保留",
+        "同轮刷新保留选中的现实牌",
+        "长地点完整换行，记录时刻不被当前运行时地替换",
+        "8000字原文连续一段且全文未截断",
+        "缺失锚点明确提示，不编造时间地点",
+        "模型文字不能执行HTML且重复证据不被删",
+        "待重试原档保留失败信息，不显示未落定结论",
+        "回现实锁墟境查看，空档关闭旧读卷",
+        "图片字体失败也能看日期、地点和正文",
+        "没有JavaScript异常",
+        "没有外站、API或宿主调用"
+      ],
+      "errors": [],
+      "motion": [
+        {
+          "elapsed": 8.599999999627471,
+          "transform": "matrix(1, 0, 0, 1, 6.94889, -5.21167)",
+          "hidden": true
+        },
+        {
+          "elapsed": 14.5,
+          "transform": "matrix(1, 0, 0, 1, 6.01878, -4.51408)",
+          "hidden": true
+        },
+        {
+          "elapsed": 20.5,
+          "transform": "matrix(1, 0, 0, 1, 5.17673, -3.88255)",
+          "hidden": true
+        },
+        {
+          "elapsed": 26.699999999254942,
+          "transform": "matrix(1, 0, 0, 1, 4.45027, -3.3377)",
+          "hidden": true
+        },
+        {
+          "elapsed": 32.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 3.80021, -2.85016)",
+          "hidden": true
+        },
+        {
+          "elapsed": 38.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 3.26822, -2.45117)",
+          "hidden": true
+        },
+        {
+          "elapsed": 44.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 2.79681, -2.09761)",
+          "hidden": true
+        },
+        {
+          "elapsed": 51,
+          "transform": "matrix(1, 0, 0, 1, 2.38868, -1.79151)",
+          "hidden": true
+        },
+        {
+          "elapsed": 57,
+          "transform": "matrix(1, 0, 0, 1, 2.05719, -1.54289)",
+          "hidden": true
+        },
+        {
+          "elapsed": 63.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 1.76846, -1.32635)",
+          "hidden": true
+        },
+        {
+          "elapsed": 69.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 1.51354, -1.13516)",
+          "hidden": true
+        },
+        {
+          "elapsed": 75.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.29913, -0.974351)",
+          "hidden": true
+        },
+        {
+          "elapsed": 81.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.11523, -0.836425)",
+          "hidden": true
+        },
+        {
+          "elapsed": 87.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.957191, -0.717893)",
+          "hidden": true
+        },
+        {
+          "elapsed": 93.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.825277, -0.618958)",
+          "hidden": true
+        },
+        {
+          "elapsed": 99.5,
+          "transform": "matrix(1, 0, 0, 1, 0.707388, -0.530541)",
+          "hidden": true
+        },
+        {
+          "elapsed": 105.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.605614, -0.454211)",
+          "hidden": true
+        },
+        {
+          "elapsed": 111.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.517669, -0.388251)",
+          "hidden": true
+        },
+        {
+          "elapsed": 117.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.440471, -0.330353)",
+          "hidden": true
+        },
+        {
+          "elapsed": 123.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.377872, -0.283404)",
+          "hidden": true
+        },
+        {
+          "elapsed": 130.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.319862, -0.239897)",
+          "hidden": true
+        },
+        {
+          "elapsed": 136,
+          "transform": "matrix(1, 0, 0, 1, 0.271346, -0.20351)",
+          "hidden": true
+        },
+        {
+          "elapsed": 142,
+          "transform": "matrix(1, 0, 0, 1, 0.228703, -0.171527)",
+          "hidden": true
+        },
+        {
+          "elapsed": 148.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.191931, -0.143948)",
+          "hidden": true
+        },
+        {
+          "elapsed": 154.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.159802, -0.119851)",
+          "hidden": true
+        },
+        {
+          "elapsed": 160.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.133516, -0.100137)",
+          "hidden": true
+        },
+        {
+          "elapsed": 166.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.110539, -0.0829042)",
+          "hidden": true
+        },
+        {
+          "elapsed": 172.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.0905784, -0.0679338)",
+          "hidden": true
+        },
+        {
+          "elapsed": 178.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.0736155, -0.0552116)",
+          "hidden": true
+        },
+        {
+          "elapsed": 184.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0592711, -0.0444533)",
+          "hidden": true
+        },
+        {
+          "elapsed": 190.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0473922, -0.0355442)",
+          "hidden": true
+        },
+        {
+          "elapsed": 196.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.0372923, -0.0279692)",
+          "hidden": true
+        },
+        {
+          "elapsed": 202.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.0289261, -0.0216946)",
+          "hidden": true
+        },
+        {
+          "elapsed": 208.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.022164, -0.016623)",
+          "hidden": true
+        },
+        {
+          "elapsed": 214.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.0165776, -0.0124332)",
+          "hidden": true
+        },
+        {
+          "elapsed": 220.80000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0.0121077, -0.0090808)",
+          "hidden": true
+        },
+        {
+          "elapsed": 226.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.00864167, -0.00648125)",
+          "hidden": true
+        },
+        {
+          "elapsed": 233.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.00588076, -0.00441057)",
+          "hidden": true
+        },
+        {
+          "elapsed": 239.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0038748, -0.0029061)",
+          "hidden": true
+        },
+        {
+          "elapsed": 245.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.00241056, -0.00180792)",
+          "hidden": true
+        },
+        {
+          "elapsed": 251.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.00138729, -0.00104047)",
+          "hidden": true
+        },
+        {
+          "elapsed": 257.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.000705508, -0.000529131)",
+          "hidden": true
+        },
+        {
+          "elapsed": 263.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.000299739, -0.000224804)",
+          "hidden": true
+        },
+        {
+          "elapsed": 269.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 9.46254e-05, -7.09691e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 275.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 1.42261e-05, -1.06696e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 281.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 6.09174e-08, -4.5688e-08)",
+          "hidden": true
+        },
+        {
+          "elapsed": 287.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 293.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 299.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 305.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 311.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 317.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 324.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 330.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 336.30000000074506,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 342.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        }
+      ],
+      "requests": [
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/prose.woff2",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/crest.webp"
+      ]
+    },
+    {
+      "round": 3,
+      "checks": [
+        "仅加载旧版字标与徽记，不加载宫廷/人物/柜体大图或UI字体",
+        "操作字体沿用固定黑体，两个时间面一次只有一个可读",
+        "墟境中默认展示当前墟境时空，生成锁定",
+        "Enter切到现实锚点，原按钮保留焦点",
+        "切换只改展示，不修改保存的runtime/档案",
+        "切页不推动阅览牌高度或位置",
+        "实际采样到纸牌位移，背侧全程无重复文字",
+        "快速连按保持最后一次查看，不卡住",
+        "首页只列档案目录，未自动展开正文",
+        "点击对应条目打开正确全文",
+        "档案头部只有三个迁移节点，时地不混用当前运行值",
+        "进入与离开完整保留各自时分和位置，连接表达穿越和探索",
+        "没有改写后现世栏、孤立的顶部日期或删除归返数据",
+        "默认正文14px，工作台头部仍为固定操作字体",
+        "阅读设置只影响正文，关闭设置仍在同一份档案",
+        "删除动作仅说明预览，不删除存档",
+        "关闭档案后回到原目录条目",
+        "保存后光色和正文字号读回，查看面仍按本轮状态选择",
+        "320px首页无横向溢出",
+        "320px主要操作首屏可见",
+        "320px读卷不横溢、不裁剪完整地点",
+        "320px历程按设备方向串联",
+        "320px阅读与关闭触控区至少44px",
+        "320px导航可以开关，不混入角色贴图",
+        "375px首页无横向溢出",
+        "375px主要操作首屏可见",
+        "375px读卷不横溢、不裁剪完整地点",
+        "375px历程按设备方向串联",
+        "375px阅读与关闭触控区至少44px",
+        "375px导航可以开关，不混入角色贴图",
+        "390px首页无横向溢出",
+        "390px主要操作首屏可见",
+        "390px读卷不横溢、不裁剪完整地点",
+        "390px历程按设备方向串联",
+        "390px阅读与关闭触控区至少44px",
+        "390px导航可以开关，不混入角色贴图",
+        "414px首页无横向溢出",
+        "414px主要操作首屏可见",
+        "414px读卷不横溢、不裁剪完整地点",
+        "414px历程按设备方向串联",
+        "414px阅读与关闭触控区至少44px",
+        "414px导航可以开关，不混入角色贴图",
+        "768px首页无横向溢出",
+        "768px主要操作首屏可见",
+        "768px读卷不横溢、不裁剪完整地点",
+        "768px历程按设备方向串联",
+        "1024px首页无横向溢出",
+        "1024px主要操作首屏可见",
+        "1024px读卷不横溢、不裁剪完整地点",
+        "1024px历程按设备方向串联",
+        "1440px首页无横向溢出",
+        "1440px主要操作首屏可见",
+        "1440px读卷不横溢、不裁剪完整地点",
+        "1440px历程按设备方向串联",
+        "减少动态时直接到位，内容与开关保留",
+        "同轮刷新保留选中的现实牌",
+        "长地点完整换行，记录时刻不被当前运行时地替换",
+        "8000字原文连续一段且全文未截断",
+        "缺失锚点明确提示，不编造时间地点",
+        "模型文字不能执行HTML且重复证据不被删",
+        "待重试原档保留失败信息，不显示未落定结论",
+        "回现实锁墟境查看，空档关闭旧读卷",
+        "图片字体失败也能看日期、地点和正文",
+        "没有JavaScript异常",
+        "没有外站、API或宿主调用"
+      ],
+      "errors": [],
+      "motion": [
+        {
+          "elapsed": 9.299999998882413,
+          "transform": "matrix(1, 0, 0, 1, 6.97012, -5.22759)",
+          "hidden": true
+        },
+        {
+          "elapsed": 15.400000000372529,
+          "transform": "matrix(1, 0, 0, 1, 6.00852, -4.50639)",
+          "hidden": true
+        },
+        {
+          "elapsed": 21.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 5.19358, -3.89518)",
+          "hidden": true
+        },
+        {
+          "elapsed": 27.5,
+          "transform": "matrix(1, 0, 0, 1, 4.43112, -3.32334)",
+          "hidden": true
+        },
+        {
+          "elapsed": 33.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 3.81285, -2.85964)",
+          "hidden": true
+        },
+        {
+          "elapsed": 39.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 3.27073, -2.45305)",
+          "hidden": true
+        },
+        {
+          "elapsed": 45.79999999888241,
+          "transform": "matrix(1, 0, 0, 1, 2.79895, -2.09921)",
+          "hidden": true
+        },
+        {
+          "elapsed": 51.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 2.3905, -1.79287)",
+          "hidden": true
+        },
+        {
+          "elapsed": 58,
+          "transform": "matrix(1, 0, 0, 1, 2.05875, -1.54406)",
+          "hidden": true
+        },
+        {
+          "elapsed": 63.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 1.76535, -1.32402)",
+          "hidden": true
+        },
+        {
+          "elapsed": 70.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 1.51468, -1.13601)",
+          "hidden": true
+        },
+        {
+          "elapsed": 76.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 1.30011, -0.975082)",
+          "hidden": true
+        },
+        {
+          "elapsed": 82.29999999888241,
+          "transform": "matrix(1, 0, 0, 1, 1.11607, -0.837053)",
+          "hidden": true
+        },
+        {
+          "elapsed": 88.29999999888241,
+          "transform": "matrix(1, 0, 0, 1, 0.960317, -0.720238)",
+          "hidden": true
+        },
+        {
+          "elapsed": 94.29999999888241,
+          "transform": "matrix(1, 0, 0, 1, 0.823823, -0.617867)",
+          "hidden": true
+        },
+        {
+          "elapsed": 100.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.706134, -0.5296)",
+          "hidden": true
+        },
+        {
+          "elapsed": 106.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.60453, -0.453398)",
+          "hidden": true
+        },
+        {
+          "elapsed": 112.5,
+          "transform": "matrix(1, 0, 0, 1, 0.518071, -0.388553)",
+          "hidden": true
+        },
+        {
+          "elapsed": 118.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.440817, -0.330613)",
+          "hidden": true
+        },
+        {
+          "elapsed": 124.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.376164, -0.282123)",
+          "hidden": true
+        },
+        {
+          "elapsed": 130.7999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0.320123, -0.240092)",
+          "hidden": true
+        },
+        {
+          "elapsed": 136.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.271572, -0.203679)",
+          "hidden": true
+        },
+        {
+          "elapsed": 142.7999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0.228249, -0.171187)",
+          "hidden": true
+        },
+        {
+          "elapsed": 148.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.19154, -0.143655)",
+          "hidden": true
+        },
+        {
+          "elapsed": 155,
+          "transform": "matrix(1, 0, 0, 1, 0.160426, -0.120319)",
+          "hidden": true
+        },
+        {
+          "elapsed": 161,
+          "transform": "matrix(1, 0, 0, 1, 0.133227, -0.0999203)",
+          "hidden": true
+        },
+        {
+          "elapsed": 166.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.110645, -0.0829839)",
+          "hidden": true
+        },
+        {
+          "elapsed": 173.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0906689, -0.0680017)",
+          "hidden": true
+        },
+        {
+          "elapsed": 179.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0739485, -0.0554613)",
+          "hidden": true
+        },
+        {
+          "elapsed": 185.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.0589055, -0.0441791)",
+          "hidden": true
+        },
+        {
+          "elapsed": 191.2999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0.0476282, -0.0357211)",
+          "hidden": true
+        },
+        {
+          "elapsed": 197.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.0374886, -0.0281164)",
+          "hidden": true
+        },
+        {
+          "elapsed": 203.2999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0.029088, -0.021816)",
+          "hidden": true
+        },
+        {
+          "elapsed": 209.5,
+          "transform": "matrix(1, 0, 0, 1, 0.0222965, -0.0167224)",
+          "hidden": true
+        },
+        {
+          "elapsed": 215.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.0166843, -0.0125133)",
+          "hidden": true
+        },
+        {
+          "elapsed": 222,
+          "transform": "matrix(1, 0, 0, 1, 0.0120623, -0.0090467)",
+          "hidden": true
+        },
+        {
+          "elapsed": 227.90000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.00865694, -0.00649271)",
+          "hidden": true
+        },
+        {
+          "elapsed": 234.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0.00589233, -0.00441925)",
+          "hidden": true
+        },
+        {
+          "elapsed": 239.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.00391214, -0.00293411)",
+          "hidden": true
+        },
+        {
+          "elapsed": 246.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.00239626, -0.0017972)",
+          "hidden": true
+        },
+        {
+          "elapsed": 252.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0.00136381, -0.00102286)",
+          "hidden": true
+        },
+        {
+          "elapsed": 258.40000000037253,
+          "transform": "matrix(1, 0, 0, 1, 0.000699442, -0.000524581)",
+          "hidden": true
+        },
+        {
+          "elapsed": 264.2999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0.000301189, -0.000225892)",
+          "hidden": true
+        },
+        {
+          "elapsed": 270.09999999962747,
+          "transform": "matrix(1, 0, 0, 1, 9.30952e-05, -6.98214e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 276.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 1.44101e-05, -1.08076e-05)",
+          "hidden": true
+        },
+        {
+          "elapsed": 282.2999999988824,
+          "transform": "matrix(1, 0, 0, 1, 3.77575e-08, -2.83181e-08)",
+          "hidden": true
+        },
+        {
+          "elapsed": 288.2999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 294.19999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 300.5,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 306.5,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 312.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 318.69999999925494,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 324.7999999988824,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 331.59999999962747,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 337,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        },
+        {
+          "elapsed": 343,
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "hidden": true
+        }
+      ],
+      "requests": [
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/prose.woff2",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/?state=active",
+        "http://127.0.0.1:54490/timeline.css",
+        "http://127.0.0.1:54490/model-baseline.js",
+        "http://127.0.0.1:54490/assets/title.webp",
+        "http://127.0.0.1:54490/timeline.js",
+        "http://127.0.0.1:54490/assets/crest.webp",
+        "http://127.0.0.1:54490/assets/crest.webp"
+      ]
+    }
+  ],
+  "files": {
+    "index.html": "bfcf0b75d21b4c80d37735e3de3a237eb658d39013a66420246c636bf285a8de",
+    "timeline.css": "72d6691aee908f2af0e312d551247c4411d44ca7f608d0679c7c6845d813c56a",
+    "timeline.js": "2b93eb9a731a4e2bcd2068f82cecfc392b8cdea0a273461c7a03a5bd9808b39e",
+    "serve.mjs": "5aa20deea2d5c2cc3c5ed710604d218c6e8bdf6f07c9d8360f777c478d805571",
+    "check.mjs": "ef2e4a2bb11950dd94c04aaf1d8cec6166101279afde94dce161bcfe71417afe"
+  }
+}

@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狩猎档案 v2 · 翻底的</title>
+<style>
+  :root{
+    --shell:#0b0910; --shell-panel:#100d17; --shell-line:rgba(121,96,141,.34);
+    --shell-ink:#ece7ee; --shell-muted:#aaa1ae; --shell-gold:#b49c78;
+    --paper:#fbf5e6; --paper-2:#f4ebd7;
+    --ink:#3c3a44; --ink-soft:#6b6678; --ink-faint:#98929f;
+    --rule:rgba(60,58,68,.30); --rule-soft:rgba(60,58,68,.15);
+    --tier:#6f9a6a; --tier-soft:rgba(111,154,106,.12);
+    --seal:#9a4a44;
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-read:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;padding:26px 20px 40px;background:var(--shell);display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--shell-ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+
+  .viewport{width:100%;max-width:1040px;border:1px solid var(--shell-line);border-radius:18px;background:var(--shell-panel);overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--shell-line);font-size:12px;color:var(--shell-muted);flex-wrap:nowrap}
+  .topbar b{color:var(--shell-ink);font:600 13px/1.3 var(--font-read);letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .topbar .back{padding:5px 10px;border:1px solid var(--shell-line);border-radius:999px;font-size:11px;color:var(--shell-ink);white-space:nowrap;flex:none}
+  .topbar .spacer{flex:1}
+  .topbar .wave{color:var(--tier);letter-spacing:.16em;font-size:11px;white-space:nowrap;flex:none}
+
+  .sheet{
+    margin:16px;position:relative;color:var(--ink);
+    background:linear-gradient(168deg,#fffcf3 0%,var(--paper) 48%,var(--paper-2) 100%);
+    border:1px solid #b9a883;border-radius:6px 2px 6px 2px;
+    box-shadow:0 18px 40px -26px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.6);
+  }
+  .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:repeating-linear-gradient(0deg, rgba(110,92,60,.04) 0 1px, transparent 1px 32px)}
+
+  /* ───────── 封页 ───────── */
+  .cover{position:relative;padding:64px 56px 46px;text-align:center}
+  .cover .frame{position:absolute;inset:16px;border:1px solid var(--rule-soft);border-radius:3px 1px 3px 1px;pointer-events:none}
+  .cover .frame::after{content:"";position:absolute;inset:5px;border:1px solid rgba(60,58,68,.10)}
+  .kicker{font-size:10px;letter-spacing:.42em;color:var(--ink-faint)}
+  .cover h1{margin:14px 0 0;font:600 30px/1.3 var(--font-read);letter-spacing:.22em;text-indent:.22em}
+  .cover .sub{margin:6px 0 0;font-size:11px;letter-spacing:.22em;color:var(--tier)}
+  .omen{position:relative;margin:30px auto 0;max-width:30em;font:400 19px/2.05 var(--font-read);color:var(--ink);text-align:left;text-indent:0}
+  .omen::before{content:"「";position:absolute;left:-1.1em;top:-.12em;font-size:34px;color:var(--tier);opacity:.55}
+  .omen::after{content:"」";margin-left:.1em;color:var(--tier);opacity:.55}
+  .rubric{margin:34px auto 0;max-width:26em;text-align:left;font:400 12.5px/1.9 var(--font-read);color:var(--seal);opacity:.9}
+  .rubric b{display:block;font:600 9px/1 var(--font-ui);letter-spacing:.32em;color:var(--seal);opacity:.8;margin-bottom:4px}
+  .open{margin:30px auto 0;display:inline-block;padding:9px 22px;border:1px solid var(--tier);border-radius:999px;color:var(--tier);font:600 12px/1 var(--font-ui);letter-spacing:.24em}
+  .fold{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--rule),transparent)}
+
+  /* ───────── 内页 ───────── */
+  .inner{padding:30px 44px 34px}
+  .inner-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;padding-bottom:12px;border-bottom:2px solid var(--rule)}
+  .inner-head h2{margin:0;font:600 20px/1.3 var(--font-read);letter-spacing:.1em}
+  .inner-head .meta{text-align:right;font-size:10.5px;line-height:1.85;color:var(--ink-soft);letter-spacing:.06em;white-space:nowrap}
+  .inner-head .meta b{display:block;font:600 10px/1.4 var(--font-ui);letter-spacing:.26em;color:var(--ink)}
+
+  .sec{margin:26px 0 0;position:relative}
+  .sec-head{display:flex;align-items:baseline;gap:10px;padding-bottom:7px;border-bottom:1px solid var(--rule-soft)}
+  .sec-head .no{font:400 11px/1 Georgia,serif;color:var(--tier);letter-spacing:.1em}
+  .sec-head h3{margin:0;font:600 15.5px/1.3 var(--font-read);letter-spacing:.14em}
+  .sec-head .tag{margin-left:6px;padding:1px 6px;border:1px solid var(--rule-soft);border-radius:2px;font:500 9px/1.5 var(--font-ui);letter-spacing:.12em;color:var(--ink-faint)}
+  .sec-head .len{margin-left:auto;font-size:10px;color:var(--ink-faint);letter-spacing:.06em}
+  .sec p{margin:10px 0 0;font:400 13.5px/1.95 var(--font-read)}
+  .sec p + p{margin-top:8px}
+
+  /* 源 */
+  .source{display:grid;grid-template-columns:74px minmax(0,1fr);gap:16px;margin:12px 0 0;padding:14px 16px;border:1px solid var(--tier-soft);background:rgba(111,154,106,.05)}
+  .source .floor{font-size:10px;letter-spacing:.18em;color:var(--tier);padding-top:3px}
+  .source blockquote{margin:0;font:400 15px/1.9 var(--font-read)}
+  .source .note{margin:6px 0 0;font:400 11px/1.6 var(--font-ui);color:var(--ink-faint)}
+
+  /* 证词 */
+  .testimonies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:12px 0 0;border:1px solid var(--rule-soft)}
+  .testimony{padding:13px 14px;border-right:1px solid var(--rule-soft)}
+  .testimony:last-child{border-right:0}
+  .testimony .who{font:600 10px/1 var(--font-ui);letter-spacing:.22em;color:var(--tier);margin-bottom:6px}
+  .testimony p{margin:0;font:400 12.5px/1.85 var(--font-read);color:var(--ink-soft)}
+  .testimony .mark{margin-top:8px;font:400 10px/1 var(--font-ui);color:var(--ink-faint);letter-spacing:.14em}
+
+  /* 形貌 */
+  dl.form{margin:12px 0 0}
+  dl.form > div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:8px 0;border-bottom:1px dotted var(--rule-soft)}
+  dl.form > div:last-child{border-bottom:0}
+  dl.form dt{font-size:10px;letter-spacing:.2em;color:var(--ink-faint);padding-top:3px}
+  dl.form dd{margin:0;font:400 13px/1.9 var(--font-read)}
+
+  /* 判据 */
+  .verdict{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:26px 0 0;border:1px solid var(--rule)}
+  .verdict > div{padding:12px 15px;border-right:1px solid var(--rule-soft)}
+  .verdict > div:last-child{border-right:0}
+  .verdict dt{font-size:9.5px;letter-spacing:.24em;color:var(--ink-faint);margin-bottom:5px}
+  .verdict dd{margin:0;font:400 12.5px/1.8 var(--font-read)}
+
+  /* 能力 */
+  .ability{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;padding:11px 0;border-bottom:1px dotted var(--rule-soft)}
+  .ability:last-child{border-bottom:0}
+  .ability .num{font:400 12px/1 Georgia,serif;color:var(--tier);padding-top:4px}
+  .ability h4{margin:0 0 3px;font:600 14px/1.4 var(--font-read)}
+  .ability p{margin:0;font:400 12.5px/1.85 var(--font-read);color:var(--ink-soft)}
+  .ability .counter{margin-top:6px;padding-left:9px;border-left:2px solid var(--tier-soft)}
+  .ability .counter strong{font:600 9.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--tier)}
+  .ability .counter p{margin-top:2px}
+
+  /* 战利品 */
+  table.rewards{width:100%;border-collapse:collapse;margin:12px 0 0;font-size:12px}
+  table.rewards th{text-align:left;font:600 9.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--ink-faint);padding:6px 8px;border-bottom:1px solid var(--rule)}
+  table.rewards td{padding:9px 8px;border-bottom:1px dotted var(--rule-soft);vertical-align:top;font:400 12px/1.7 var(--font-read)}
+  table.rewards tr:last-child td{border-bottom:0}
+  table.rewards .name{font-weight:600;white-space:nowrap}
+  table.rewards .cat{white-space:nowrap;color:var(--tier);font-family:var(--font-ui);font-size:11px}
+  .pips{display:inline-flex;gap:3px;vertical-align:-1px;margin-right:5px}
+  .pips i{width:5px;height:5px;background:var(--tier);transform:rotate(45deg);display:block;opacity:.8}
+  .q{font-size:10px;color:var(--ink-soft);letter-spacing:.06em}
+
+  .foot{display:flex;align-items:center;gap:12px;margin-top:28px;padding-top:12px;border-top:1px solid var(--rule-soft);font-size:10px;color:var(--ink-faint);letter-spacing:.1em}
+  .foot .line{flex:1;height:1px;background:var(--rule-soft)}
+  .foot .seal{color:var(--seal);font-weight:600;letter-spacing:.2em}
+
+  /* 对照表（暗壳内，不属档案） */
+  .legend{width:100%;max-width:1040px;border:1px solid var(--shell-line);border-radius:12px;padding:16px 18px;font-size:11.5px;color:var(--shell-muted)}
+  .legend h4{margin:0 0 10px;font:600 11px/1 var(--font-ui);letter-spacing:.3em;color:var(--shell-gold)}
+  .legend table{width:100%;border-collapse:collapse}
+  .legend th,.legend td{text-align:left;padding:5px 8px;border-bottom:1px solid rgba(121,96,141,.18);vertical-align:top}
+  .legend th{font:600 9.5px/1 var(--font-ui);letter-spacing:.2em;color:var(--shell-gold)}
+  .legend td:first-child{color:var(--shell-ink);white-space:nowrap}
+
+  @media (max-width:900px){
+    body{padding:10px 8px 22px}
+    .topbar{gap:8px;padding:10px 12px}
+    .topbar b{font-size:11.5px;letter-spacing:.04em}
+    .topbar .back{padding:4px 8px;font-size:10.5px}
+    .topbar .wave{font-size:9px;letter-spacing:.04em}
+    .sheet{margin:9px}
+    .cover{padding:40px 22px 30px}
+    .cover h1{font-size:22px;letter-spacing:.12em}
+    .omen{font-size:15px;line-height:1.95;max-width:none}
+    .inner{padding:20px 18px 24px}
+    .inner-head{grid-template-columns:1fr;gap:8px}
+    .inner-head .meta{text-align:left;display:flex;flex-wrap:wrap;gap:2px 14px}
+    .inner-head .meta b{display:inline}
+    .testimonies,.verdict{grid-template-columns:1fr}
+    .testimony,.verdict > div{border-right:0;border-bottom:1px solid var(--rule-soft)}
+    .testimony:last-child,.verdict > div:last-child{border-bottom:0}
+    .source{grid-template-columns:1fr;gap:6px}
+    dl.form > div{grid-template-columns:1fr;gap:2px}
+    table.rewards thead{display:none}
+    table.rewards tr{display:block;padding:8px 0;border-bottom:1px dotted var(--rule-soft)}
+    table.rewards td{display:block;border:0;padding:1px 0}
+    .foot{flex-wrap:wrap}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="viewport">
+  <div class="topbar">
+    <span class="back">← 返回工作台</span>
+    <b>狩猎档案 · v2 试样</b>
+    <span class="spacer"></span>
+    <span class="wave">第 3 波 · 沉向历史</span>
+  </div>
+
+  <article class="sheet">
+
+    <!-- ═══ 封页 ═══ -->
+    <header class="cover">
+      <div class="frame"></div>
+      <div class="kicker">虚嗣王庭 · 因果档案</div>
+      <h1>翻 底 的</h1>
+      <div class="sub">第二层级 · 中坚 · 雾晶港</div>
+
+      <p class="omen">翻底的来之前，井水会先臭三天。它不吃人。它把水里沉下去的东西，一件一件翻上来。</p>
+
+      <div class="rubric">
+        <b>圣卷见证者 · 朱批</b>
+        此波自主人第 6 楼起，沉于雾晶港。誊于虚嗣王庭。
+      </div>
+
+      <div class="open">翻开档案</div>
+      <div class="fold"></div>
+    </header>
+
+    <!-- ═══ 内页 ═══ -->
+    <div class="inner">
+
+      <div class="inner-head">
+        <h2>翻底的 · 全卷</h2>
+        <div class="meta">
+          <b>卷宗号</b>ALCH-03-7C41<br>
+          <b>收录</b>2026-10-19 12:04<br>
+          <b>取材</b>链Ⅱ · 透底
+        </div>
+      </div>
+
+      <!-- Ⅰ 源 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅰ</span><h3>源</h3><span class="tag">新</span><span class="len">玩家原话 · 逐字</span></div>
+        <div class="source">
+          <div class="floor">第 6 楼<br>冬 · 深夜</div>
+          <div>
+            <blockquote>「你总该跟我透个底了吧？」</blockquote>
+            <p class="note">这句被抄进档案，一字未改。谁说的、对谁说的，档案不记——它只记这句话沉下去了。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ⅱ 传闻 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅱ</span><h3>传闻</h3><span class="tag">新</span><span class="len">三份证词 · 互相矛盾</span></div>
+        <div class="testimonies">
+          <div class="testimony">
+            <div class="who">灶边的老渔妇</div>
+            <p>井水先臭三天，它就来了。它不吃人，它把沉的东西都翻上来。去年我捞回了我男人的鞋——只有鞋。</p>
+            <div class="mark">可信度：高 · 可试</div>
+          </div>
+          <div class="testimony">
+            <div class="who">守闸的年轻人</div>
+            <p>它翻的是人的底。我爹在船上说了句不该说的话，第二网捞上来的，全是那句话被谁听见过。</p>
+            <div class="mark">可信度：中 · 未验</div>
+          </div>
+          <div class="testimony">
+            <div class="who">收旧账的商人</div>
+            <p>别信他们。它是在找一样东西，找不到就一直翻。你给它一个底，它就不翻了。至于是谁的底，它不挑。</p>
+            <div class="mark">可信度：低 · 有利益</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ⅲ 沉积 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅲ</span><h3>沉积</h3><span class="tag">新</span><span class="len">≤400 字</span></div>
+        <p>四十七年前雾汛淹掉半个港。港底沉了半条街的账册、一块碑，和一句没人肯认的话。</p>
+        <p>「要一个底」这个念头沉在泥沙里，没有散。它长出两臂长的一条白鳝，把沉下去的东西一件件翻上水面。</p>
+        <p>它不评判，也不挑人。翻上来的常常是鞋、是账、是被谁听过的一句话。港里人怕它，却也有人故意等它。</p>
+      </section>
+
+      <!-- Ⅳ 形貌 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅳ</span><h3>形貌</h3><span class="tag">新</span><span class="len">三段 · 各 ≤200 字</span></div>
+        <dl class="form">
+          <div><dt>外貌</dt><dd>两臂长，通体白，像泡久的账纸。下潜时看不见，只在翻上来的一瞬有形状。</dd></div>
+          <div><dt>征兆</dt><dd>井水先臭；网底有不该有的旧物；水面浮着一层写了字的薄膜。</dd></div>
+          <div><dt>习性</dt><dd>只在退潮前两个时辰活动。不追人，只翻底。被喂一个「底」就安静一阵。</dd></div>
+        </dl>
+      </section>
+
+      <!-- Ⅴ 滞因 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅴ</span><h3>滞因</h3><span class="tag">原「历史债」</span><span class="len">≤300 字</span></div>
+        <p>它要找的那句话还没人认。四十年前有人在盐仓当众说了真话，说完就被沉进港里。</p>
+        <p>那句话至今没被替他说完，所以它一直在翻——翻的不是水，是一个没人接的口。</p>
+      </section>
+
+      <!-- Ⅵ 余波 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">Ⅵ</span><h3>余波</h3><span class="tag">替代原「三条抉择」</span><span class="len">≤150 字</span></div>
+        <p>它安静之后，港里会有三个人的旧事被翻上来。其中至少一件，有人不肯认。</p>
+      </section>
+
+      <!-- 判据 -->
+      <div class="verdict">
+        <div><dt>取走它的方式</dt><dd>给它一个它认得下的底：替那句话认账，或者把它沉回去。</dd></div>
+        <div><dt>算数的那一刻</dt><dd>它把底翻到你面前，而你当场认下，或当场沉了它。</dd></div>
+        <div><dt>失败会留下什么</dt><dd>你的底被翻上来一次。港里会有人记得你欠一句话。</dd></div>
+      </div>
+
+      <!-- 能力 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">◇</span><h3>能力与应对</h3><span class="len">2–3 项</span></div>
+        <article class="ability">
+          <span class="num">01</span>
+          <div>
+            <h4>翻底</h4>
+            <p>把一处水域、或一个人身上沉下去的东西翻到水面。不伤人，但翻出来的东西会被人看见。</p>
+            <div class="counter"><strong>应对窗口</strong><p>先把不能见人的东西挪走；或者抢先自己认，让它无底可翻。</p></div>
+          </div>
+        </article>
+        <article class="ability">
+          <span class="num">02</span>
+          <div>
+            <h4>借水形</h4>
+            <p>在有水的地方它没有实体，刀砍进去只砍到水。离水三步之后，它慢得像一摊。</p>
+            <div class="counter"><strong>应对窗口</strong><p>把它引上干滩，或者堵住退路——它宁可被看见，也不肯离开水。</p></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- 战利品 -->
+      <section class="sec">
+        <div class="sec-head"><span class="no">◇</span><h3>条件战利品</h3><span class="len">需实际取得</span></div>
+        <table class="rewards">
+          <thead><tr><th>名称</th><th>类别</th><th>品质</th><th>取得条件</th></tr></thead>
+          <tbody>
+            <tr><td class="name">翻上来的旧账册</td><td class="cat">器物</td><td><span class="pips"><i></i><i></i><i></i></span><span class="q">稀有</span></td><td>在它翻起的东西里认出属于盐仓的那一本，且不交给港务。<br>册上记的欠账仍有人认。</td></tr>
+            <tr><td class="name">替人认账的听许</td><td class="cat">权利</td><td><span class="pips"><i></i><i></i></span><span class="q">优良</span></td><td>替它把那句真话说出口，且不指认说话的人。<br>可在雾晶港任一渔户面前抵一次「无凭之债」。</td></tr>
+            <tr><td class="name">沉底的欠情</td><td class="cat">人情</td><td><span class="pips"><i></i><i></i><i></i><i></i></span><span class="q">史诗</span></td><td>把它沉回港底，且不让港里人知道你做过。<br>港底那些没说出口的话，将来可向你讨一次。</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="foot">
+        <span class="seal">虚嗣王庭 · 沉档</span>
+        <span class="line"></span>
+        <span>第 3 波 · 第二层级 · 全卷约 1,180 字</span>
+      </div>
+
+    </div>
+  </article>
+</div>
+
+<div class="legend">
+  <h4>对照：v1 → v2</h4>
+  <table>
+    <thead><tr><th>栏</th><th>内容</th><th>与现在的区别</th></tr></thead>
+    <tbody>
+      <tr><td>封页</td><td>名字 · 一句传闻 · 朱批</td><td><b>新增</b>。现在点开就是十六个字段平铺，没有封页</td></tr>
+      <tr><td>Ⅰ 源</td><td>玩家原话，逐字</td><td><b>新增</b>。现在只记「取材自链Ⅱ」，不记你那句话</td></tr>
+      <tr><td>Ⅱ 传闻</td><td>三份互相矛盾的证词</td><td><b>新增</b>。现在没有传闻，玩家直接读结论</td></tr>
+      <tr><td>Ⅲ 沉积</td><td>它为什么在历史里凝成这样</td><td><b>新增</b>。对应现在的 historyFit，但只讲因果不讲机构</td></tr>
+      <tr><td>Ⅳ 形貌</td><td>外貌 · 征兆 · 习性</td><td>合并了现在的 appearance / profile.signs / behavior</td></tr>
+      <tr><td>Ⅴ 滞因</td><td>这道波动为什么没散</td><td>原「历史债 debt」，改名并改写</td></tr>
+      <tr><td>Ⅵ 余波</td><td>一句「之后会怎样」</td><td><b>替代</b>现在三条道德抉择（closure）</td></tr>
+      <tr><td>判据</td><td>取走它的方式 / 算数的那一刻 / 失败会留下什么</td><td>保留骨架，换掉「胜利条件」这类战斗卡措辞</td></tr>
+      <tr><td>能力 · 战利品</td><td>各 2–3 项</td><td>基本保留，去掉名词堆叠</td></tr>
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>

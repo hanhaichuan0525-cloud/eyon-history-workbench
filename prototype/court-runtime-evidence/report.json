@@ -1,0 +1,256 @@
+{
+  "preview": "production bundle + UI-only fixture facade; not live ST/model evidence",
+  "checks": [
+    {
+      "label": "正式 bundle 挂载新王庭，不是演示重写界面",
+      "pass": true
+    },
+    {
+      "label": "字库加载成功",
+      "pass": true
+    },
+    {
+      "label": "界面固定旧黑体，不受正文字体影响",
+      "pass": true
+    },
+    {
+      "label": "标题与徽印贴图为内嵌资源",
+      "pass": true
+    },
+    {
+      "label": "功能小图标仍为 SVG",
+      "pass": true
+    },
+    {
+      "label": "没有右上角色插画",
+      "pass": true
+    },
+    {
+      "label": "中文地点检索保留输入节点",
+      "pass": true
+    },
+    {
+      "label": "搜索路径保留大陆名称",
+      "pass": true
+    },
+    {
+      "label": "地点选择带入完整路径",
+      "pass": true
+    },
+    {
+      "label": "timeline 页面存在且无水平越界",
+      "pass": true
+    },
+    {
+      "label": "genealogy 页面存在且无水平越界",
+      "pass": true
+    },
+    {
+      "label": "biography 页面存在且无水平越界",
+      "pass": true
+    },
+    {
+      "label": "settings 页面存在且无水平越界",
+      "pass": true
+    },
+    {
+      "label": "只有正文提供字体选择，界面选择已移除",
+      "pass": true
+    },
+    {
+      "label": "正文初始为 14px 霞鹜臻楷",
+      "pass": true
+    },
+    {
+      "label": "独立字体设置保存成功",
+      "pass": true
+    },
+    {
+      "label": "切页后中文地点保留",
+      "pass": true
+    },
+    {
+      "label": "日夜使用不同宫殿头图",
+      "pass": true
+    },
+    {
+      "label": "首篇完成自动出现全文",
+      "pass": true
+    },
+    {
+      "label": "三篇候选逐篇刷新",
+      "pass": true
+    },
+    {
+      "label": "正文字体与小字号生效",
+      "pass": true
+    },
+    {
+      "label": "长史稿完整显示，没有字符切断",
+      "pass": true
+    },
+    {
+      "label": "传记正文使用独立楷体与小字号",
+      "pass": true
+    },
+    {
+      "label": "1366px 档案行动/证据/演变统一为 14px 正文字体",
+      "pass": true
+    },
+    {
+      "label": "1366px 档案完整显示且无横向溢出",
+      "pass": true
+    },
+    {
+      "label": "390px 档案行动/证据/演变统一为 14px 正文字体",
+      "pass": true
+    },
+    {
+      "label": "390px 档案完整显示且无横向溢出",
+      "pass": true
+    },
+    {
+      "label": "320px 档案行动/证据/演变统一为 14px 正文字体",
+      "pass": true
+    },
+    {
+      "label": "320px 档案完整显示且无横向溢出",
+      "pass": true
+    },
+    {
+      "label": "探索中锁定生成，开放任务/蝴蝶",
+      "pass": true
+    },
+    {
+      "label": "蝴蝶中文关注对象可完整输入",
+      "pass": true
+    },
+    {
+      "label": "任务与蝴蝶可反复切换",
+      "pass": true
+    },
+    {
+      "label": "移动 768px 无多余品牌占位",
+      "pass": true
+    },
+    {
+      "label": "移动 768px timeline 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 768px genealogy 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 768px biography 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 768px settings 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 768px ruin 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 768px 展开三个子栏目",
+      "pass": true
+    },
+    {
+      "label": "移动 768px 三张控制卡片不遮挡",
+      "pass": true
+    },
+    {
+      "label": "移动 390px 无多余品牌占位",
+      "pass": true
+    },
+    {
+      "label": "移动 390px timeline 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 390px genealogy 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 390px biography 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 390px settings 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 390px ruin 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 390px 展开三个子栏目",
+      "pass": true
+    },
+    {
+      "label": "移动 390px 三张控制卡片不遮挡",
+      "pass": true
+    },
+    {
+      "label": "移动 320px 无多余品牌占位",
+      "pass": true
+    },
+    {
+      "label": "移动 320px timeline 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 320px genealogy 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 320px biography 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 320px settings 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 320px ruin 无横向越界",
+      "pass": true
+    },
+    {
+      "label": "移动 320px 展开三个子栏目",
+      "pass": true
+    },
+    {
+      "label": "移动 320px 三张控制卡片不遮挡",
+      "pass": true
+    },
+    {
+      "label": "移动 light 地点和方向可完整输入",
+      "pass": true
+    },
+    {
+      "label": "移动 dark 地点和方向可完整输入",
+      "pass": true
+    },
+    {
+      "label": "卸载清理注册字体",
+      "pass": true
+    },
+    {
+      "label": "浏览器零运行错误",
+      "pass": true
+    },
+    {
+      "label": "无缺失资源",
+      "pass": true
+    },
+    {
+      "label": "没有字体/贴图外部请求",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "failures": [],
+  "externalRequests": []
+}

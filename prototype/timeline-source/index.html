@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>伊雍历史工作台</title>
+<style>html,body{height:100%;width:100%;margin:0;background:#e3dde9;overflow:hidden} [data-eyon-workbench-shell]{display:block;height:100%;width:100%;min-height:0} [data-eyon-workbench-reopen]{display:none;position:fixed;right:16px;bottom:16px;min-height:44px;padding:8px 16px;border:1px solid #816795;border-radius:9px;background:#f2edf5;color:#2f2932}</style></head>
+<body><main data-eyon-workbench-shell data-initial-view="timeline"></main><button data-eyon-workbench-reopen type="button">打开伊雍工作台</button>
+<script src="/model-baseline.js"></script><script src="/adapter.js"></script><script src="/build/alchemy-preview-tools.js"></script><script src="/alchemy-preview.js"></script><script type="module" src="/build/workbench.js"></script>
+<script>document.querySelector('main').addEventListener('eyon-history-workbench:close',()=>document.querySelector('[data-eyon-workbench-reopen]').style.display='block');document.querySelector('[data-eyon-workbench-reopen]').addEventListener('click',event=>event.currentTarget.style.display='none');</script>
+</body></html>

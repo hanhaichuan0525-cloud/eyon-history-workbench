@@ -5,8 +5,14 @@ import type {
 import { parseTextCommand } from '../core/commands.ts';
 import { namespaceKey } from '../core/namespace.ts';
 import { resolveRuinEntryLocation } from '../core/ruinLocation.ts';
+import { compareRedemptionTimes } from '../core/historicalRedemption.ts';
+import { parseWorldTime } from '../retrieval/temporal.ts';
 import { serializeRuinTrace } from '../renderers/ruinTrace.ts';
-import type { RuinNode } from '../schemas/ruin.ts';
+import { EyonEraSchema, type RuinNode } from '../schemas/ruin.ts';
+import { z } from 'zod';
+import { AlchemyMonsterDocumentSchema } from '../alchemy/model.ts';
+import { buildMonsterChallengePrompt, buildMonsterVisitNodeId, monsterEntrySignals } from '../alchemy/monsterChallenge.ts';
+import { buildAlchemySettlementPrompt } from '../alchemy/settlement.ts';
 import type { TavernRuntime } from '../runtime/contracts.ts';
 import {
   TavernRuinEntryShellAdapter,
@@ -25,6 +31,63 @@ export interface RuinEntryRealityAnchor {
   time: string;
   location: string;
 }
+
+const EntryLine = z.string().trim().min(1).max(1_000)
+  .refine(value => !/[\r\n<>]/u.test(value), '入境字段不能包含换行或标签');
+const EntryIdentity = EntryLine.max(512);
+const EntryText = z.string().trim().min(1).max(12_000)
+  .refine(value => !/<%|%>|\{\{|\}\}|<\/?\s*(?:script|event|UpdateVariable|JSONPatch)\b|SYSTEM_COMMAND_(?:START|END)/iu.test(value),
+    '入境现场只接受叙事文字，不能包含模板、宏或执行协议');
+
+/**
+ * 独立成果提供的结构化入境现场与挑战卷宗。不接受调用者提供契约、
+ * JSON Patch 或现实锚点；这些始终由入境工作流从当前宿主读取并生成。
+ */
+export const RuinEntryTargetSchema = z.strictObject({
+  namespace: z.strictObject({ characterKey: EntryIdentity, chatId: EntryIdentity }),
+  recordKey: EntryIdentity,
+  candidateId: EntryIdentity,
+  nodeId: EntryIdentity,
+  source: z.strictObject({
+    kind: z.literal('alchemy-monster'),
+    artifactId: EntryIdentity,
+    requestId: EntryIdentity,
+  }),
+  era: EyonEraSchema,
+  time: EntryLine,
+  location: EntryLine,
+  title: EntryLine,
+  scene: EntryText,
+  cause: EntryText,
+  mechanism: EntryText,
+  participants: z.array(EntryLine).max(32),
+  clues: z.array(EntryText).min(1).max(12),
+  objective: EntryText,
+  historyContext: EntryText,
+  challenge: AlchemyMonsterDocumentSchema,
+  challengeSignals: z.array(EntryLine).min(1).max(2),
+  settlement: z.strictObject({ price: z.number().int().min(1).max(1_000_000), paid: z.boolean() }).optional(),
+}).superRefine((target, ctx) => {
+  for (const field of ['title', 'era', 'time', 'location'] as const) {
+    if (target[field] !== target.challenge[field].trim()) {
+      ctx.addIssue({ code: 'custom', path: ['challenge', field], message: '挑战卷宗与入境目标必须一致' });
+    }
+  }
+  try {
+    const expectedNodeId = buildMonsterVisitNodeId(target.source.artifactId, target.source.requestId);
+    if (target.nodeId !== expectedNodeId || target.candidateId !== target.source.artifactId) {
+      ctx.addIssue({ code: 'custom', path: ['nodeId'], message: '入境节点必须绑定成果和本次历史访问标识' });
+    }
+    const signals = monsterEntrySignals(target.source.artifactId, target.challengeSignals);
+    if (JSON.stringify(signals) !== JSON.stringify(target.challengeSignals)) {
+      ctx.addIssue({ code: 'custom', path: ['challengeSignals'], message: '入境只接受本成果的合法活动进度信号' });
+    }
+  } catch (error) {
+    ctx.addIssue({ code: 'custom', path: ['source'], message: error instanceof Error ? error.message : '历史访问标识或进度信号无效' });
+  }
+});
+
+export type RuinEntryTarget = z.infer<typeof RuinEntryTargetSchema>;
 
 export interface RuinEntrySubmission {
   recordKey: string;
@@ -226,6 +289,66 @@ export function buildRuinEntryContract(
   ].join('\n\n');
 }
 
+/** 炼金入境与普通入境使用同一轮次、变量路径与楼层提交协议。 */
+export function buildRuinTargetEntryContract(
+  input: RuinEntryTarget,
+  reality: RuinEntryRealityAnchor,
+): { target: RuinEntryTarget; runId: string; contractText: string; traceText: string } {
+  const target = RuinEntryTargetSchema.parse(input);
+  const targetLocation = resolveRuinEntryLocation(target.location, '');
+  const targetTime = parseWorldTime(target.time);
+  if (targetTime.era && targetTime.era !== target.era) {
+    throw new Error('炼金目标纪元与目标时间不一致');
+  }
+  if (compareRedemptionTimes(target.time, reality.time) === 1) {
+    throw new Error('历史挑战不能进入晚于当前现实的未来');
+  }
+  const runId = buildRuinRunId(target.source.requestId, target.nodeId);
+  const line = (value: string) => value.replace(/\s+/gu, ' ').trim();
+  const traceText = serializeRuinTrace({
+    title: target.title,
+    periodType: '因果炼金·历史挑战',
+    span: { label: target.time },
+    historyProse: `${line(target.historyContext)}\n炼金干预：${line(target.scene)}`,
+    shift: '历史落点 → 玩家进入',
+  }, { time: { label: target.time } });
+  const contractText = [
+    '进入节点',
+    [
+      '【历史工作台·单楼进入契约】',
+      `现实锚点时间：${requireText(reality.time, 'Reality time')}`,
+      `现实锚点地点：${requireText(reality.location, 'Reality location')}`,
+      `目标纪元：${target.era}`,
+      `目标墟境时间：${target.time}`,
+      `目标墟境地点：${targetLocation}`,
+      `史案标题：${target.title}`,
+      '历史阶段：因果炼金挑战进入',
+      `历史节点：${target.title}`,
+      `节点场景投影（本楼唯一当前现场）：${line(target.scene)}`,
+      `节点局势：${line(target.scene)}`,
+      `直接成因：${line(target.cause)}`,
+      `因果机制：${line(target.mechanism)}`,
+      `参与人物与组织：${joinOrNone(target.participants)}`,
+      `历史背景：${line(target.historyContext)}`,
+      `可感知痕迹：${target.clues.map(line).join('；')}`,
+      `玩家可介入条件：${line(target.objective)}`,
+      '可能分支：由玩家实际选择和战斗结果决定，不预先宣告胜利、死亡或战利品取得',
+      '玩家补充方向：沿用玩家本楼原话',
+      `本轮轮次标识：${runId}`,
+      `资料标识：${target.source.requestId} / ${target.candidateId} / ${target.nodeId}`,
+      `炼金成果标识：${target.source.artifactId}`,
+      '',
+      '这是玩家确认投放到历史的新增因果炼金干预，不得伪称该怪物原本就在既定历史中存在。历史背景仅说明落点条件，不能据此虚构玩家已经完成的行动。直接承接上一楼，描写由现实锚点进入目标时地以及玩家眼前可察觉的现场；不提前完成追猎、战斗、奖励或返程。进入后建立本轮唯一轮次，锁定现实锚点，将世界与墟境当前时地写成目标时地，流程状态更新为 exploring。不得仅凭入境自动发奖；如果玩家本轮实际行动已经完成遭遇或挑战，则依下方挑战协议合并真实结果，不强制延迟到下一楼。炼金费用仅按本楼附带的首次结算协议执行；没有结算协议时绝不另收炼金FP费用。本楼不自动生成普通墟境任务或 <task_info>，只输出一份完整变量更新。',
+    ].join('\n'),
+    traceText,
+    ...(target.settlement && !target.settlement.paid ? ['以下入境变量与挑战规则仅在本楼成功入境且具备首次结算条件时执行；若实际FP不足或不可读，本楼保持现实状态，不建墟境轮次、不写入境、付款或开始信号，也不授予挑战利益'] : []),
+    buildRuinEntryVariableRules(runId),
+    ...(target.settlement ? [buildAlchemySettlementPrompt(target.source.artifactId, target.settlement.price, target.settlement.paid, 'monster')] : []),
+    buildMonsterChallengePrompt(target.challenge, target.source.artifactId, target.challengeSignals),
+  ].join('\n\n');
+  return { target: { ...target, location: targetLocation }, runId, contractText, traceText };
+}
+
 function ruinStageLabel(kind: 'origin' | 'process' | 'anomaly' | 'result'): string {
   return {
     origin: '缘起',
@@ -302,9 +425,32 @@ export class RuinEntryWorkflow {
     nodeId: string,
     playerText: string,
   ): Promise<RuinEntrySubmission> {
+    return this.queueEntry(recordKey, candidateId, nodeId, playerText);
+  }
+
+  /** 支付/成果资格由上层核验；此处再次核验结构、当前聊天与墟境状态。 */
+  async enterTarget(
+    input: RuinEntryTarget,
+    playerText = '',
+  ): Promise<RuinEntrySubmission> {
+    // 冻结调用方数据，避免异步读取宿主期间目标被原地修改。
+    const target = RuinEntryTargetSchema.parse(input);
+    return this.queueEntry(target.recordKey, target.candidateId, target.nodeId, playerText, target);
+  }
+
+  private async queueEntry(
+    recordKey: string,
+    candidateId: string,
+    nodeId: string,
+    playerText: string,
+    target?: RuinEntryTarget,
+  ): Promise<RuinEntrySubmission> {
     const epoch = this.epoch;
     const namespace = await this.host.getNamespace();
     this.assertActive(epoch);
+    if (target && namespaceKey(target.namespace) !== namespaceKey(namespace)) {
+      throw new Error('Selected entry target belongs to a different chat');
+    }
     const submissionKey = [
       namespaceKey(namespace),
       recordKey,
@@ -325,6 +471,7 @@ export class RuinEntryWorkflow {
       playerText,
       submissionKey,
       epoch,
+      target,
     ).finally(() => {
       if (this.inFlight.get(submissionKey) === task) {
         this.inFlight.delete(submissionKey);
@@ -428,13 +575,12 @@ export class RuinEntryWorkflow {
     playerText: string,
     submissionKey: string,
     epoch: number,
+    target?: RuinEntryTarget,
   ): Promise<RuinEntrySubmission> {
     const assertActive = () => this.assertActive(epoch);
-    const { namespace, contractText, traceText } = await this.prepareSelection(
-      recordKey,
-      candidateId,
-      nodeId,
-    );
+    const { namespace, contractText, traceText } = target
+      ? await this.prepareTarget(target)
+      : await this.prepareSelection(recordKey, candidateId, nodeId);
     assertActive();
 
     const namespaceBeforeSend = await this.host.getNamespace();
@@ -641,6 +787,28 @@ export class RuinEntryWorkflow {
     const traceMatch = contractText.match(/\[RuinTrace\][\s\S]*?\[\/RuinTrace\]/u);
     const traceText = traceMatch?.[0] ?? '';
     return { namespace, contractText, traceText };
+  }
+
+  private async prepareTarget(target: RuinEntryTarget): Promise<{
+    namespace: RuinEntryTarget['namespace'];
+    contractText: string;
+    traceText: string;
+  }> {
+    const [namespace, snapshot] = await Promise.all([
+      this.host.getNamespace(),
+      this.host.getRuinRuntimeSnapshot(),
+    ]);
+    if (namespaceKey(target.namespace) !== namespaceKey(namespace)) {
+      throw new Error('Selected entry target belongs to a different chat');
+    }
+    if (snapshot.flowState !== 'idle') {
+      throw new Error('A ruin node can only be entered from the idle state');
+    }
+    const prepared = buildRuinTargetEntryContract(target, {
+      time: snapshot.realityTime,
+      location: snapshot.realityLocation,
+    });
+    return { namespace, contractText: prepared.contractText, traceText: prepared.traceText };
   }
 }
 

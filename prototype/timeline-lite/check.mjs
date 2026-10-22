@@ -1,0 +1,84 @@
+import {createRequire} from 'node:module';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url);
+const {chromium}=require(path.join(process.env.SHADOW_COURT_NODE_DEPS,'playwright'));
+const evidence=path.join(import.meta.dirname,'evidence');
+await mkdir(evidence,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.SHADOW_COURT_BROWSER});
+const runs=[];
+try{
+  for(let round=1;round<=3;round++){
+    const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage();
+    const checks=[],errors=[],requests=[];
+    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));
+    const check=(name,result)=>{assert.ok(result,name);checks.push(name);};
+    const settle=()=>page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));
+    await page.goto('http://127.0.0.1:54490/?state=active',{waitUntil:'networkidle'});
+    check('仅加载旧版字标与徽记，不加载宫廷/人物/柜体大图或UI字体',!requests.some(url=>/palace|eyon-writing|floor|rack|\.woff2|alpine/.test(url)) && await page.locator('img').count()===2 && await page.locator('img').evaluateAll(es=>es.every(e=>e.complete&&e.naturalWidth>0)));
+    check('操作字体沿用固定黑体，两个时间面一次只有一个可读',await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.includes('Microsoft YaHei')) && await page.locator('.time-card[aria-hidden=false]').count()===1);
+    check('墟境中默认展示当前墟境时空，生成锁定',await page.locator('#ruin-card').getAttribute('aria-hidden')==='false' && await page.locator('.rail [data-panel=generation]').isDisabled());
+    if(round===1)await page.screenshot({path:path.join(evidence,'desktop-light.png'),fullPage:true});
+    const before=await page.evaluate(()=>JSON.stringify(EyonTimelinePreview.inspect().snapshot));
+    const geometry=await page.locator('#time-overview').boundingBox();
+    await page.locator('#time-switch').focus();await page.keyboard.press('Enter');await settle();
+    check('Enter切到现实锚点，原按钮保留焦点',await page.locator('#reality-card').getAttribute('aria-hidden')==='false' && await page.locator('#time-switch').evaluate(el=>el===document.activeElement));
+    check('切换只改展示，不修改保存的runtime/档案',before===await page.evaluate(()=>JSON.stringify(EyonTimelinePreview.inspect().snapshot)));
+    check('切页不推动阅览牌高度或位置',JSON.stringify(geometry)===JSON.stringify(await page.locator('#time-overview').boundingBox()));
+    const motion=await page.evaluate(async()=>{document.querySelector('#time-switch').click();const samples=[],start=performance.now();await new Promise(resolve=>{const tick=()=>{const front=document.querySelector('.time-card[aria-hidden=false]'),back=document.querySelector('.time-card[aria-hidden=true]');samples.push({elapsed:performance.now()-start,transform:getComputedStyle(front).transform,hidden:getComputedStyle(back.querySelector('h3')).visibility==='hidden'});if(performance.now()-start<340)requestAnimationFrame(tick);else resolve();};requestAnimationFrame(()=>requestAnimationFrame(tick));});return samples;});
+    check('实际采样到纸牌位移，背侧全程无重复文字',motion.some(s=>{const values=s.transform.match(/matrix\((.+)\)/)?.[1].split(',').map(Number);return values&&values[4]>.1&&values[4]<7.9;})&&motion.every(s=>s.hidden));
+    for(let i=0;i<8;i++)await page.locator('#time-switch').click();await settle();
+    check('快速连按保持最后一次查看，不卡住',await page.locator('#ruin-card').getAttribute('aria-hidden')==='false');
+    check('首页只列档案目录，未自动展开正文',!await page.locator('#reader').isVisible()&&await page.locator('.archive-row').count()===3);
+    await page.locator('.archive-row').nth(round-1).click();await page.evaluate(()=>document.fonts.ready);
+    check('点击对应条目打开正确全文',await page.locator('#reader').isVisible()&&(await page.locator('#record-history').innerText()).length>100);
+    check('档案头部只有三个迁移节点，时地不混用当前运行值',await page.evaluate(()=>{const inspect=EyonTimelinePreview.inspect(),record=inspect.snapshot.butterflies.find(r=>r.runId===inspect.selectedKey),keys=['reality','ruinEntry','ruinExit'],nodes=[...document.querySelectorAll('.journey-node')];return nodes.length===3&&nodes.every((node,i)=>node.querySelector('.stage-time').textContent===record.request.anchors[keys[i]].time&&node.querySelector('.stage-location').textContent===record.request.anchors[keys[i]].location);}));
+    check('进入与离开完整保留各自时分和位置，连接表达穿越和探索',await page.locator('.route-connector').count()===2 && (await page.locator('.journey-route').innerText()).includes('穿越') && (await page.locator('.journey-route').innerText()).includes('探索'));
+    check('没有改写后现世栏、孤立的顶部日期或删除归返数据',!(await page.locator('#reader').innerText()).includes('改写后现世') && await page.locator('.reader-head .stage-time').count()===0 && await page.evaluate(()=>EyonTimelinePreview.inspect().snapshot.butterflies.every(r=>typeof r.result.effect.presentLanding==='string')));
+    check('默认正文14px，工作台头部仍为固定操作字体',await page.locator('#record-history').evaluate(el=>getComputedStyle(el).fontSize==='14px') && await page.locator('.stage-time').evaluateAll(es=>es.every(el=>!getComputedStyle(el).fontFamily.includes('EyonCourtKai'))));
+    if(round===1)await page.screenshot({path:path.join(evidence,'reader-desktop-light.png'),fullPage:true});
+    await page.locator('#reader [data-settings]').click();await page.locator('#prose-font').selectOption('sans');await page.locator('#prose-size').selectOption('16');await page.keyboard.press('Escape');
+    check('阅读设置只影响正文，关闭设置仍在同一份档案',await page.locator('#reader').isVisible()&&await page.locator('#record-history').evaluate(el=>getComputedStyle(el).fontSize==='16px'&&getComputedStyle(el).fontFamily.includes('Microsoft YaHei'))&&await page.locator('body').evaluate(el=>getComputedStyle(el).fontSize==='14px'));
+    await page.locator('#record-delete').click();check('删除动作仅说明预览，不删除存档',await page.locator('#notice').isVisible()&&(await page.locator('#notice').innerText()).includes('没有删除')&&await page.locator('.archive-row').count()===3);await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+    check('关闭档案后回到原目录条目',await page.locator('.archive-row').nth(round-1).evaluate(el=>el===document.activeElement));
+    await page.locator('#theme-toggle').click();if(round===1)await page.screenshot({path:path.join(evidence,'desktop-dark.png'),fullPage:true});
+    await page.reload({waitUntil:'networkidle'});check('保存后光色和正文字号读回，查看面仍按本轮状态选择',await page.locator('html').getAttribute('data-theme')==='dark'&&await page.evaluate(()=>EyonTimelinePreview.inspect().appearance.size===16&&EyonTimelinePreview.inspect().timeView==='ruin'));
+    await page.locator('#theme-toggle').click();
+    for(const width of [320,375,390,414,768,1024,1440]){
+      await page.setViewportSize({width,height:900});await settle();
+      check(`${width}px首页无横向溢出`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      check(`${width}px主要操作首屏可见`,await page.locator('.archive-row').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight));
+      await page.locator('.archive-row').nth(round-1).click();await settle();
+      check(`${width}px读卷不横溢、不裁剪完整地点`,await page.locator('#reader').evaluate(el=>el.scrollWidth<=el.clientWidth)&&await page.locator('.stage-location').evaluateAll(es=>es.every(el=>el.scrollHeight<=el.clientHeight)));
+      const nodes=await page.locator('.journey-node').evaluateAll(es=>es.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
+      check(`${width}px历程按设备方向串联`,width<=600?nodes[1].y>=nodes[0].bottom&&nodes[2].y>=nodes[1].bottom:nodes[1].x>=nodes[0].right&&nodes[2].x>=nodes[1].right);
+      if(width<=414)check(`${width}px阅读与关闭触控区至少44px`,await page.locator('#reader .reader-head-actions button').evaluateAll(es=>es.every(el=>el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().width>=44)));
+      if(round===1&&[320,390,768].includes(width))await page.screenshot({path:path.join(evidence,`reader-${width}-light.png`),fullPage:true});
+      await page.keyboard.press('Escape');
+      if(round===1&&[320,390,768].includes(width))await page.screenshot({path:path.join(evidence,`main-${width}-light.png`),fullPage:true});
+      if(width<=414){await page.locator('#menu-open').click();check(`${width}px导航可以开关，不混入角色贴图`,await page.locator('#navigation').isVisible()&&await page.locator('.eyon').count()===0);await page.keyboard.press('Escape');}
+    }
+    await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#time-switch').click();
+    check('减少动态时直接到位，内容与开关保留',await page.locator('#reality-card').evaluate(el=>getComputedStyle(el).transitionDuration==='0s'&&el.getAttribute('aria-hidden')==='false'));
+    await page.evaluate(()=>{const snapshot=structuredClone(EyonTimelinePreview.initialSnapshot);snapshot.runtime.realityTime='当下时间与旧档案无关';snapshot.runtime.realityLocation='当前地点不能补旧档';snapshot.butterflies[0].request.anchors.reality.location='阿斯塔利亚大陆—奥古斯提姆帝国—艾瑟尼亚省—艾瑟嘉德—内城区—海事综合档案库房东侧借阅台'.repeat(3);snapshot.butterflies[0].result.effect.historicalEvolution='完整原文'.repeat(2000);EyonTimelinePreview.applySnapshot(snapshot);});
+    check('同轮刷新保留选中的现实牌',await page.locator('#reality-card').getAttribute('aria-hidden')==='false');
+    await page.setViewportSize({width:390,height:900});await page.locator('.archive-row').first().click();
+    check('长地点完整换行，记录时刻不被当前运行时地替换',(await page.locator('.stage-location').first().innerText()).length>100 && !(await page.locator('.journey-route').innerText()).includes('当前地点不能补旧档') && !(await page.locator('.journey-route').innerText()).includes('当下时间与旧档案无关'));
+    check('8000字原文连续一段且全文未截断',(await page.locator('#record-history').innerText()).length===8000&&await page.locator('.record-history>.prose').count()===1);
+    await page.evaluate(()=>{const snapshot=EyonTimelinePreview.inspect().snapshot;snapshot.butterflies[0].request={anchors:{reality:{time:'只记录了原日期'}}};snapshot.butterflies[0].result.effect.title='<img src=bad onerror=alert(1)>';snapshot.butterflies[0].result.effect.perceptibleEvidence=['<img src=bad onerror=alert(1)>','同一证据','同一证据'];EyonTimelinePreview.applySnapshot(snapshot);});
+    check('缺失锚点明确提示，不编造时间地点',(await page.locator('.journey-route').innerText()).includes('时刻未记录')&&(await page.locator('.journey-route').innerText()).includes('地点未记录')&&(await page.locator('.stage-time').first().innerText())==='只记录了原日期');
+    check('模型文字不能执行HTML且重复证据不被删',await page.locator('#reader img').count()===0&&await page.locator('#record-evidence li').count()===3&&(await page.locator('#reader-title').innerText()).includes('<img'));
+    await page.evaluate(()=>{const snapshot=EyonTimelinePreview.inspect().snapshot;snapshot.butterflies[0].status='validated';EyonTimelinePreview.applySnapshot(snapshot,{'花庭':'提交失败'});});
+    check('待重试原档保留失败信息，不显示未落定结论',await page.locator('#record-retry').isVisible()&&(await page.locator('#record-history').innerText()).includes('等待重新归档'));
+    await page.evaluate(()=>EyonTimelinePreview.applySnapshot({runtime:{flowState:'idle'},butterflies:[]}));
+    check('回现实锁墟境查看，空档关闭旧读卷',await page.locator('#time-switch').isDisabled()&&await page.locator('#reality-card').getAttribute('aria-hidden')==='false'&&await page.locator('#archive-empty').isVisible()&&!await page.locator('#reader').isVisible());
+    await page.route('**/assets/*',r=>r.abort());await page.reload({waitUntil:'networkidle'});await page.locator('.archive-row').first().click();
+    check('图片字体失败也能看日期、地点和正文',(await page.locator('#record-history').innerText()).length>100 && (await page.locator('.stage-time').first().innerText()).includes('488'));
+    check('没有JavaScript异常',errors.length===0);check('没有外站、API或宿主调用',requests.every(url=>url.startsWith('http://127.0.0.1:54490/')));
+    runs.push({round,checks,errors,motion,requests});console.log(`Round ${round}: ${checks.length} checks passed`);await context.close();
+  }
+  const files={};for(const name of ['index.html','timeline.css','timeline.js','serve.mjs','check.mjs'])files[name]=createHash('sha256').update(await readFile(path.join(import.meta.dirname,name))).digest('hex');
+  await writeFile(path.join(evidence,'report.json'),JSON.stringify({passed:true,revision:'v0.14.40-lite-preview',runs,files},null,2));
+}catch(error){await writeFile(path.join(evidence,'report.json'),JSON.stringify({passed:false,runs,error:String(error)},null,2));throw error;}finally{await browser.close();}

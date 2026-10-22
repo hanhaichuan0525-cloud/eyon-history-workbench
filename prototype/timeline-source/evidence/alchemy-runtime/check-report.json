@@ -1,0 +1,1407 @@
+{
+  "boundary": "真实浏览器执行正式控制器/数据库/付款/投影；仅模型、宿主与MVU测试数据为合成",
+  "realHostVerified": false,
+  "realApiCalled": false,
+  "userDataTouched": false,
+  "sourceReceipt": {
+    "entry": "prototype/timeline-source/alchemy-runtime-harness.ts",
+    "sourceFiles": {
+      "prototype/timeline-source/alchemy-runtime-harness.ts": "03041003b8ea54ea09ef17a3b278fa8de9b387262390dd28d8ad13280bbfeaf6",
+      "src/storage/indexedDbBiographies.ts": "cee524ff49e2f951db7db7ef976c6d69dbf41702882b50250029155591800ae4",
+      "src/storage/database.ts": "782c6598d70a2a8df08fa66241f52b24934d23ed326349eb93baa1a9001cefef",
+      "src/storage/ruins.ts": "dda14a6f4643b9575eb4a23ea9f542f382a07adba192e14020425d6a17fc8601",
+      "src/core/namespace.ts": "0cae89cfe29143be756678c04ac868b2a97dfd620dda1841520607093b1ffdfe",
+      "src/alchemy/controller.ts": "21f47b0c4c3db424d2e462f0b9a9b5576aa7ee1ffcf454aa2cdd29114dc6ebed",
+      "src/alchemy/repository.ts": "db638ae1807932595a478b266b1798e73dd2dcb5a105d0f9fa063f3076c7f7b0",
+      "src/alchemy/eventDocument.ts": "0bb3f1d0d7a94926b00219946e35280c1fa8471f91a728b922eec5565bcdd77d",
+      "src/alchemy/payment.ts": "aa8ab10683aa4b403b77748dc5982c2417043e425603d551e23d535b69522504",
+      "src/workflows/ruinEntry.ts": "16e75bb4fa67b7d8801171f2ad8fda9cbca6102bb60a5f10cfc3b5659f36900a",
+      "src/runtime/tavernRuinEntryShell.ts": "7215199034ee86312ef4efa3e7f5b4abaeb17ddf3d0e1a95bfc9779b2e145f11",
+      "src/runtime/tavernHost.ts": "9c7bcab2aae8421823d54b81625ae18e5e403c398052c894cfb7be5fa4abe510",
+      "src/runtime/facade.ts": "e72c26cb4a7454aa58cd1cf8e1f11bd6273b4385a459b3a48893e2430f47bf9f",
+      "src/ui/alchemyFloorButtons.ts": "e2cf33f91efdb3b3714c6e58d38808dfc646d742b9e7bdc680795c232d6a8491",
+      "src/ui/alchemyWorkbench.ts": "8a0512179875c91ced3d89bc9daa958f2cc74db86bdc90ed67a3a5b924c6ea8a",
+      "src/ui/workbenchClient.ts": "8572b2dd35da1620ede62d39d2fb740d99dc7656f6e9b383823eeaa931ceadb8",
+      "src/runtime/transactionIdentity.ts": "4b1ee4b604a37c20b31ccca085efbed249334271ab66fb128323563c1a2aca8b",
+      "src/alchemy/projection.ts": "b1116b2aac8d2d85bea9aee267faf9635f8b956f7966c1ba9880c12f99b235d3",
+      "src/alchemy/monsterEntry.ts": "28d2547673929ffa733dc2da9fba8259395dde9f58a3338e5c74ce9dcb5c8ce1",
+      "src/alchemy/monsterChallenge.ts": "ac443186769f160eac1916f5c60f5acd16f4fb51f466eb804150f371a0d618d7",
+      "src/alchemy/settlement.ts": "caeabcce24d7c1737349f8a4bf181014d64169677c887c38fc41179adf2683a4",
+      "src/alchemy/model.ts": "ff08db65798b8658d046dee62b4f90c336127e58c3ad09e430a7bcef4a2f804f",
+      "src/alchemy/extraction.ts": "1b3a3dc8e0deb59ae577cf49816012ddcaa825f78bd88ae8dae116a1b19b86c9",
+      "src/alchemy/prompts.ts": "38e684ffdeb86c5aa141ad36b915aa51cdf419fa1fa395dddd6ad961d6f3394b",
+      "src/alchemy/extractionSource.ts": "c551053a923fb374555cb74817e4f77cab55166a7a95525d42bfe883d041f9af",
+      "src/ui/viewRefresh.ts": "5ad5a733a91fa2f94dce2b747c0faf0625aad7a2b28d63c6221ef1fc5296dda8",
+      "src/ui/appearance.ts": "a92c6fe0d6a028133e10a8c1f262a737112270d27f3a54608cdf94a2ab6b7597",
+      "src/ui/alchemyWorkbench.css": "656af09d95b21ab03d837ff5c6e0d6aee977516c966d16f808cedd90653bf72c",
+      "src/ui/alchemyView.ts": "fd8c558b3fd453851153be6482998f514fd2783b77b08e5c6cd65801e7d154ac",
+      "src/ui/courtTypography.ts": "a42ff142713efe64c0cc1becf27f3f075a6f6a9b3219a6bc269c8c2d6561acc1",
+      "src/core/ruinLocation.ts": "730b7c6ce924c24c0b155f7ad2698999d8c1d2dce5dda0a1da608f2e1df2ba95",
+      "src/workflows/messageAssembly.ts": "9fa262dfeb74fb71d39b4d63d61124e507cb967c9875f668858055e0e8404c24",
+      "src/runtime/tavernGeneration.ts": "bcf8c773164653fa6cdd63aa6569a76ac0d2c25c0372a53ff7e093f7f59d76a6",
+      "src/core/historicalRedemption.ts": "8ba6deef23039571edfe0e0538167ea0b718eb3f39ba4f59f112b980f9e38091",
+      "src/core/commands.ts": "7850a18fa2383affa0202ef38b5a3c27a9fde13a7a137c5c675972bc5a537b1a",
+      "src/workflows/ruin.ts": "de85cba4fc5a229b94cd3be1b662d1912364d56ca968f8bdfc535555e926b0b6",
+      "src/runtime/visibleTurns.ts": "19ee6476c339ac11598d5d69e213fe65ebe8e113768b949bf622e227336371c6",
+      "src/runtime/butterflySources.ts": "9958424d41d29505fab5d2199a0e0ecb9bea26c0d86bd6f714a5a6a90f1e449c",
+      "src/runtime/genealogySources.ts": "d0b2e34cae529cacc69a5ff481ab8bf2bf7333ee94897659ecde8ffc9d88429e",
+      "src/runtime/genealogyContinuity.ts": "0282248568a55cc799e0f1b2124c9ab23e704e147397411011f6196a5a890e83",
+      "src/renderers/ruinTrace.ts": "107a694eadd6d35718abb1127d947d7f34995d7974ff7b4a2750a3bad75eb62c",
+      "src/retrieval/temporal.ts": "e9f8fb695d9dbc9c41dadd1f55df38c973b4abb8bd0a9813930d89ca66c1c3fb",
+      "src/retrieval/sourceSnapshot.ts": "4f7c5a64bc35d08584acbec9f82b86b656789126b2218d2a297bb65a192c2e75",
+      "src/schemas/ruin.ts": "c4fa30bbf1a483701c16158f9d5a14ac5a63f5c3c2d8b4b1eb5cf5f5c7b420f5",
+      "src/ui/courtModule.css": "6680afca3a78a6647a926e2edb39d46526131d4cd289dc6f9424d0f49a9b439b",
+      "src/runtime/settings.ts": "cef7e591bedffdf18e764c387550f98578251b2549dffb7c8a1cfed28a135217",
+      "src/runtime/tavernRuntimeAdapter.ts": "f8c84c180fee45c57783c3b40d5f28cf99ddc8e11dea284389ba41850c2882a0",
+      "src/runtime/generationError.ts": "f158b8c9703ea83a978db09a9d7ec15fe6be92589a4b1b294dd8d014dfdb7dd8",
+      "src/runtime/promptDiagnostics.ts": "ca6a7a1e894145035649ec03bcbfca2908a48e5196fbbfed2e05e0b420dcb455",
+      "src/core/json.ts": "62097ac0c89e9501e62158143958487ca0c0ea707de53f81ea833c193c140e65",
+      "src/retrieval/citations.ts": "caf2e5fb2b3aa4429f589fed81a08be37140326a355813684de9eea47ca85ea9",
+      "src/retrieval/prosePersonReview.ts": "1a356bb5cfd11ce2425560a51d675d8fb66d4a65e3f6bc861cb292ed4204e1fb",
+      "src/runtime/ruinAutomaticRange.ts": "2b8e6215fab0e21bde4917db7844b3e8e7c7e3cfc63f54a8d1605c91bd19f5a3",
+      "src/core/placeFragments.ts": "1b59934193f32d8ab12cb7cce07ef52d3447cbed401135b78cf5bbf4aa6c3985",
+      "src/core/artifactCanonBinding.ts": "0a90c2ea2d815791a429ad17f672f7c188ba0a52058e619857f1ec35926a33a7",
+      "src/runtime/presenceDiagnostics.ts": "09c12dcc72004b890b8e937dac039634c0102ff20fb79102e9ef50a62783e423",
+      "src/runtime/ruinAutomaticEra.ts": "7d8e855e8a75bf5b9c481a5d928528a5672cb255c2e4ad03695923b6fd5698bb",
+      "src/core/genealogyLocalView.ts": "ee4c619c6f869955df26279717d25b1eb07a66cd06de53786f1eb74b25fc7bf3",
+      "src/retrieval/canonResolver.ts": "389eccad24ace176f271ce1e38ecb821ab9be42679570d65947d19ef4573e8ba",
+      "src/core/genealogyIdentity.ts": "400d8eb32831a58320f82d07e19ad30d05e9c09fefc411b868108cae55d8b80b",
+      "src/core/continuityAnchors.ts": "98f37a13f82d27b934fb378854e8b899ef948988769a8cd9b2f4aec60a68d924",
+      "src/core/artifactCanonConsumption.ts": "3fc09d19e361fa1f784b0d16bef412afe3bd54f6371f954b5e64bf5e77a40dc0",
+      "src/core/artifactCanonAssessment.ts": "a9e3636929a9e885147495cd40b86841a189d38c88c3531c158fba9b61db9460",
+      "src/retrieval/contracts.ts": "a7ee0547c5ba5f2503da2cd820baf0f14b8811e7cb42860f319e459d3b859f4f",
+      "src/schemas/genealogy.ts": "c95e774dc122f43c5dc64b174824effde210f3eb6d0d5c3a5f47f1c79942b81b",
+      "src/core/creativeReferences.ts": "30de53eeacdd65afe294cc3660b23333133d1c97f2db618d4deb941472d13776",
+      "src/prompts/ruin.ts": "cfc7e209f2f829d480e5bd946fa614437205deaab895b85dc5f3ea11b51fd6dd",
+      "src/validators/ruin.ts": "2d84323112e86bb03a47d1faf014051691821e29d7b15881724ae4a99aaee149",
+      "src/runtime/customApiCredentials.ts": "da08cda50661b761c10c987ae62cb471d29112f9a6c9b53b6a9705ba88ba424c",
+      "src/retrieval/continuousState.ts": "e50c42f5f5264d74d68e5ae96f3b35a1f7fdd36337464b2cf525805b47d53898",
+      "src/core/p4DerivedCache.ts": "c51bc7560e83a5f0848ffe580851afd14279fc857a02d515aed52679b7d62c89",
+      "src/core/causalRebase.ts": "782c932c2a82e0edb0ace51bd3c403b3a1fa15ac86ee9cf650ecc0b1fff70a4a",
+      "src/prompts/activeEvidence.ts": "047631ae652693f84f7dc4c7ca1e443202bd4eb12deb5f53dfe0a27d9553a897",
+      "src/core/ruinProseContract.ts": "ffb5ec9a6a39605a7ecf6f385e6283d001c4af9699fca30ad4510748ed53974c",
+      "src/renderers/ruinTimeLabel.ts": "83ac4fb224fee613c06139d8a5fb9e7256495ec17b3b1733f2355bbdc4dff615",
+      "src/runtime/continuityAnchors.ts": "771de560186439a7baac1eb46da6ad46acbaa470b2d18a1fc05421cc0fd2ebcb",
+      "src/core/currentSceneReference.ts": "c60a63c964c4a0ac8283963e6fa115852749f6166e6d8386771f79b048e223fb",
+      "src/runtime/ruinActorPolicy.ts": "c6d492ad04b04bd328f01f5a0734944ce077fbcdfed9d535dd582cd314aa7c0a",
+      "src/core/continuityRelations.ts": "a22c07a6e54804b2376b6ab75313a58005d53d0176300723a22af0b595042de7",
+      "src/runtime/sourceSelection.ts": "dd490484510f1bca0521c9419efde825b904dc7e202611ea0fa5212989294c87"
+    },
+    "bundleSha256": "df09192380c4844eedf6cccfe0f3fd23569914fb0fc59f4d21ed824ad4fb773b",
+    "runtime": "Real AlchemyController, payment/parser/projection, IndexedDB repositories, original ruin entry/host bridge, native-floor binder and maintained UI/client",
+    "synthetic": [
+      "model responses",
+      "MVU variables and FP source",
+      "host runtime"
+    ],
+    "distUpdated": false,
+    "realHostVerified": false,
+    "realApiCalled": false
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "passed": 86,
+      "initial": {
+        "checks": [
+          {
+            "label": "隔离浏览器内新建真实v8数据库与旧传记哨兵",
+            "passed": true
+          },
+          {
+            "label": "由正式historyDatabase升级到v9并新增炼金store",
+            "passed": true
+          },
+          {
+            "label": "原有八个store与索引保留",
+            "passed": true
+          },
+          {
+            "label": "旧传记整条记录及未知字段逐字保留",
+            "passed": true
+          },
+          {
+            "label": "真实传记repository能读取升级前记录",
+            "passed": true
+          },
+          {
+            "label": "真实collect持久化完整原文且不请求模型不扣FP",
+            "passed": true
+          },
+          {
+            "label": "真实extract解析逐字证据并写入IndexedDB",
+            "passed": true
+          },
+          {
+            "label": "升级前传记也能收藏，保存完整JSON而非短预览",
+            "passed": true
+          },
+          {
+            "label": "真实craft只入库报价，不扣FP也不伪造付款记录",
+            "passed": true
+          },
+          {
+            "label": "卷宗存有冻结选中链与真实编译事件模板",
+            "passed": true
+          },
+          {
+            "label": "旧pay入口已退役，不扣款不重新生成",
+            "passed": true
+          },
+          {
+            "label": "炼成尚未启用时不注入事件",
+            "passed": true
+          },
+          {
+            "label": "真实activate仅准备首正文结算与首关，不写FP或开始信号",
+            "passed": true
+          },
+          {
+            "label": "第一个合法进度信号让实际投影推进到第二关",
+            "passed": true
+          },
+          {
+            "label": "第二个合法进度信号才出现最后关口",
+            "passed": true
+          },
+          {
+            "label": "按合法顺序完成后撤空真实注入文本且不额外写变量或发奖",
+            "passed": true
+          },
+          {
+            "label": "炼金流程没有改写旧传记",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "stores": [
+          "alchemyRecords",
+          "biographies",
+          "butterflyRecords",
+          "canonBranches",
+          "canonMemoryTombstones",
+          "genealogies",
+          "pendingSettlements",
+          "ruinCandidates",
+          "ruinCharacterReferences"
+        ],
+        "artifactKey": "synthetic-runtime-card::synthetic-chat-a::alchemy-artifact::31eb8b99-441d-451a-ab19-fc84ab7a856a",
+        "syntheticBalance": 9700,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 1436
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 654
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 812
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ],
+        "webLocksAvailable": true
+      },
+      "reloaded": {
+        "checks": [
+          {
+            "label": "整页重载后重新构造正式controller，内存注入记录为空",
+            "passed": true
+          },
+          {
+            "label": "真实IndexedDB恢复两份材料，结算状态仍从楼层信号读出",
+            "passed": true
+          },
+          {
+            "label": "重新打开v9后旧传记仍完整",
+            "passed": true
+          },
+          {
+            "label": "重载后付款收据仍幂等，结束事件不再接入正文",
+            "passed": true
+          },
+          {
+            "label": "更换namespace后材料卷宗隔离并撤除旧注入",
+            "passed": true
+          },
+          {
+            "label": "新聊天不能操作旧卷宗，不触碰新钱包",
+            "passed": true
+          },
+          {
+            "label": "malformed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "request-failed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "测试结束数据库旧资料与已付卷宗均保留",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "syntheticBalance": 9700,
+        "syntheticGenerationCalls": 4,
+        "variableWrites": 0,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ]
+      },
+      "bridge": {
+        "checks": [
+          {
+            "label": "历史怪物通过真实入口预校验后只存报价，尚不扣1200FP",
+            "passed": true
+          },
+          {
+            "label": "购买不等于入史、遇敌或自动发奖",
+            "passed": true
+          },
+          {
+            "label": "真实炼金控制器调用原有入境流程创建唯一玩家楼",
+            "passed": true
+          },
+          {
+            "label": "首楼契约带真实现实锚点和完整历史挑战资料",
+            "passed": true
+          },
+          {
+            "label": "入境保留选中的因果关系出处，不追认材料为历史事实",
+            "passed": true
+          },
+          {
+            "label": "提交入史仍不扣款、不调用炼金模型，首楼契约才含结算条件",
+            "passed": true
+          },
+          {
+            "label": "真实入境提交写入RuinTrace并清除一次性契约",
+            "passed": true
+          },
+          {
+            "label": "实际host适配器读到匹配的活动轮次并接入挑战",
+            "passed": true
+          },
+          {
+            "label": "原有遣返冻结可读取炼金入境的完整现实/进入/离开时地",
+            "passed": true
+          },
+          {
+            "label": "实际遭遇后按原事件信号推进，未结束时不会宣告胜利",
+            "passed": true
+          },
+          {
+            "label": "已有墟境时拒绝叠加入境且不重扣FP",
+            "passed": true
+          },
+          {
+            "label": "模拟遣返变量落定后原host回到现实，挑战暂停而非完成",
+            "passed": true
+          },
+          {
+            "label": "重返是同一成果的新访问轮次，不重复激活或收费",
+            "passed": true
+          },
+          {
+            "label": "重返契约仅携带本怪物已达进度，不复制其他事件或付款凭据",
+            "passed": true
+          },
+          {
+            "label": "宿主仍在生成时不在后台覆盖本轮已准备的挑战提示",
+            "passed": true
+          },
+          {
+            "label": "生成空闲后自动撤掉结束挑战的追加提示，不必等下一次发送",
+            "passed": true
+          },
+          {
+            "label": "挑战完成不自动扣增FP或创建额外奖励账户",
+            "passed": true
+          },
+          {
+            "label": "已完成挑战不能通过重返按钮重置或重复领奖",
+            "passed": true
+          },
+          {
+            "label": "回滚到获胜前的分页只按当前MVU恢复追踪，不重扣款",
+            "passed": true
+          },
+          {
+            "label": "第二次访问后回滚到第一次访问仍能恢复对应挑战，不误判为场外",
+            "passed": true
+          },
+          {
+            "label": "多次访问索引由真实IndexedDB读回，进度与付款仍只认当前楼层",
+            "passed": true
+          },
+          {
+            "label": "清理后所有本次追加提示为空，整个过程没有世界书写入",
+            "passed": true
+          },
+          {
+            "label": "桥接不会污染原事件测试聊天的材料与已完结卷宗",
+            "passed": true
+          }
+        ],
+        "visits": 2,
+        "syntheticGenerationCalls": 2,
+        "variableWrites": 0,
+        "syntheticBalance": 8800,
+        "forbiddenWorldbookWrites": 0,
+        "boundary": "Real controller, IndexedDB, host adapter, entry workflow, floor guard, prompt/trace metadata and return-freeze reader; synthetic AI/MVU updates, send backend and return result; NOT real SillyTavern or butterfly model"
+      },
+      "floorButtons": {
+        "checks": [
+          {
+            "label": "蛇形按钮仅挂载原生玩家/正文楼，不挂系统楼或正文内伪楼层",
+            "passed": true
+          },
+          {
+            "label": "已有酒馆按钮与楼层正文保持不变",
+            "passed": true
+          },
+          {
+            "label": "连点一次收藏完整权威原文，不存HTML快照、不执行原文",
+            "passed": true
+          },
+          {
+            "label": "收藏不写FP、不调用模型，并有明确成功状态",
+            "passed": true
+          },
+          {
+            "label": "点击小蛇不会触发原楼层工具栏或消息容器的点击操作",
+            "passed": true
+          },
+          {
+            "label": "已收藏版本再次点击不删除、不重复收藏",
+            "passed": true
+          },
+          {
+            "label": "反复刷新不重复按钮或样式",
+            "passed": true
+          },
+          {
+            "label": "切分页不把上一版收藏冒充当前版",
+            "passed": true
+          },
+          {
+            "label": "新分页单独冻结，旧分页原文和绑定保留",
+            "passed": true
+          },
+          {
+            "label": "收藏失败不显示已收藏，允许重新操作",
+            "passed": true
+          },
+          {
+            "label": "玩家楼同样可通过姓名旁小蛇收藏",
+            "passed": true
+          },
+          {
+            "label": "头部被重渲染后由DOM观察补齐图标并恢复已收藏状态",
+            "passed": true
+          },
+          {
+            "label": "编辑原文后收藏状态按新指纹重核，不覆盖旧原文",
+            "passed": true
+          },
+          {
+            "label": "换聊天立即清除旧已藏状态，旧异步结果不提示新聊天成功",
+            "passed": true
+          },
+          {
+            "label": "重复安装只保留一个实例，旧实例dispose不误删新图标",
+            "passed": true
+          },
+          {
+            "label": "图标有按钮标签和正常点击尺寸，不遮挡正文",
+            "passed": true
+          },
+          {
+            "label": "卸载清理按钮样式监听，不改原聊天源数据和FP",
+            "passed": true
+          }
+        ],
+        "collectionCalls": 5,
+        "actualModelCalls": 0,
+        "userDataTouched": false,
+        "boundary": "Actual floor-button binder + controller + IndexedDB; synthetic native-message DOM/runtime only, not real SillyTavern selectors acceptance"
+      },
+      "combinedUi": {
+        "checks": [
+          {
+            "label": "小蛇收藏经实际事件通知自动进入材料页，完整原文入库且零调用零扣款",
+            "passed": true
+          },
+          {
+            "label": "提取按钮调用实际解析与入库，意图仍为意图且不扣FP",
+            "passed": true
+          },
+          {
+            "label": "空结果真实UI保留旧链和勾选、显示非破坏性提示且不扣款",
+            "passed": true
+          },
+          {
+            "label": "引文不符真实UI保留旧链和勾选、解释具体节点而非裸Zod数组",
+            "passed": true
+          },
+          {
+            "label": "部分成功真实UI保留合格链、说明单节点候选未采用并要求重新确认选择",
+            "passed": true
+          },
+          {
+            "label": "320px窄屏长校验反馈可换行且不撑出页面",
+            "passed": true
+          },
+          {
+            "label": "提取校验失败不会暗中重试，也不把反馈当成存档字段",
+            "passed": true
+          },
+          {
+            "label": "生成按钮只保存300FP报价，余额不变、未自动启用且没有直接付款按钮",
+            "passed": true
+          },
+          {
+            "label": "查看按钮展示真实入库的三关全文和逐字EJS，阅读不改变业务状态",
+            "passed": true
+          },
+          {
+            "label": "编辑外壳被真实解析器拒绝，输入完整保留、原稿与FP不变、未执行JS",
+            "passed": true
+          },
+          {
+            "label": "普通数据刷新不覆盖尚未保存的全文与未保存状态",
+            "passed": true
+          },
+          {
+            "label": "保存经实际控制器和IndexedDB回读，无模型调用、无重复扣费，安全编译后的正文一致",
+            "passed": true
+          },
+          {
+            "label": "未知宿主空闲能力不阻挡只读启用，首关和锁定报价已准备但未扣FP",
+            "passed": true
+          },
+          {
+            "label": "编辑后的场面真实进入活动投影，不是只改输入框",
+            "passed": true
+          },
+          {
+            "label": "首正文MVU余额与付款记录被实际界面读回，工作台零变量写入且不再追加首次费用",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到转交，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到归还，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "结束自动清空实际追加内容，读卷仍存、无重复扣款或奖励",
+            "passed": true
+          },
+          {
+            "label": "界面卸载重挂后从实际数据库恢复完结卷宗，全文仍可查阅而不再追加",
+            "passed": true
+          },
+          {
+            "label": "联合流程清理阅读弹层、小蛇和组件，不遗留重复挂载",
+            "passed": true
+          }
+        ],
+        "boundary": "Real maintained UI/client, binder and controller share real IndexedDB; synthetic host/model/MVU only"
+      },
+      "errors": [],
+      "networkOnlyIsolatedHarness": true
+    },
+    {
+      "round": 2,
+      "passed": 87,
+      "initial": {
+        "checks": [
+          {
+            "label": "隔离浏览器内新建真实v8数据库与旧传记哨兵",
+            "passed": true
+          },
+          {
+            "label": "由正式historyDatabase升级到v9并新增炼金store",
+            "passed": true
+          },
+          {
+            "label": "原有八个store与索引保留",
+            "passed": true
+          },
+          {
+            "label": "旧传记整条记录及未知字段逐字保留",
+            "passed": true
+          },
+          {
+            "label": "真实传记repository能读取升级前记录",
+            "passed": true
+          },
+          {
+            "label": "真实collect持久化完整原文且不请求模型不扣FP",
+            "passed": true
+          },
+          {
+            "label": "真实extract解析逐字证据并写入IndexedDB",
+            "passed": true
+          },
+          {
+            "label": "升级前传记也能收藏，保存完整JSON而非短预览",
+            "passed": true
+          },
+          {
+            "label": "真实craft只入库报价，不扣FP也不伪造付款记录",
+            "passed": true
+          },
+          {
+            "label": "卷宗存有冻结选中链与真实编译事件模板",
+            "passed": true
+          },
+          {
+            "label": "旧pay入口已退役，不扣款不重新生成",
+            "passed": true
+          },
+          {
+            "label": "炼成尚未启用时不注入事件",
+            "passed": true
+          },
+          {
+            "label": "真实activate仅准备首正文结算与首关，不写FP或开始信号",
+            "passed": true
+          },
+          {
+            "label": "第一个合法进度信号让实际投影推进到第二关",
+            "passed": true
+          },
+          {
+            "label": "第二个合法进度信号才出现最后关口",
+            "passed": true
+          },
+          {
+            "label": "按合法顺序完成后撤空真实注入文本且不额外写变量或发奖",
+            "passed": true
+          },
+          {
+            "label": "炼金流程没有改写旧传记",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "stores": [
+          "alchemyRecords",
+          "biographies",
+          "butterflyRecords",
+          "canonBranches",
+          "canonMemoryTombstones",
+          "genealogies",
+          "pendingSettlements",
+          "ruinCandidates",
+          "ruinCharacterReferences"
+        ],
+        "artifactKey": "synthetic-runtime-card::synthetic-chat-a::alchemy-artifact::320d892c-6c14-4cf6-b87d-ddfc9aafa63e",
+        "syntheticBalance": 9700,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 1436
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 654
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 812
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ],
+        "webLocksAvailable": true
+      },
+      "reloaded": {
+        "checks": [
+          {
+            "label": "整页重载后重新构造正式controller，内存注入记录为空",
+            "passed": true
+          },
+          {
+            "label": "真实IndexedDB恢复两份材料，结算状态仍从楼层信号读出",
+            "passed": true
+          },
+          {
+            "label": "重新打开v9后旧传记仍完整",
+            "passed": true
+          },
+          {
+            "label": "重载后付款收据仍幂等，结束事件不再接入正文",
+            "passed": true
+          },
+          {
+            "label": "更换namespace后材料卷宗隔离并撤除旧注入",
+            "passed": true
+          },
+          {
+            "label": "新聊天不能操作旧卷宗，不触碰新钱包",
+            "passed": true
+          },
+          {
+            "label": "malformed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "request-failed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "测试结束数据库旧资料与已付卷宗均保留",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "syntheticBalance": 9700,
+        "syntheticGenerationCalls": 4,
+        "variableWrites": 0,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ]
+      },
+      "bridge": {
+        "checks": [
+          {
+            "label": "历史怪物通过真实入口预校验后只存报价，尚不扣1200FP",
+            "passed": true
+          },
+          {
+            "label": "购买不等于入史、遇敌或自动发奖",
+            "passed": true
+          },
+          {
+            "label": "真实炼金控制器调用原有入境流程创建唯一玩家楼",
+            "passed": true
+          },
+          {
+            "label": "首楼契约带真实现实锚点和完整历史挑战资料",
+            "passed": true
+          },
+          {
+            "label": "入境保留选中的因果关系出处，不追认材料为历史事实",
+            "passed": true
+          },
+          {
+            "label": "提交入史仍不扣款、不调用炼金模型，首楼契约才含结算条件",
+            "passed": true
+          },
+          {
+            "label": "真实入境提交写入RuinTrace并清除一次性契约",
+            "passed": true
+          },
+          {
+            "label": "实际host适配器读到匹配的活动轮次并接入挑战",
+            "passed": true
+          },
+          {
+            "label": "原有遣返冻结可读取炼金入境的完整现实/进入/离开时地",
+            "passed": true
+          },
+          {
+            "label": "实际遭遇后按原事件信号推进，未结束时不会宣告胜利",
+            "passed": true
+          },
+          {
+            "label": "已有墟境时拒绝叠加入境且不重扣FP",
+            "passed": true
+          },
+          {
+            "label": "模拟遣返变量落定后原host回到现实，挑战暂停而非完成",
+            "passed": true
+          },
+          {
+            "label": "重返是同一成果的新访问轮次，不重复激活或收费",
+            "passed": true
+          },
+          {
+            "label": "重返契约仅携带本怪物已达进度，不复制其他事件或付款凭据",
+            "passed": true
+          },
+          {
+            "label": "宿主仍在生成时不在后台覆盖本轮已准备的挑战提示",
+            "passed": true
+          },
+          {
+            "label": "生成空闲后自动撤掉结束挑战的追加提示，不必等下一次发送",
+            "passed": true
+          },
+          {
+            "label": "挑战完成不自动扣增FP或创建额外奖励账户",
+            "passed": true
+          },
+          {
+            "label": "已完成挑战不能通过重返按钮重置或重复领奖",
+            "passed": true
+          },
+          {
+            "label": "回滚到获胜前的分页只按当前MVU恢复追踪，不重扣款",
+            "passed": true
+          },
+          {
+            "label": "第二次访问后回滚到第一次访问仍能恢复对应挑战，不误判为场外",
+            "passed": true
+          },
+          {
+            "label": "多次访问索引由真实IndexedDB读回，进度与付款仍只认当前楼层",
+            "passed": true
+          },
+          {
+            "label": "清理后所有本次追加提示为空，整个过程没有世界书写入",
+            "passed": true
+          },
+          {
+            "label": "桥接不会污染原事件测试聊天的材料与已完结卷宗",
+            "passed": true
+          }
+        ],
+        "visits": 2,
+        "syntheticGenerationCalls": 2,
+        "variableWrites": 0,
+        "syntheticBalance": 8800,
+        "forbiddenWorldbookWrites": 0,
+        "boundary": "Real controller, IndexedDB, host adapter, entry workflow, floor guard, prompt/trace metadata and return-freeze reader; synthetic AI/MVU updates, send backend and return result; NOT real SillyTavern or butterfly model"
+      },
+      "floorButtons": {
+        "checks": [
+          {
+            "label": "蛇形按钮仅挂载原生玩家/正文楼，不挂系统楼或正文内伪楼层",
+            "passed": true
+          },
+          {
+            "label": "已有酒馆按钮与楼层正文保持不变",
+            "passed": true
+          },
+          {
+            "label": "连点一次收藏完整权威原文，不存HTML快照、不执行原文",
+            "passed": true
+          },
+          {
+            "label": "收藏不写FP、不调用模型，并有明确成功状态",
+            "passed": true
+          },
+          {
+            "label": "点击小蛇不会触发原楼层工具栏或消息容器的点击操作",
+            "passed": true
+          },
+          {
+            "label": "已收藏版本再次点击不删除、不重复收藏",
+            "passed": true
+          },
+          {
+            "label": "反复刷新不重复按钮或样式",
+            "passed": true
+          },
+          {
+            "label": "切分页不把上一版收藏冒充当前版",
+            "passed": true
+          },
+          {
+            "label": "新分页单独冻结，旧分页原文和绑定保留",
+            "passed": true
+          },
+          {
+            "label": "收藏失败不显示已收藏，允许重新操作",
+            "passed": true
+          },
+          {
+            "label": "玩家楼同样可通过姓名旁小蛇收藏",
+            "passed": true
+          },
+          {
+            "label": "头部被重渲染后由DOM观察补齐图标并恢复已收藏状态",
+            "passed": true
+          },
+          {
+            "label": "编辑原文后收藏状态按新指纹重核，不覆盖旧原文",
+            "passed": true
+          },
+          {
+            "label": "换聊天立即清除旧已藏状态，旧异步结果不提示新聊天成功",
+            "passed": true
+          },
+          {
+            "label": "重复安装只保留一个实例，旧实例dispose不误删新图标",
+            "passed": true
+          },
+          {
+            "label": "图标有按钮标签和正常点击尺寸，不遮挡正文",
+            "passed": true
+          },
+          {
+            "label": "卸载清理按钮样式监听，不改原聊天源数据和FP",
+            "passed": true
+          }
+        ],
+        "collectionCalls": 5,
+        "actualModelCalls": 0,
+        "userDataTouched": false,
+        "boundary": "Actual floor-button binder + controller + IndexedDB; synthetic native-message DOM/runtime only, not real SillyTavern selectors acceptance"
+      },
+      "combinedUi": {
+        "checks": [
+          {
+            "label": "小蛇收藏经实际事件通知自动进入材料页，完整原文入库且零调用零扣款",
+            "passed": true
+          },
+          {
+            "label": "提取按钮调用实际解析与入库，意图仍为意图且不扣FP",
+            "passed": true
+          },
+          {
+            "label": "空结果真实UI保留旧链和勾选、显示非破坏性提示且不扣款",
+            "passed": true
+          },
+          {
+            "label": "引文不符真实UI保留旧链和勾选、解释具体节点而非裸Zod数组",
+            "passed": true
+          },
+          {
+            "label": "部分成功真实UI保留合格链、说明单节点候选未采用并要求重新确认选择",
+            "passed": true
+          },
+          {
+            "label": "320px窄屏长校验反馈可换行且不撑出页面",
+            "passed": true
+          },
+          {
+            "label": "提取校验失败不会暗中重试，也不把反馈当成存档字段",
+            "passed": true
+          },
+          {
+            "label": "生成按钮只保存300FP报价，余额不变、未自动启用且没有直接付款按钮",
+            "passed": true
+          },
+          {
+            "label": "查看按钮展示真实入库的三关全文和逐字EJS，阅读不改变业务状态",
+            "passed": true
+          },
+          {
+            "label": "编辑外壳被真实解析器拒绝，输入完整保留、原稿与FP不变、未执行JS",
+            "passed": true
+          },
+          {
+            "label": "普通数据刷新不覆盖尚未保存的全文与未保存状态",
+            "passed": true
+          },
+          {
+            "label": "保存经实际控制器和IndexedDB回读，无模型调用、无重复扣费，安全编译后的正文一致",
+            "passed": true
+          },
+          {
+            "label": "未知宿主空闲能力不阻挡只读启用，首关和锁定报价已准备但未扣FP",
+            "passed": true
+          },
+          {
+            "label": "编辑后的场面真实进入活动投影，不是只改输入框",
+            "passed": true
+          },
+          {
+            "label": "第二轮取消未生效请求不扣款，卷宗保留并撤空追加内容",
+            "passed": true
+          },
+          {
+            "label": "首正文MVU余额与付款记录被实际界面读回，工作台零变量写入且不再追加首次费用",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到转交，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到归还，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "结束自动清空实际追加内容，读卷仍存、无重复扣款或奖励",
+            "passed": true
+          },
+          {
+            "label": "界面卸载重挂后从实际数据库恢复完结卷宗，全文仍可查阅而不再追加",
+            "passed": true
+          },
+          {
+            "label": "联合流程清理阅读弹层、小蛇和组件，不遗留重复挂载",
+            "passed": true
+          }
+        ],
+        "boundary": "Real maintained UI/client, binder and controller share real IndexedDB; synthetic host/model/MVU only"
+      },
+      "errors": [],
+      "networkOnlyIsolatedHarness": true
+    },
+    {
+      "round": 3,
+      "passed": 87,
+      "initial": {
+        "checks": [
+          {
+            "label": "隔离浏览器内新建真实v8数据库与旧传记哨兵",
+            "passed": true
+          },
+          {
+            "label": "由正式historyDatabase升级到v9并新增炼金store",
+            "passed": true
+          },
+          {
+            "label": "原有八个store与索引保留",
+            "passed": true
+          },
+          {
+            "label": "旧传记整条记录及未知字段逐字保留",
+            "passed": true
+          },
+          {
+            "label": "真实传记repository能读取升级前记录",
+            "passed": true
+          },
+          {
+            "label": "真实collect持久化完整原文且不请求模型不扣FP",
+            "passed": true
+          },
+          {
+            "label": "真实extract解析逐字证据并写入IndexedDB",
+            "passed": true
+          },
+          {
+            "label": "升级前传记也能收藏，保存完整JSON而非短预览",
+            "passed": true
+          },
+          {
+            "label": "真实craft只入库报价，不扣FP也不伪造付款记录",
+            "passed": true
+          },
+          {
+            "label": "卷宗存有冻结选中链与真实编译事件模板",
+            "passed": true
+          },
+          {
+            "label": "旧pay入口已退役，不扣款不重新生成",
+            "passed": true
+          },
+          {
+            "label": "炼成尚未启用时不注入事件",
+            "passed": true
+          },
+          {
+            "label": "真实activate仅准备首正文结算与首关，不写FP或开始信号",
+            "passed": true
+          },
+          {
+            "label": "第一个合法进度信号让实际投影推进到第二关",
+            "passed": true
+          },
+          {
+            "label": "第二个合法进度信号才出现最后关口",
+            "passed": true
+          },
+          {
+            "label": "按合法顺序完成后撤空真实注入文本且不额外写变量或发奖",
+            "passed": true
+          },
+          {
+            "label": "炼金流程没有改写旧传记",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "stores": [
+          "alchemyRecords",
+          "biographies",
+          "butterflyRecords",
+          "canonBranches",
+          "canonMemoryTombstones",
+          "genealogies",
+          "pendingSettlements",
+          "ruinCandidates",
+          "ruinCharacterReferences"
+        ],
+        "artifactKey": "synthetic-runtime-card::synthetic-chat-a::alchemy-artifact::e9233202-c323-4e00-8294-aed2bfd6164c",
+        "syntheticBalance": 9700,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 1436
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 654
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 812
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ],
+        "webLocksAvailable": true
+      },
+      "reloaded": {
+        "checks": [
+          {
+            "label": "整页重载后重新构造正式controller，内存注入记录为空",
+            "passed": true
+          },
+          {
+            "label": "真实IndexedDB恢复两份材料，结算状态仍从楼层信号读出",
+            "passed": true
+          },
+          {
+            "label": "重新打开v9后旧传记仍完整",
+            "passed": true
+          },
+          {
+            "label": "重载后付款收据仍幂等，结束事件不再接入正文",
+            "passed": true
+          },
+          {
+            "label": "更换namespace后材料卷宗隔离并撤除旧注入",
+            "passed": true
+          },
+          {
+            "label": "新聊天不能操作旧卷宗，不触碰新钱包",
+            "passed": true
+          },
+          {
+            "label": "malformed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "request-failed生成失败没有扣FP也没有虚构卷宗",
+            "passed": true
+          },
+          {
+            "label": "测试结束数据库旧资料与已付卷宗均保留",
+            "passed": true
+          }
+        ],
+        "databaseVersion": 9,
+        "syntheticBalance": 9700,
+        "syntheticGenerationCalls": 4,
+        "variableWrites": 0,
+        "promptWrites": [
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          },
+          {
+            "key": "eyon-history-workbench:alchemy",
+            "chars": 0
+          }
+        ]
+      },
+      "bridge": {
+        "checks": [
+          {
+            "label": "历史怪物通过真实入口预校验后只存报价，尚不扣1200FP",
+            "passed": true
+          },
+          {
+            "label": "购买不等于入史、遇敌或自动发奖",
+            "passed": true
+          },
+          {
+            "label": "真实炼金控制器调用原有入境流程创建唯一玩家楼",
+            "passed": true
+          },
+          {
+            "label": "首楼契约带真实现实锚点和完整历史挑战资料",
+            "passed": true
+          },
+          {
+            "label": "入境保留选中的因果关系出处，不追认材料为历史事实",
+            "passed": true
+          },
+          {
+            "label": "提交入史仍不扣款、不调用炼金模型，首楼契约才含结算条件",
+            "passed": true
+          },
+          {
+            "label": "真实入境提交写入RuinTrace并清除一次性契约",
+            "passed": true
+          },
+          {
+            "label": "实际host适配器读到匹配的活动轮次并接入挑战",
+            "passed": true
+          },
+          {
+            "label": "原有遣返冻结可读取炼金入境的完整现实/进入/离开时地",
+            "passed": true
+          },
+          {
+            "label": "实际遭遇后按原事件信号推进，未结束时不会宣告胜利",
+            "passed": true
+          },
+          {
+            "label": "已有墟境时拒绝叠加入境且不重扣FP",
+            "passed": true
+          },
+          {
+            "label": "模拟遣返变量落定后原host回到现实，挑战暂停而非完成",
+            "passed": true
+          },
+          {
+            "label": "重返是同一成果的新访问轮次，不重复激活或收费",
+            "passed": true
+          },
+          {
+            "label": "重返契约仅携带本怪物已达进度，不复制其他事件或付款凭据",
+            "passed": true
+          },
+          {
+            "label": "宿主仍在生成时不在后台覆盖本轮已准备的挑战提示",
+            "passed": true
+          },
+          {
+            "label": "生成空闲后自动撤掉结束挑战的追加提示，不必等下一次发送",
+            "passed": true
+          },
+          {
+            "label": "挑战完成不自动扣增FP或创建额外奖励账户",
+            "passed": true
+          },
+          {
+            "label": "已完成挑战不能通过重返按钮重置或重复领奖",
+            "passed": true
+          },
+          {
+            "label": "回滚到获胜前的分页只按当前MVU恢复追踪，不重扣款",
+            "passed": true
+          },
+          {
+            "label": "第二次访问后回滚到第一次访问仍能恢复对应挑战，不误判为场外",
+            "passed": true
+          },
+          {
+            "label": "多次访问索引由真实IndexedDB读回，进度与付款仍只认当前楼层",
+            "passed": true
+          },
+          {
+            "label": "清理后所有本次追加提示为空，整个过程没有世界书写入",
+            "passed": true
+          },
+          {
+            "label": "桥接不会污染原事件测试聊天的材料与已完结卷宗",
+            "passed": true
+          }
+        ],
+        "visits": 2,
+        "syntheticGenerationCalls": 2,
+        "variableWrites": 0,
+        "syntheticBalance": 8800,
+        "forbiddenWorldbookWrites": 0,
+        "boundary": "Real controller, IndexedDB, host adapter, entry workflow, floor guard, prompt/trace metadata and return-freeze reader; synthetic AI/MVU updates, send backend and return result; NOT real SillyTavern or butterfly model"
+      },
+      "floorButtons": {
+        "checks": [
+          {
+            "label": "蛇形按钮仅挂载原生玩家/正文楼，不挂系统楼或正文内伪楼层",
+            "passed": true
+          },
+          {
+            "label": "已有酒馆按钮与楼层正文保持不变",
+            "passed": true
+          },
+          {
+            "label": "连点一次收藏完整权威原文，不存HTML快照、不执行原文",
+            "passed": true
+          },
+          {
+            "label": "收藏不写FP、不调用模型，并有明确成功状态",
+            "passed": true
+          },
+          {
+            "label": "点击小蛇不会触发原楼层工具栏或消息容器的点击操作",
+            "passed": true
+          },
+          {
+            "label": "已收藏版本再次点击不删除、不重复收藏",
+            "passed": true
+          },
+          {
+            "label": "反复刷新不重复按钮或样式",
+            "passed": true
+          },
+          {
+            "label": "切分页不把上一版收藏冒充当前版",
+            "passed": true
+          },
+          {
+            "label": "新分页单独冻结，旧分页原文和绑定保留",
+            "passed": true
+          },
+          {
+            "label": "收藏失败不显示已收藏，允许重新操作",
+            "passed": true
+          },
+          {
+            "label": "玩家楼同样可通过姓名旁小蛇收藏",
+            "passed": true
+          },
+          {
+            "label": "头部被重渲染后由DOM观察补齐图标并恢复已收藏状态",
+            "passed": true
+          },
+          {
+            "label": "编辑原文后收藏状态按新指纹重核，不覆盖旧原文",
+            "passed": true
+          },
+          {
+            "label": "换聊天立即清除旧已藏状态，旧异步结果不提示新聊天成功",
+            "passed": true
+          },
+          {
+            "label": "重复安装只保留一个实例，旧实例dispose不误删新图标",
+            "passed": true
+          },
+          {
+            "label": "图标有按钮标签和正常点击尺寸，不遮挡正文",
+            "passed": true
+          },
+          {
+            "label": "卸载清理按钮样式监听，不改原聊天源数据和FP",
+            "passed": true
+          }
+        ],
+        "collectionCalls": 5,
+        "actualModelCalls": 0,
+        "userDataTouched": false,
+        "boundary": "Actual floor-button binder + controller + IndexedDB; synthetic native-message DOM/runtime only, not real SillyTavern selectors acceptance"
+      },
+      "combinedUi": {
+        "checks": [
+          {
+            "label": "小蛇收藏经实际事件通知自动进入材料页，完整原文入库且零调用零扣款",
+            "passed": true
+          },
+          {
+            "label": "提取按钮调用实际解析与入库，意图仍为意图且不扣FP",
+            "passed": true
+          },
+          {
+            "label": "空结果真实UI保留旧链和勾选、显示非破坏性提示且不扣款",
+            "passed": true
+          },
+          {
+            "label": "引文不符真实UI保留旧链和勾选、解释具体节点而非裸Zod数组",
+            "passed": true
+          },
+          {
+            "label": "部分成功真实UI保留合格链、说明单节点候选未采用并要求重新确认选择",
+            "passed": true
+          },
+          {
+            "label": "320px窄屏长校验反馈可换行且不撑出页面",
+            "passed": true
+          },
+          {
+            "label": "提取校验失败不会暗中重试，也不把反馈当成存档字段",
+            "passed": true
+          },
+          {
+            "label": "生成按钮只保存300FP报价，余额不变、未自动启用且没有直接付款按钮",
+            "passed": true
+          },
+          {
+            "label": "查看按钮展示真实入库的三关全文和逐字EJS，阅读不改变业务状态",
+            "passed": true
+          },
+          {
+            "label": "编辑外壳被真实解析器拒绝，输入完整保留、原稿与FP不变、未执行JS",
+            "passed": true
+          },
+          {
+            "label": "普通数据刷新不覆盖尚未保存的全文与未保存状态",
+            "passed": true
+          },
+          {
+            "label": "保存经实际控制器和IndexedDB回读，无模型调用、无重复扣费，安全编译后的正文一致",
+            "passed": true
+          },
+          {
+            "label": "未知宿主空闲能力不阻挡只读启用，首关和锁定报价已准备但未扣FP",
+            "passed": true
+          },
+          {
+            "label": "编辑后的场面真实进入活动投影，不是只改输入框",
+            "passed": true
+          },
+          {
+            "label": "第三轮首正文漏结算停在待核查，不改FP、不延后注入费用且不能重复启动",
+            "passed": true
+          },
+          {
+            "label": "首正文MVU余额与付款记录被实际界面读回，工作台零变量写入且不再追加首次费用",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到转交，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "当前MVU合法推进到归还，读卷保持展开且全文不被投影截断",
+            "passed": true
+          },
+          {
+            "label": "结束自动清空实际追加内容，读卷仍存、无重复扣款或奖励",
+            "passed": true
+          },
+          {
+            "label": "界面卸载重挂后从实际数据库恢复完结卷宗，全文仍可查阅而不再追加",
+            "passed": true
+          },
+          {
+            "label": "联合流程清理阅读弹层、小蛇和组件，不遗留重复挂载",
+            "passed": true
+          }
+        ],
+        "boundary": "Real maintained UI/client, binder and controller share real IndexedDB; synthetic host/model/MVU only"
+      },
+      "errors": [],
+      "networkOnlyIsolatedHarness": true
+    }
+  ]
+}

@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狩猎卷宗 · 索潮的牧者</title>
+<style>
+  :root{
+    --shell:#0b0910; --shell-panel:#100d17; --shell-line:rgba(121,96,141,.34);
+    --shell-ink:#ece7ee; --shell-muted:#aaa1ae; --shell-gold:#b49c78;
+    --paper:#fbf5e6; --paper-2:#f5ecd9; --paper-edge:#e6dcc4;
+    --ink:#3c3a44; --ink-soft:#6b6678; --ink-faint:#98929f;
+    --rule:rgba(60,58,68,.30); --rule-soft:rgba(60,58,68,.16);
+    --tier:#8a6fa8; --tier-soft:rgba(138,111,168,.12);
+    --seal:#9a4a44;
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-read:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;padding:26px 20px 32px;background:var(--shell);display:flex;justify-content:center;align-items:flex-start;color:var(--shell-ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+
+  .viewport{width:100%;max-width:1060px;border:1px solid var(--shell-line);border-radius:18px;background:var(--shell-panel);overflow:hidden}
+
+  .topbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--shell-line);font-size:12px;color:var(--shell-muted)}
+  .topbar b{color:var(--shell-ink);font:600 13px/1.3 var(--font-read);letter-spacing:.08em}
+  .topbar .back{padding:5px 10px;border:1px solid var(--shell-line);border-radius:999px;font-size:11px;color:var(--shell-ink)}
+  .topbar .spacer{flex:1}
+
+  /* ── 纸 ── */
+  .sheet{
+    margin:16px;position:relative;
+    background:linear-gradient(168deg,#fffcf3 0%,var(--paper) 46%,var(--paper-2) 100%);
+    border:1px solid #b9a883;border-radius:6px 2px 6px 2px;
+    color:var(--ink);
+    box-shadow:0 18px 40px -26px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.6);
+  }
+  .sheet::before{
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background:repeating-linear-gradient(0deg, rgba(110,92,60,.045) 0 1px, transparent 1px 32px);
+  }
+
+  /* ── 页眉档案条 ── */
+  .head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;padding:20px 26px 16px;border-bottom:2px solid var(--rule)}
+  .badge{width:66px;height:74px;flex:none;color:var(--tier)}
+  .titleblock small{display:block;font-size:10px;letter-spacing:.34em;color:var(--ink-faint)}
+  .titleblock h1{margin:5px 0 0;font:600 30px/1.25 var(--font-read);letter-spacing:.06em}
+  .titleblock .hook{margin:8px 0 0;font:400 13.5px/1.85 var(--font-read);color:var(--ink-soft);max-width:56ch}
+  .filemeta{text-align:right;font-size:10.5px;line-height:1.9;letter-spacing:.06em;color:var(--ink-soft);white-space:nowrap}
+  .filemeta b{display:block;font:600 11px/1.4 var(--font-ui);color:var(--ink);letter-spacing:.14em}
+  .stamp{
+    display:inline-block;margin-top:8px;padding:5px 9px;border:1.5px solid var(--seal);border-radius:3px;
+    color:var(--seal);font:600 10px/1 var(--font-ui);letter-spacing:.32em;
+    transform:rotate(-4deg);opacity:.82;
+  }
+
+  /* ── 出处条 ── */
+  .provenance{display:flex;flex-wrap:wrap;gap:6px 22px;padding:11px 26px;border-bottom:1px solid var(--rule-soft);font-size:11.5px;color:var(--ink-soft)}
+  .provenance b{font-weight:600;color:var(--ink);letter-spacing:.08em}
+  .provenance .chain{color:var(--tier);border-bottom:1px solid var(--tier-soft)}
+  .provenance .hash{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--ink-faint)}
+
+  /* ── 主体：正文 + 页边批注 ── */
+  .body{display:grid;grid-template-columns:minmax(0,1fr) 214px}
+  .main{padding:22px 30px 26px 30px;min-width:0}
+  .margin{border-left:1px solid var(--rule-soft);padding:22px 18px;font-size:11px;line-height:1.75;color:var(--ink-soft)}
+  .margin h4{margin:0 0 8px;font:600 9.5px/1 var(--font-ui);letter-spacing:.3em;color:var(--ink-faint)}
+  .margin .note{padding:0 0 12px;margin:0 0 12px;border-bottom:1px dashed var(--rule-soft)}
+  .margin .note:last-child{border-bottom:0;margin-bottom:0}
+  .margin .note em{display:block;font-style:normal;font-size:9.5px;letter-spacing:.16em;color:var(--tier);margin-bottom:3px}
+
+  /* ── 锚点行 ── */
+  .anchors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 6px;border:1px solid var(--rule-soft)}
+  .anchors > div{padding:9px 12px;border-right:1px solid var(--rule-soft)}
+  .anchors > div:last-child{border-right:0}
+  .anchors dt{font-size:9.5px;letter-spacing:.24em;color:var(--ink-faint);margin:0 0 3px}
+  .anchors dd{margin:0;font:400 12.5px/1.6 var(--font-read)}
+
+  /* ── 三叶 ── */
+  .folio{margin:26px 0 0}
+  .folio-head{display:flex;align-items:baseline;gap:10px;padding:0 0 8px;border-bottom:1px solid var(--rule)}
+  .folio-head .no{font:400 12px/1 Georgia,serif;letter-spacing:.1em;color:var(--tier)}
+  .folio-head h2{margin:0;font:600 17px/1.2 var(--font-read);letter-spacing:.12em}
+  .folio-head small{margin-left:auto;font-size:10.5px;color:var(--ink-faint);letter-spacing:.06em}
+  .flourish{display:block;width:100%;height:16px;margin:10px 0 14px;color:var(--tier);opacity:.65}
+
+  /* ── 条目表 ── */
+  dl.record{margin:0}
+  dl.record > div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:14px;padding:9px 0;border-bottom:1px dotted var(--rule-soft)}
+  dl.record > div:last-child{border-bottom:0}
+  dl.record dt{font-size:10px;letter-spacing:.2em;color:var(--ink-faint);padding-top:3px}
+  dl.record dd{margin:0;font:400 13.5px/1.9 var(--font-read)}
+  dl.record dd .sub{display:block;margin-top:4px;font:400 12px/1.7 var(--font-ui);color:var(--ink-soft)}
+
+  /* ── 能力 ── */
+  .ability{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px dotted var(--rule-soft)}
+  .ability:last-child{border-bottom:0}
+  .ability .num{font:400 13px/1 Georgia,serif;color:var(--tier);padding-top:4px}
+  .ability h3{margin:0 0 4px;font:600 14.5px/1.4 var(--font-read)}
+  .ability p{margin:0;font:400 13px/1.85 var(--font-read);color:var(--ink-soft)}
+  .ability .counter{margin-top:7px;padding-left:10px;border-left:2px solid var(--tier-soft)}
+  .ability .counter strong{font:600 10px/1 var(--font-ui);letter-spacing:.22em;color:var(--tier)}
+
+  /* ── 收束三列 ── */
+  .closure{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--rule-soft);margin:12px 0 4px}
+  .closure .opt{padding:12px 14px;border-right:1px solid var(--rule-soft)}
+  .closure .opt:last-child{border-right:0}
+  .closure .opt h3{margin:0 0 8px;font:600 13.5px/1.35 var(--font-read);color:var(--tier)}
+  .closure .row{margin:0 0 8px}
+  .closure .row:last-child{margin-bottom:0}
+  .closure .row b{display:block;font:600 9.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--ink-faint);margin-bottom:2px}
+  .closure .row p{margin:0;font:400 12px/1.7 var(--font-read);color:var(--ink-soft)}
+
+  /* ── 战利品表 ── */
+  table.rewards{width:100%;border-collapse:collapse;margin:4px 0 0;font-size:12px}
+  table.rewards caption{caption-side:top;text-align:left;font-size:10px;letter-spacing:.24em;color:var(--ink-faint);padding:0 0 6px}
+  table.rewards th{text-align:left;font:600 9.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--ink-faint);padding:6px 8px;border-bottom:1px solid var(--rule)}
+  table.rewards td{padding:9px 8px;border-bottom:1px dotted var(--rule-soft);vertical-align:top;font:400 12px/1.7 var(--font-read)}
+  table.rewards tr:last-child td{border-bottom:0}
+  table.rewards .name{font-weight:600;min-width:88px}
+  table.rewards .cat{white-space:nowrap;color:var(--tier);font-family:var(--font-ui);font-size:11px}
+  table.rewards .cond{color:var(--ink-soft);font-family:var(--font-ui);font-size:11px}
+  .pips{display:inline-flex;gap:3px;vertical-align:-1px;margin-right:6px}
+  .pips i{width:6px;height:6px;background:var(--tier);transform:rotate(45deg);display:block;opacity:.85}
+  .quality{font-size:10.5px;color:var(--ink-soft);letter-spacing:.08em}
+
+  /* ── 页脚 ── */
+  .foot{display:flex;align-items:center;gap:14px;padding:14px 26px 18px;border-top:2px solid var(--rule);font-size:10.5px;color:var(--ink-faint);letter-spacing:.08em}
+  .foot .line{flex:1;height:1px;background:var(--rule-soft)}
+  .foot .seal{color:var(--seal);font-weight:600;letter-spacing:.2em}
+
+  @media (max-width:900px){
+    body{padding:10px 8px 18px}
+    .sheet{margin:9px}
+    .head{grid-template-columns:auto minmax(0,1fr);gap:12px;padding:14px 16px 12px}
+    .filemeta{grid-column:1 / -1;text-align:left;display:flex;flex-wrap:wrap;gap:4px 14px}
+    .filemeta b{display:inline}
+    .stamp{margin-top:0}
+    .badge{width:50px;height:56px}
+    .titleblock h1{font-size:22px}
+    .provenance{padding:9px 16px}
+    .body{grid-template-columns:1fr}
+    .main{padding:16px}
+    .margin{border-left:0;border-top:1px solid var(--rule-soft);padding:14px 16px}
+    .anchors{grid-template-columns:1fr}
+    .anchors > div{border-right:0;border-bottom:1px solid var(--rule-soft)}
+    .anchors > div:last-child{border-bottom:0}
+    dl.record > div{grid-template-columns:1fr;gap:3px}
+    dl.record dt{padding-top:0}
+    .closure{grid-template-columns:1fr}
+    .closure .opt{border-right:0;border-bottom:1px solid var(--rule-soft)}
+    .closure .opt:last-child{border-bottom:0}
+    table.rewards thead{display:none}
+    table.rewards tr{display:block;padding:9px 0;border-bottom:1px dotted var(--rule-soft)}
+    table.rewards td{display:block;border:0;padding:1px 0}
+    .foot{padding:12px 16px}
+  }
+</style>
+</head>
+<body>
+<div class="viewport">
+
+  <div class="topbar">
+    <span class="back">← 返回工作台</span>
+    <b>狩猎卷宗</b>
+    <span class="spacer"></span>
+    <span>第四层级 · 史诗</span>
+  </div>
+
+  <article class="sheet">
+
+    <header class="head">
+      <svg class="badge" viewBox="0 0 66 74" aria-hidden="true">
+        <path d="M4 8 L62 8 L62 44 C62 58 46 66 33 70 C20 66 4 58 4 44 Z" fill="rgba(138,111,168,.10)" stroke="currentColor" stroke-width="1.6"/>
+        <path d="M9 13 L57 13 L57 44 C57 55 44 62 33 66 C22 62 9 55 9 44 Z" fill="none" stroke="currentColor" stroke-width=".7" opacity=".6"/>
+        <text x="33" y="38" text-anchor="middle" font-family="Georgia,serif" font-size="24" fill="currentColor">Ⅳ</text>
+        <circle cx="33" cy="52" r="2.2" fill="currentColor"/>
+      </svg>
+      <div class="titleblock">
+        <small>炼金成果 · 历史挑战生命</small>
+        <h1>索潮的牧者</h1>
+        <p class="hook">旧港的潮水每天退得比前一天早一刻。渔民开始在船底写名字，说退潮时滩上站着一个替它们记账的东西。</p>
+      </div>
+      <div class="filemeta">
+        <b>卷宗号</b>ALCH-4F2C-8B1E<br>
+        收录 2026-10-19 · 12:04<br>
+        版本 0.14.41
+        <span class="stamp">归 档</span>
+      </div>
+    </header>
+
+    <div class="provenance">
+      <span><b>取材</b></span>
+      <span class="chain">链Ⅱ · 替人担保的代价</span>
+      <span class="chain">链Ⅴ · 被点名的潮水</span>
+      <span><b>来源</b> 第 34 楼</span>
+      <span class="hash">冻结 8f3c1a42</span>
+    </div>
+
+    <div class="body">
+      <div class="main">
+
+        <dl class="anchors">
+          <div><dt>追索时刻</dt><dd>复兴纪元 488 年 · 冬</dd></div>
+          <div><dt>出没地点</dt><dd>东岸 雾晶港 旧盐仓滩</dd></div>
+          <div><dt>历史性质</dt><dd>本次炼金新增，不并入正史</dd></div>
+        </dl>
+
+        <!-- Ⅰ 征兆 -->
+        <section class="folio">
+          <div class="folio-head">
+            <span class="no">Ⅰ</span><h2>征兆</h2><small>还没见到它之前，先看到什么</small>
+          </div>
+          <svg class="flourish" viewBox="-100 -8 200 16" aria-hidden="true">
+            <path d="M-92 0H-12M12 0H92M-66 0q-22-19-33-4q15 10 28 4M66 0q22-19 33-4q-15 10-28 4" fill="none" stroke="currentColor" stroke-width="1"/>
+            <path d="M0-4L4 0 0 4-4 0Z" fill="currentColor"/>
+          </svg>
+          <dl class="record">
+            <div><dt>追索征兆</dt><dd>退潮比昨日早一刻；滩上出现没写完的刻字；清晨网里有不属于本港的蚌。<span class="sub">海水盛在桶里也会按时涨落——这一点最好先试，别下水去试。</span></dd></div>
+            <div><dt>性情与边界</dt><dd>不主动伤岸上的人，只在有人下水、或在船底写字时靠近。岸线是它自己的规矩，它从不越过。</dd></div>
+            <div><dt>总体破绽</dt><dd>它记的是名字，不是人。名字被念错、被改、被写在水里，账就会乱；但乱账之后它一定会停下来要求更正——那是唯一的空档。</dd></div>
+          </dl>
+        </section>
+
+        <!-- Ⅱ 机理 -->
+        <section class="folio">
+          <div class="folio-head">
+            <span class="no">Ⅱ</span><h2>机理</h2><small>它为什么这样活着</small>
+          </div>
+          <svg class="flourish" viewBox="-100 -8 200 16" aria-hidden="true">
+            <path d="M-92 0H-12M12 0H92M-66 0q-22-19-33-4q15 10 28 4M66 0q22-19 33-4q-15 10-28 4" fill="none" stroke="currentColor" stroke-width="1"/>
+            <path d="M0-4L4 0 0 4-4 0Z" fill="currentColor"/>
+          </svg>
+          <dl class="record">
+            <div><dt>当地身份</dt><dd>渔民私下叫它「早潮」，把它当成旧祠留下来的管事，而不是灾祸。有人甚至会往水里递一句话，托它记个名。</dd></div>
+            <div><dt>来历</dt><dd>四十七年前那场雾汛淹掉半个港，也淹掉了旧祠的半截碑。碑上刻着当年所有遇难者的名字，它留下来继续点名——点到的人会被记得，也会被潮水认得。</dd></div>
+            <div><dt>形貌特征</dt><dd>站直约两人高，披着湿透的旧祠布幔；脸是退潮后滩上的水洼，只有说话时水纹才动。走过的地方留一行浅坑，坑里倒映的天空总比别处暗。</dd></div>
+            <div><dt>栖息与习性</dt><dd>退潮时清点滩面，把没写完的名字补全。遇见落水者会把人推回岸上，但要对方报出名字。它从不追到岸上。</dd></div>
+            <div><dt>历史落点</dt><dd>港志把 470 年那场雾汛的死者记为「无名者若干」。这次炼金把被抹掉的那一栏还原成一个还在清点的东西，与旧盐仓滩的潮汛、渔户的忌讳都接得上。</dd></div>
+          </dl>
+
+          <h3 style="margin:18px 0 2px;font:600 14px/1.3 var(--font-read);letter-spacing:.1em">能力与应对</h3>
+          <article class="ability">
+            <span class="num">01</span>
+            <div>
+              <h3>点名潮</h3>
+              <p>叫出某人的名字，那人当天碰过的所有水域都会「认得」他，落水更难爬岸。名字说错则完全不生效。</p>
+              <div class="counter"><strong>应对窗口</strong><p>听见它起音就抢先答一个错名，逼它当场核账；核账时它不推进，只能站在滩上重新点。</p></div>
+            </div>
+          </article>
+          <article class="ability">
+            <span class="num">02</span>
+            <div>
+              <h3>早潮</h3>
+              <p>让一处水面提前涨起，把人跟物分开。只作用于它记过账的水域，退潮后不再有。</p>
+              <div class="counter"><strong>应对窗口</strong><p>先看桶里的水位节律。若涨落被打乱，说明它已在那片水记了账——绕开那片水，或者先把桶砸了。</p></div>
+            </div>
+          </article>
+          <article class="ability">
+            <span class="num">03</span>
+            <div>
+              <h3>布幔</h3>
+              <p>湿布幔展开时遮住自己的名字与脸，点名和指认都会落空。没遮住时它动作很慢，挪一步要很久。</p>
+              <div class="counter"><strong>应对窗口</strong><p>割下布幔一角。碑文与它自己的名会从缺口露出来，这时它不会追，只会站着看你手里那块布。</p></div>
+            </div>
+          </article>
+
+          <dl class="record" style="margin-top:14px">
+            <div><dt>携带器物</dt><dd>一块刻满名字的半截祠堂碑；一支量退潮用的木尺。<span class="sub">碑不是武器，但它抬碑时两只手都占着。</span></dd></div>
+          </dl>
+        </section>
+
+        <!-- Ⅲ 抉择 -->
+        <section class="folio">
+          <div class="folio-head">
+            <span class="no">Ⅲ</span><h2>抉择</h2><small>你要什么，愿意付什么</small>
+          </div>
+          <svg class="flourish" viewBox="-100 -8 200 16" aria-hidden="true">
+            <path d="M-92 0H-12M12 0H92M-66 0q-22-19-33-4q15 10 28 4M66 0q22-19 33-4q-15 10-28 4" fill="none" stroke="currentColor" stroke-width="1"/>
+            <path d="M0-4L4 0 0 4-4 0Z" fill="currentColor"/>
+          </svg>
+          <dl class="record">
+            <div><dt>历史债</dt><dd>半截碑上还缺三个名字。四十七年里，它一直没能点完，因为最后三笔被潮水啃掉了。</dd></div>
+            <div><dt>要回答的问题</dt><dd>这三个名字，该被补全，还是该被留白？</dd></div>
+          </dl>
+
+          <div class="closure">
+            <div class="opt">
+              <h3>补全</h3>
+              <div class="row"><b>要做的事</b><p>按渔户的口传，把三个名字刻回碑上。</p></div>
+              <div class="row"><b>要付的代价</b><p>其中两人其实没有死。补全等于让他们从今天起被潮水认得。</p></div>
+              <div class="row"><b>世界会变成</b><p>港里不再有无名的死者；那两人此后一生都避开咸水，也不能再出海。</p></div>
+            </div>
+            <div class="opt">
+              <h3>留白</h3>
+              <div class="row"><b>要做的事</b><p>让那三笔空着，只在碑侧刻一句「不知名者三人」。</p></div>
+              <div class="row"><b>要付的代价</b><p>它再也点不完名。账永远差三笔，它会一直在滩上站着。</p></div>
+              <div class="row"><b>世界会变成</b><p>无名者永远无名，但也不会再被潮水点名；雾晶港的潮汛从此少一道核对。</p></div>
+            </div>
+            <div class="opt">
+              <h3>带走</h3>
+              <div class="row"><b>要做的事</b><p>把碑抬进城里，从此不再归潮。</p></div>
+              <div class="row"><b>要付的代价</b><p>旧祠最后一块碑离开原位，港口的潮水失去参照。</p></div>
+              <div class="row"><b>世界会变成</b><p>碑成了城里的登记物；渔船要重新学看水，旧潮汛只剩口传。</p></div>
+            </div>
+          </div>
+
+          <dl class="record" style="margin-top:14px">
+            <div><dt>狩猎目标</dt><dd>在退潮的滩上找到它，弄清它记的是哪些名字。</dd></div>
+            <div><dt>胜败判据</dt><dd>取胜：让它承认这份账已经理清——补全、留白或带走，三者之一被它接受。<span class="sub">失利：被它点中一次。当天不能再靠近任何水面，名字会被记进潮簿，待下次退潮再议。</span></dd></div>
+          </dl>
+        </section>
+
+        <!-- 战利品 -->
+        <section class="folio">
+          <div class="folio-head">
+            <span class="no">◇</span><h2>条件战利品</h2><small>需在故事中实际取得，不因击败自动发放</small>
+          </div>
+          <table class="rewards">
+            <caption>三类混搭：器物、可兑现的权利、别人欠下的人情</caption>
+            <thead>
+              <tr><th>名称</th><th>类别</th><th>品质</th><th>取得条件</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="name">潮簿残页</td>
+                <td class="cat">器物</td>
+                <td><span class="pips"><i></i><i></i><i></i></span><span class="quality">稀有</span></td>
+                <td class="cond">在退潮后从碑上揭下仍湿的一页，且不撕断字迹。<br>用它替别人销掉一次水难账，页会自己干。</td>
+              </tr>
+              <tr>
+                <td class="name">早潮的听许</td>
+                <td class="cat">权利</td>
+                <td><span class="pips"><i></i><i></i><i></i><i></i></span><span class="quality">史诗</span></td>
+                <td class="cond">替它补全所有缺笔的名字，并接受它一次点名。<br>可向雾晶港任意渔户请求一次提前退潮的作业窗口；兑现时须当众报出自己的名字。</td>
+              </tr>
+              <tr>
+                <td class="name">沉碑的人情</td>
+                <td class="cat">人情</td>
+                <td><span class="pips"><i></i><i></i><i></i><i></i><i></i></span><span class="quality">传说</span></td>
+                <td class="cond">归还半截碑，且不索回上头的刻字。<br>将来任何与「名字、碑、潮」相关的门路，都能凭这份人情换一次引荐——只有一次。</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+      </div>
+
+      <aside class="margin">
+        <h4>页边批注</h4>
+        <p class="note"><em>自检 01</em>本层能力都限定在水域与名字，没有越层到城市灾变。</p>
+        <p class="note"><em>自检 02</em>三条收束互不重复：一条补人、一条补账、一条搬走参照物。</p>
+        <p class="note"><em>自检 03</em>战利品的取得条件都能在正文里被看见，不靠一句「击败后获得」。</p>
+        <p class="note"><em>边界</em>本卷宗是炼金新增的挑战，不冒充《命定之诗》原作正史。</p>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      <span class="seal">归档 · 第四层级</span>
+      <span class="line"></span>
+      <span>取材 2 条 · 追索地 1 处 · 条件战利品 3 项</span>
+    </footer>
+
+  </article>
+</div>
+</body>
+</html>

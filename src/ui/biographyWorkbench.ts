@@ -17,6 +17,7 @@ export interface BiographyWorkbenchHandle {
 export interface BiographyWorkbenchOptions {
   theme?: 'dark' | 'light';
   embedded?: boolean;
+  onAlchemyCollection?: (collectionKey: string) => void;
 }
 
 interface BiographyState {
@@ -54,6 +55,8 @@ export function mountBiographyWorkbench(
     disposed: false,
   };
   let revealAwaitingNarrative = false;
+  let collectingCausality = false;
+  let alchemyNotice = '';
   const offStatus = client.onStatus(detail => {
     if (detail.taskType && detail.taskType !== 'biography') return;
     state.status = detail;
@@ -73,7 +76,8 @@ export function mountBiographyWorkbench(
   const offContext = client.onContextChanged(() => {
     reads.invalidate(); state.records = []; state.ruinReferences = [];
     state.selectedKey = ''; state.open = false; state.query = ''; state.status = null;
-    state.error = ''; state.contextMenu = null; revealAwaitingNarrative = false; render();
+    state.error = ''; state.contextMenu = null; revealAwaitingNarrative = false;
+    collectingCausality = false; alchemyNotice = ''; render();
   });
   const offDataChanged = client.onDataChanged(detail => {
     if (detail.views.includes('biography')) void refresh();
@@ -167,6 +171,7 @@ export function mountBiographyWorkbench(
               <footer class="shelf-foot">显示 ${available.length} 份档案 · 按最近更新排序</footer>
             </aside>
             <main class="codex-stage">
+              ${renderAlchemyCollectionAction(selected)}
               ${renderGenerationOverlay(state.status)}
               ${renderCodexStage(selected, state.error, state.open)}
             </main>
@@ -209,7 +214,7 @@ export function mountBiographyWorkbench(
         isRuinReference(item.record.key),
       ))
       .join('');
-    codexStage.innerHTML = `${renderGenerationOverlay(state.status)}${renderCodexStage(
+    codexStage.innerHTML = `${renderAlchemyCollectionAction(selected)}${renderGenerationOverlay(state.status)}${renderCodexStage(
       selected,
       state.error,
       state.open,
@@ -222,7 +227,49 @@ export function mountBiographyWorkbench(
     return state.ruinReferences.some(reference => reference.recordKey === recordKey);
   }
 
+  function renderAlchemyCollectionAction(selected: BiographyShelfItem | null): string {
+    if (!selected) return '';
+    const available = client.isReady() && Boolean(client.facade().alchemy);
+    return `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px">
+      <button type="button" data-collect-biography-causality="${escapeAttribute(selected.record.key)}" ${collectingCausality || !available ? 'disabled' : ''} style="min-height:44px;padding:8px 14px">
+        ${collectingCausality ? '正在收藏…' : '收藏此传记因果'}
+      </button><small role="status">${escapeHtml(alchemyNotice || (available ? '仅收藏完整原文，不调用模型、不消耗 FP' : '炼金接口尚未就绪'))}</small>
+    </div>`;
+  }
+
   function bindLibraryContentEvents(): void {
+    root.querySelector<HTMLButtonElement>('[data-collect-biography-causality]')?.addEventListener('click', async event => {
+      event.stopPropagation();
+      const key = (event.currentTarget as HTMLButtonElement).dataset.collectBiographyCausality;
+      const backend = client.isReady() ? client.facade().alchemy : undefined;
+      if (!key || !backend || collectingCausality) return;
+      const context = client.contextRevision();
+      const current = () => !state.disposed && context === client.contextRevision();
+      collectingCausality = true; alchemyNotice = ''; renderLibraryContent();
+      try {
+        let offset = 0;
+        let source;
+        // The source service owns its hash and pagination; a biography record hash
+        // is not necessarily the extraction source hash.
+        while (current()) {
+          const page = await backend.listSources('biography', offset);
+          if (!current()) return;
+          source = page.find(item => item.id === key);
+          if (source || page.length === 0) break;
+          offset += page.length;
+          if (offset > state.records.length) break;
+        }
+        if (!source) throw new Error('这份传记已变化或不在当前材料列表，请刷新书库后重试');
+        const collection = await backend.collect({ kind: 'biography', id: source.id, hash: source.hash });
+        if (!current()) return;
+        alchemyNotice = '完整原文已收藏，尚未提取因果链';
+        options.onAlchemyCollection?.(collection.key);
+      } catch (cause) {
+        if (current()) alchemyNotice = cause instanceof Error ? cause.message : String(cause);
+      } finally {
+        if (current()) { collectingCausality = false; renderLibraryContent(); }
+      }
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-book-key]').forEach(button => {
       button.addEventListener('click', () => {
         state.selectedKey = button.dataset.bookKey ?? '';

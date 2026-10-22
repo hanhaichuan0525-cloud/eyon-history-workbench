@@ -64,7 +64,7 @@ export interface ButterflyHostAdapter extends HostAdapter {
 
 export interface GenerationAdapter {
   generate(
-    taskType: 'genealogy' | 'ruin' | 'biography' | 'butterfly',
+    taskType: 'genealogy' | 'ruin' | 'biography' | 'butterfly' | 'alchemy',
     prompt: string,
     options?: {
       progressLabel?: string;

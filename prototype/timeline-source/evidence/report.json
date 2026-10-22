@@ -1,0 +1,836 @@
+{
+  "passed": true,
+  "rounds": [
+    {
+      "round": 1,
+      "checks": [
+        {
+          "label": "正式完整外壳与真实历史长河双重shadow已挂载",
+          "passed": true
+        },
+        {
+          "label": "正文未默认铺满首页",
+          "passed": true
+        },
+        {
+          "label": "未增加人物、家具或地板资产",
+          "passed": true
+        },
+        {
+          "label": "单按钮切回现实，隐藏背页无文字或可聚焦内容",
+          "passed": true
+        },
+        {
+          "label": "切换没有修改时间地点存档",
+          "passed": true
+        },
+        {
+          "label": "同轮刷新保留现实查看面",
+          "passed": true
+        },
+        {
+          "label": "同源码实际采样到双层位移，背页始终不可见",
+          "passed": true
+        },
+        {
+          "label": "快速切换最终状态正确",
+          "passed": true
+        },
+        {
+          "label": "点击真实目录打开读卷",
+          "passed": true
+        },
+        {
+          "label": "三节点保存时地逐项匹配档案，不包含第四节点",
+          "passed": true
+        },
+        {
+          "label": "字体默认14px且界面固定操作字体",
+          "passed": true
+        },
+        {
+          "label": "阅读设置调用原设置接口保存回读、同一读卷不关闭",
+          "passed": true
+        },
+        {
+          "label": "外观保存失败保留原数据和错误",
+          "passed": true
+        },
+        {
+          "label": "关闭回到原条目焦点",
+          "passed": true
+        },
+        {
+          "label": "快速关闭再开另一档，不被上一档延迟close事件关掉",
+          "passed": true
+        },
+        {
+          "label": "网页重载后正式设置接口读回字号",
+          "passed": true
+        },
+        {
+          "label": "真实外观同步到弹窗昼夜",
+          "passed": true
+        },
+        {
+          "label": "320px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "320px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "375px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "375px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "390px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "390px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "手机连接箭头与历程同向向下",
+          "passed": true
+        },
+        {
+          "label": "414px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "414px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "768px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1024px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1440px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "旧档缺字段明确显示，不借当前状态补齐",
+          "passed": true
+        },
+        {
+          "label": "8000字完整、单段原文",
+          "passed": true
+        },
+        {
+          "label": "不执行模型HTML，不清理重复证据",
+          "passed": true
+        },
+        {
+          "label": "自动刷新不重开弹窗或丢阅读位置",
+          "passed": true
+        },
+        {
+          "label": "失败待重试档案仍可见，保留实际原因",
+          "passed": true
+        },
+        {
+          "label": "重试失败不关闭原档",
+          "passed": true
+        },
+        {
+          "label": "成功重试只改变该演示档案，不重复调用",
+          "passed": true
+        },
+        {
+          "label": "取消删除不写入",
+          "passed": true
+        },
+        {
+          "label": "删除失败保留原档与读卷",
+          "passed": true
+        },
+        {
+          "label": "确认删除后目录自动刷新，无旧详情残留",
+          "passed": true
+        },
+        {
+          "label": "被删条目消失后焦点回目录标题",
+          "passed": true
+        },
+        {
+          "label": "切聊天关闭旧档与旧锚点，空状态自动更新",
+          "passed": true
+        },
+        {
+          "label": "减少动态保留切换功能",
+          "passed": true
+        },
+        {
+          "label": "跳转其他模块关闭顶层旧读卷",
+          "passed": true
+        },
+        {
+          "label": "关闭工作台不会遗留顶层读卷",
+          "passed": true
+        },
+        {
+          "label": "没有脚本异常",
+          "passed": true
+        },
+        {
+          "label": "没有外站、模型、真实宿主请求",
+          "passed": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "round": 2,
+      "checks": [
+        {
+          "label": "正式完整外壳与真实历史长河双重shadow已挂载",
+          "passed": true
+        },
+        {
+          "label": "正文未默认铺满首页",
+          "passed": true
+        },
+        {
+          "label": "未增加人物、家具或地板资产",
+          "passed": true
+        },
+        {
+          "label": "单按钮切回现实，隐藏背页无文字或可聚焦内容",
+          "passed": true
+        },
+        {
+          "label": "切换没有修改时间地点存档",
+          "passed": true
+        },
+        {
+          "label": "同轮刷新保留现实查看面",
+          "passed": true
+        },
+        {
+          "label": "同源码实际采样到双层位移，背页始终不可见",
+          "passed": true
+        },
+        {
+          "label": "快速切换最终状态正确",
+          "passed": true
+        },
+        {
+          "label": "点击真实目录打开读卷",
+          "passed": true
+        },
+        {
+          "label": "三节点保存时地逐项匹配档案，不包含第四节点",
+          "passed": true
+        },
+        {
+          "label": "字体默认14px且界面固定操作字体",
+          "passed": true
+        },
+        {
+          "label": "阅读设置调用原设置接口保存回读、同一读卷不关闭",
+          "passed": true
+        },
+        {
+          "label": "外观保存失败保留原数据和错误",
+          "passed": true
+        },
+        {
+          "label": "关闭回到原条目焦点",
+          "passed": true
+        },
+        {
+          "label": "快速关闭再开另一档，不被上一档延迟close事件关掉",
+          "passed": true
+        },
+        {
+          "label": "网页重载后正式设置接口读回字号",
+          "passed": true
+        },
+        {
+          "label": "真实外观同步到弹窗昼夜",
+          "passed": true
+        },
+        {
+          "label": "320px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "320px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "375px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "375px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "390px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "390px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "手机连接箭头与历程同向向下",
+          "passed": true
+        },
+        {
+          "label": "414px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "414px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "768px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1024px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1440px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "旧档缺字段明确显示，不借当前状态补齐",
+          "passed": true
+        },
+        {
+          "label": "8000字完整、单段原文",
+          "passed": true
+        },
+        {
+          "label": "不执行模型HTML，不清理重复证据",
+          "passed": true
+        },
+        {
+          "label": "自动刷新不重开弹窗或丢阅读位置",
+          "passed": true
+        },
+        {
+          "label": "失败待重试档案仍可见，保留实际原因",
+          "passed": true
+        },
+        {
+          "label": "重试失败不关闭原档",
+          "passed": true
+        },
+        {
+          "label": "成功重试只改变该演示档案，不重复调用",
+          "passed": true
+        },
+        {
+          "label": "取消删除不写入",
+          "passed": true
+        },
+        {
+          "label": "删除失败保留原档与读卷",
+          "passed": true
+        },
+        {
+          "label": "确认删除后目录自动刷新，无旧详情残留",
+          "passed": true
+        },
+        {
+          "label": "被删条目消失后焦点回目录标题",
+          "passed": true
+        },
+        {
+          "label": "切聊天关闭旧档与旧锚点，空状态自动更新",
+          "passed": true
+        },
+        {
+          "label": "减少动态保留切换功能",
+          "passed": true
+        },
+        {
+          "label": "跳转其他模块关闭顶层旧读卷",
+          "passed": true
+        },
+        {
+          "label": "关闭工作台不会遗留顶层读卷",
+          "passed": true
+        },
+        {
+          "label": "没有脚本异常",
+          "passed": true
+        },
+        {
+          "label": "没有外站、模型、真实宿主请求",
+          "passed": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "round": 3,
+      "checks": [
+        {
+          "label": "正式完整外壳与真实历史长河双重shadow已挂载",
+          "passed": true
+        },
+        {
+          "label": "正文未默认铺满首页",
+          "passed": true
+        },
+        {
+          "label": "未增加人物、家具或地板资产",
+          "passed": true
+        },
+        {
+          "label": "单按钮切回现实，隐藏背页无文字或可聚焦内容",
+          "passed": true
+        },
+        {
+          "label": "切换没有修改时间地点存档",
+          "passed": true
+        },
+        {
+          "label": "同轮刷新保留现实查看面",
+          "passed": true
+        },
+        {
+          "label": "同源码实际采样到双层位移，背页始终不可见",
+          "passed": true
+        },
+        {
+          "label": "快速切换最终状态正确",
+          "passed": true
+        },
+        {
+          "label": "点击真实目录打开读卷",
+          "passed": true
+        },
+        {
+          "label": "三节点保存时地逐项匹配档案，不包含第四节点",
+          "passed": true
+        },
+        {
+          "label": "字体默认14px且界面固定操作字体",
+          "passed": true
+        },
+        {
+          "label": "阅读设置调用原设置接口保存回读、同一读卷不关闭",
+          "passed": true
+        },
+        {
+          "label": "外观保存失败保留原数据和错误",
+          "passed": true
+        },
+        {
+          "label": "关闭回到原条目焦点",
+          "passed": true
+        },
+        {
+          "label": "快速关闭再开另一档，不被上一档延迟close事件关掉",
+          "passed": true
+        },
+        {
+          "label": "网页重载后正式设置接口读回字号",
+          "passed": true
+        },
+        {
+          "label": "真实外观同步到弹窗昼夜",
+          "passed": true
+        },
+        {
+          "label": "320px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "320px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "375px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "375px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "375px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "390px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "390px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "手机连接箭头与历程同向向下",
+          "passed": true
+        },
+        {
+          "label": "414px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "414px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "414px读卷关闭热区44px",
+          "passed": true
+        },
+        {
+          "label": "768px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1024px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1024px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "1440px真实外壳内容无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px弹窗不裁剪地点、正文无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px三节点随实际读卷宽度排版",
+          "passed": true
+        },
+        {
+          "label": "旧档缺字段明确显示，不借当前状态补齐",
+          "passed": true
+        },
+        {
+          "label": "8000字完整、单段原文",
+          "passed": true
+        },
+        {
+          "label": "不执行模型HTML，不清理重复证据",
+          "passed": true
+        },
+        {
+          "label": "自动刷新不重开弹窗或丢阅读位置",
+          "passed": true
+        },
+        {
+          "label": "失败待重试档案仍可见，保留实际原因",
+          "passed": true
+        },
+        {
+          "label": "重试失败不关闭原档",
+          "passed": true
+        },
+        {
+          "label": "成功重试只改变该演示档案，不重复调用",
+          "passed": true
+        },
+        {
+          "label": "取消删除不写入",
+          "passed": true
+        },
+        {
+          "label": "删除失败保留原档与读卷",
+          "passed": true
+        },
+        {
+          "label": "确认删除后目录自动刷新，无旧详情残留",
+          "passed": true
+        },
+        {
+          "label": "被删条目消失后焦点回目录标题",
+          "passed": true
+        },
+        {
+          "label": "切聊天关闭旧档与旧锚点，空状态自动更新",
+          "passed": true
+        },
+        {
+          "label": "减少动态保留切换功能",
+          "passed": true
+        },
+        {
+          "label": "跳转其他模块关闭顶层旧读卷",
+          "passed": true
+        },
+        {
+          "label": "关闭工作台不会遗留顶层读卷",
+          "passed": true
+        },
+        {
+          "label": "没有脚本异常",
+          "passed": true
+        },
+        {
+          "label": "没有外站、模型、真实宿主请求",
+          "passed": true
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "source": {
+    "revision": "v0.14.40-timeline-source-candidate",
+    "entry": "src/ui/workbenchPage.ts",
+    "unchangedModuleSources": [
+      "genealogy",
+      "ruin",
+      "biography",
+      "settings"
+    ],
+    "hierarchy": "host document → workbench shell shadow → timeline module shadow → native dialog top layer",
+    "files": {
+      "src/ui/workbenchPage.ts": "1426f55bcffd357748ad0bdbf2921955edcf560c50d13c158d57f67bf8b1a400",
+      "src/ui/workbenchShell.ts": "41bb25664e8927d67ee8700f4243d36be3d6e8a85983b3a80b8376998ae09694",
+      "src/ui/workbenchNavigation.ts": "c4f4cd314818993780547f18a25287df28a1d55c5d4dcc3d16e9e813924ddbf5",
+      "src/runtime/facade.ts": "a1f45b16d2cc60c2a452e966969bfaccd18e6fb9ae14cbcfb7df06d56ed72b8a",
+      "src/ui/genealogyWorkbench.ts": "e670efecdb072177b5f6878d69d2aa5b310b140ba66c28614335eb15c7e60733",
+      "src/ui/biographyWorkbench.ts": "79f58b8c234f56c04eb8db9ab1c4cd5c3d4dbcf71d0ee81a89a70a08f15b05d8",
+      "src/ui/ruinWorkbench.ts": "1bf5f0a3c3e472c05638c42c1dc8f8bb151c8634db991d5c70be1e0d8f8c9848",
+      "src/ui/appearance.ts": "a92c6fe0d6a028133e10a8c1f262a737112270d27f3a54608cdf94a2ab6b7597",
+      "src/ui/settingsWorkbench.ts": "1f29822f2a36cf2609ef8c452a59e80888d84448987d4805f89035e57b8b4c0e",
+      "src/ui/companionPresentation.ts": "075bcfcb6dc49196cfaba3789ea25a996db9b79495a2cd51f152a9792f30f6a5",
+      "src/ui/timelineWorkbench.ts": "36365922eb8516c7b11ca4e3c4a176b42394ecbcbd5481a505f74c6a372c43cf",
+      "src/ui/viewRefresh.ts": "5ad5a733a91fa2f94dce2b747c0faf0625aad7a2b28d63c6221ef1fc5296dda8",
+      "src/ui/workbenchShell.css": "28482704db64c911499ea879ad601a84576c183b33f8fc77348269373f23ab65",
+      "src/ui/workbenchClient.ts": "8572b2dd35da1620ede62d39d2fb740d99dc7656f6e9b383823eeaa931ceadb8",
+      "src/ui/courtAssets.ts": "bb2bcf8cb7cb84380d4e8e671ac00940978f49fc719c9a35d3e7a4f9a82dd10b",
+      "src/core/ruinPanelAccess.ts": "3e62a667db3656fc648571b42b846806eceaa089e04488f52077d8ee50d9438a",
+      "src/core/version.ts": "88d4f743d095d3ee61763215f4e06c8b2af3f624fd419dfe6de55e5895bf667d",
+      "src/ui/biographyView.ts": "962fa9f4b58de26f8a7bf968c855c0a7f3bebdb50c74d593151ceb1ff69a9222",
+      "src/core/genealogyIdentity.ts": "400d8eb32831a58320f82d07e19ad30d05e9c09fefc411b868108cae55d8b80b",
+      "src/core/genealogyLocalView.ts": "ee4c619c6f869955df26279717d25b1eb07a66cd06de53786f1eb74b25fc7bf3",
+      "src/ui/biographyWorkbench.css": "712e443b1ba3ddfc40524b38f5a67815d4a1cbc73f5d4789bce39c82b8c6075b",
+      "src/ui/genealogyWorkbench.css": "7eefbcf0e714fa98c514c49b56e9f28a37b78a0d07964b9ef24ad8fab89fc284",
+      "src/ui/genealogyLayout.ts": "2271338bb67416d9df346962572ac05857ab8614791da2ef46654c65aeb33c67",
+      "src/ui/scrollPan.ts": "ab99e86351ce7fb1fe701bbb8bf312e3488c472250339db4430d0107c8b946ed",
+      "src/runtime/customApiCredentials.ts": "da08cda50661b761c10c987ae62cb471d29112f9a6c9b53b6a9705ba88ba424c",
+      "src/ui/courtModule.css": "6680afca3a78a6647a926e2edb39d46526131d4cd289dc6f9424d0f49a9b439b",
+      "src/ui/courtTypography.ts": "a42ff142713efe64c0cc1becf27f3f075a6f6a9b3219a6bc269c8c2d6561acc1",
+      "src/runtime/tavernRuntimeAdapter.ts": "f8c84c180fee45c57783c3b40d5f28cf99ddc8e11dea284389ba41850c2882a0",
+      "src/ui/generationDiagnostics.ts": "e31b149d4ddbf10fc6adbb27c2b4602a4e1eee5536903563681635bcb40d30c8",
+      "src/runtime/ruinDice.ts": "3a582f1ce077c3431e83a1affcee39b9014d370751de42b674b82e4e836ba658",
+      "src/ui/lucideIcons.ts": "6ccbc0f36c4c65253b69ee22312d5e34d12423d19313a3269be81ba1c196ab4b",
+      "src/runtime/taskStatus.ts": "a4c8d8d1f2dd5123a6c9a1ce85aa4f5faac8b2cb9df31e3ba803c45720335dcc",
+      "src/ui/settingsWorkbench.css": "4676fcba9d8820b7aaa6c15e21f45ad3511883711711766a3f0a8f20a0fe33b6",
+      "src/core/creativeReferences.ts": "30de53eeacdd65afe294cc3660b23333133d1c97f2db618d4deb941472d13776",
+      "src/ui/ruinReferenceSelection.ts": "81dd2b48a943825a71a3d8294f78b5db5dfe1c7a28af973ce734ac0138c62fa5",
+      "src/ui/ruinWorkbench.css": "94c51875b50e06c97be2931ee8a724049ce8eff5e98fa5057fcbf707f108a22a",
+      "src/ui/creativeWorkbench.css": "f7ea7f467482eff615b9e263b3eb5bd312cc761e0b1bf29eb64e66aa5954fa24",
+      "src/ui/ruinPresentation.ts": "526d5addc077155f2924424b5a3ea053f00196c1c7c0ecb90c70a86d97eb7557",
+      "src/ui/butterflyWorkbench.ts": "4572c86a799dd4ca885e2c25e27363b862b7ce238b3e453a6957f5703eb2568c",
+      "src/ui/timelineView.ts": "b2e4904386fe2adbc33f669529be661ab56ca3f28c710867b6e10c977bf33522",
+      "src/ui/timelineWorkbench.css": "54caafd6a6312eed0db16047b4a74eb333bb06332eadcb8265fc9eb6649fe37b",
+      "src/storage/genealogies.ts": "908fd0aeb9cd2f06c09d485e012b59e00d9f23a8237230bffe34ba996dc70510",
+      "src/storage/ruinReferences.ts": "c1596c807a3d33cc361f93f5213efeaf9e8a7958df15b3cd2177c2af0bcd50b5",
+      "src/storage/ruins.ts": "36844c7e8bd175977b118032713d8366b97106a49e4e673879e9523b52d9c21a",
+      "src/schemas/ruin.ts": "e51efbc5f82b04f5b7b36680bc40453e2a1ce65dc0bc4e3cecbd5852e6359813",
+      "src/runtime/transactionIdentity.ts": "4b1ee4b604a37c20b31ccca085efbed249334271ab66fb128323563c1a2aca8b",
+      "src/core/namespace.ts": "0cae89cfe29143be756678c04ac868b2a97dfd620dda1841520607093b1ffdfe",
+      "src/core/artifactCanonAssessment.ts": "a9e3636929a9e885147495cd40b86841a189d38c88c3531c158fba9b61db9460",
+      "src/core/p4DerivedCache.ts": "c51bc7560e83a5f0848ffe580851afd14279fc857a02d515aed52679b7d62c89",
+      "src/core/artifactCanonConsumption.ts": "3fc09d19e361fa1f784b0d16bef412afe3bd54f6371f954b5e64bf5e77a40dc0",
+      "src/ui/assets/court/palace-night.webp": "6ad0a7db2469152e8ae937b2fc03c361f16834d8bf06bb87d383802afcc994b8",
+      "src/ui/assets/court/palace-day.webp": "980ea23638cc4263e565598f1bc3106eed004e13ad1c79c9aba66bb807c17ec8",
+      "src/ui/assets/court/court-title.webp": "eaee627dd75defd6ecb5e24f2e1d5e2210c63e9a8e1c12f427ae1e5c0db57d92",
+      "src/ui/assets/court/crest.webp": "e5e1687cf3596aa22a9c5e64449501da624bcf634e9a1372d445a0f752de67a9",
+      "src/ui/assets/court/UnifrakturMaguntia-Book.woff2": "5f50be5ec47c1113d7a452771ad7439e0f28015bed772d2d32f5c09402d92de9",
+      "src/ui/assets/court/LXGWZhenKaiGB-Regular.woff2": "f17a58708171bf98d3ddce52c248cd1f7b7dc622a22bd28f31bbe434d1b09d41",
+      "src/runtime/ruinDiceCore.ts": "6a128847a03579fc24941eaafebc13c93ff05ffc4489ef842be282ffd16561ba",
+      "src/ui/butterflyReferencePresentation.ts": "e6c71c828aad84b9dcaadd567dd7a996bcf3ea7fb18361d72fc98e23e4a3047e",
+      "src/storage/database.ts": "7842ffaf59d5f43fd3b7fa7226e978f43cff2a6d2c094514f637be32f7c37c07",
+      "src/renderers/biographyIdentity.ts": "c603eb04d69f0c6c96728a053f892a2d2fa38b69cbeb3c2ab06ff32d1964ef50",
+      "src/renderers/butterfly.ts": "d1e5adbe1cb11d5e9a7f770c754d8a9c053d58eaaa9f8c3e3e986faf2c30ff14",
+      "src/renderers/ruinTimeLabel.ts": "83ac4fb224fee613c06139d8a5fb9e7256495ec17b3b1733f2355bbdc4dff615",
+      "src/retrieval/temporal.ts": "e9f8fb695d9dbc9c41dadd1f55df38c973b4abb8bd0a9813930d89ca66c1c3fb",
+      "src/schemas/genealogy.ts": "c95e774dc122f43c5dc64b174824effde210f3eb6d0d5c3a5f47f1c79942b81b",
+      "src/retrieval/contracts.ts": "a7ee0547c5ba5f2503da2cd820baf0f14b8811e7cb42860f319e459d3b859f4f",
+      "src/core/causalRebase.ts": "782c932c2a82e0edb0ace51bd3c403b3a1fa15ac86ee9cf650ecc0b1fff70a4a"
+    },
+    "assets": [
+      "assets/LXGWZhenKaiGB-Regular.woff2",
+      "workbench.js",
+      "assets/palace-day.webp",
+      "assets/palace-night.webp",
+      "assets/court-title.webp",
+      "assets/UnifrakturMaguntia-Book.woff2",
+      "assets/crest.webp"
+    ],
+    "distUpdated": false,
+    "realHostVerified": false,
+    "driverAccepted": false
+  },
+  "bundleSha256": "618e55f1323ab537c2054d097c2ab859e7152a2f274c59cb7de3e60be72757bb",
+  "realHostVerified": false
+}

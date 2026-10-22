@@ -1,4 +1,4 @@
-export type PromptDiagnosticTask = 'genealogy' | 'ruin' | 'biography' | 'butterfly';
+export type PromptDiagnosticTask = 'genealogy' | 'ruin' | 'biography' | 'butterfly' | 'alchemy';
 
 export interface PromptDiagnostic {
   diagnosticId: number;

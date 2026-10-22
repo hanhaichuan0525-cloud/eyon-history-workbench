@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>影子之树 · 自绘螺旋枝</title>
+<style>
+  body{margin:0;padding:18px;background:#e3dde9;display:flex;justify-content:center}
+  .plate{width:min(980px,100%);background:linear-gradient(160deg,#fffcf3,#f5eddb 58%,#eee4cd);border:1px solid #b49c78;border-radius:16px 5px 16px 5px;box-shadow:0 24px 50px -30px rgba(60,40,20,.45)}
+  svg{display:block;width:100%;height:auto}
+  .fruit-fill{fill:#c9a05a;stroke:#3d4055;stroke-width:1.2}
+</style>
+</head>
+<body>
+<div class="plate">
+<svg id="art" viewBox="0 0 720 780" role="img" aria-label="影子之树：实心树干、螺旋枝条、金果"></svg>
+</div>
+<script>
+(() => {
+  const INK = '#3d4055';
+  const GOLD = '#c9a05a';
+  const GOLD_DIM = '#e0d2b0';
+  const svg = document.getElementById('art');
+  const out = [];
+  const path = (d, fill = INK, opacity = '') => out.push(`<path d="${d}" fill="${fill}"${opacity ? ` opacity="${opacity}"` : ''}/>`);
+
+  const fx = n => Math.round(n * 10) / 10;
+  const cubic = (p0, p1, p2, p3, n) => {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      pts.push([
+        u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0],
+        u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1],
+      ]);
+    }
+    return pts;
+  };
+  // 中心线两侧按 w(t) 偏移，闭合成实心轮廓——参考文件的画法
+  const ribbon = (pts, w) => {
+    const L = [], R = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      const hw = w(i / (pts.length - 1));
+      L.push([pts[i][0] - dy / len * hw, pts[i][1] + dx / len * hw]);
+      R.push([pts[i][0] + dy / len * hw, pts[i][1] - dx / len * hw]);
+    }
+    return 'M ' + L.map(p => `${fx(p[0])} ${fx(p[1])}`).join(' L ')
+      + ' L ' + R.reverse().map(p => `${fx(p[0])} ${fx(p[1])}`).join(' L') + ' Z';
+  };
+  // 枝梢收缩螺旋：从端点开始绕 1.5 圈，半径递减
+  const spiral = (x, y, ang, r, turns, dir, n = 46) => {
+    const cx = x - Math.cos(ang) * r, cy = y - Math.sin(ang) * r;
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, th = ang + Math.PI + dir * turns * Math.PI * 2 * t;
+      const rr = r * (1 - 0.72 * t);
+      pts.push([cx + Math.cos(th) * rr, cy + Math.sin(th) * rr]);
+    }
+    return pts;
+  };
+  // 一条枝：实心锥形轮廓 + 梢部螺旋
+  const limb = (p0, p1, lift, w0, w1, curlDir = 1) => {
+    const mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+    const p1c = [p0[0] + (p1[0] - p0[0]) * 0.34, p0[1] + (p1[1] - p0[1]) * 0.34 - lift];
+    const p2c = [p0[0] + (p1[0] - p0[0]) * 0.72, p0[1] + (p1[1] - p0[1]) * 0.72 - lift * 0.55];
+    void mx; void my;
+    const pts = cubic(p0, p1c, p2c, p1, 30);
+    path(ribbon(pts, t => w0 * Math.pow(1 - t, 0.9) + w1));
+    const ang = Math.atan2(p1[1] - p2c[1], p1[0] - p2c[0]);
+    const sp = spiral(p1[0], p1[1], ang, w1 * 2.4 + 4, 1.45, curlDir);
+    path(ribbon(sp, t => (w1 + 1.4) * (1 - 0.78 * t)));
+    return { end: p1, ang };
+  };
+
+  /* ── 根盘：四条实心根，基部外扩 ── */
+  const root = (p0, p1, w0, w1, dir) => {
+    const pts = cubic(p0, [p0[0] + (p1[0] - p0[0]) * 0.4, p0[1] + (p1[1] - p0[1]) * 0.45], [p0[0] + (p1[0] - p0[0]) * 0.75, p0[1] + (p1[1] - p0[1]) * 0.85], p1, 18);
+    path(ribbon(pts, t => w0 * (1 - t) + w1));
+    const ang = Math.atan2(p1[1] - pts[16][1], p1[0] - pts[16][0]);
+    path(ribbon(spiral(p1[0], p1[1], ang, 4.5, 1.1, dir, 30), t => 2.2 * (1 - 0.7 * t)));
+  };
+
+  /* ── 树干：实心剪影，三段微弯、基部外扩 ── */
+  const trunkPts = cubic([356, 726], [340, 646], [372, 566], [356, 486], 36);
+  path(ribbon(trunkPts, t => 17 * Math.pow(1 - t, 1.4) + 10));
+  // 干上纹理：两条细刻线
+  path(ribbon(cubic([352, 700], [350, 640], [358, 570], [354, 510], 22), () => 0.55), 'rgba(255,252,240,.5)');
+  path(ribbon(cubic([360, 690], [362, 636], [356, 570], [360, 512], 22), () => 0.45), 'rgba(255,252,240,.4)');
+
+  root([356, 720], [268, 764], 7.4, 1.6, -1);
+  root([357, 720], [330, 778], 6.4, 1.4, 1);
+  root([359, 720], [386, 778], 6.4, 1.4, -1);
+  root([360, 720], [446, 760], 7.4, 1.6, 1);
+
+  /* ── 主枝：左右不对称，先上扬再外拐 ── */
+  const boughL = limb([356, 498], [206, 318], 30, 10.5, 3.4, -1);
+  const boughR = limb([358, 496], [518, 336], 34, 11, 3.6, 1);
+  const boughC = limb([357, 494], [362, 214], 12, 7.6, 2.6, 1);
+  // 主枝上的承载枝：先扬后拐，梢部螺旋
+  limb([boughL.end[0] + 26, boughL.end[1] + 26], [246, 236], 14, 4.2, 1.4, 1);
+  limb([boughL.end[0] + 54, boughL.end[1] + 40], [176, 388], 12, 3.4, 1.2, -1);
+  limb([boughR.end[0] - 30, boughR.end[1] + 26], [474, 232], 16, 4.4, 1.5, -1);
+  limb([boughR.end[0] - 58, boughR.end[1] + 40], [548, 402], 12, 3.6, 1.2, 1);
+  limb([boughC.end[0] - 14, boughC.end[1] + 40], [300, 158], 10, 3.2, 1.1, -1);
+  limb([boughC.end[0] + 14, boughC.end[1] + 40], [424, 156], 10, 3.2, 1.1, 1);
+
+  /* ── 伞盖：螺旋沿半圆弧排开，中心留空给枝干 ── */
+  const CX = 360, CY = 352;
+  const crown = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const th = -Math.PI * (0.94 - 0.88 * t);
+    const r = 158 + (i % 2) * 18;
+    const x = CX + Math.cos(th) * r, y = CY + Math.sin(th) * r;
+    const base = [356 + (x - 356) * 0.22, 486 - 10];
+    // 承载枝：从干顶到螺旋座，细、卷
+    const bpts = cubic(base, [base[0] + (x - base[0]) * 0.45, base[1] + (y - base[1]) * 0.45 - 8], [x - (x - base[0]) * 0.12, y + (y - base[1]) * 0.2], [x, y], 24);
+    path(ribbon(bpts, tt => 2.6 * (1 - 0.72 * tt) + 0.7));
+    // 螺旋座：绕 1.6 圈，锥形
+    const spin = spiral(x, y, th, 9.5, 1.6, i % 2 ? 1 : -1);
+    path(ribbon(spin, tt => 2.3 * (1 - 0.8 * tt)));
+    crown.push({ x, y });
+  }
+
+  /* ── 果实：挂在主枝与伞盖下缘 ── */
+  const fruits = [
+    { x: 206, y: 318, r: 9, on: 0 },
+    { x: 518, y: 336, r: 8.4, on: 1 },
+    { x: 246, y: 236, r: 7.2, on: 0 },
+    { x: 474, y: 232, r: 8.6, on: 0 },
+    { x: 362, y: 214, r: 7.4, on: 1 },
+  ];
+  fruits.forEach(f => {
+    out.push(`<circle cx="${f.x}" cy="${f.y}" r="${f.r + (f.on ? 2.6 : 0)}" fill="none" stroke="${f.on ? '#9a6672' : 'rgba(61,64,85,.4)'}" stroke-width="1"/>`);
+    out.push(`<circle cx="${f.x}" cy="${f.y}" r="${f.r}" class="fruit-fill" fill="${f.on ? GOLD : GOLD_DIM}"/>`);
+    out.push(`<circle cx="${f.x}" cy="${f.y}" r="${f.r * .55}" fill="none" stroke="${INK}" stroke-width=".8"/>`);
+  });
+
+  svg.innerHTML = `<g>${out.join('')}</g>`;
+})();
+</script>
+</body>
+</html>

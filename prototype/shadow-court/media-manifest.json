@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-13",
+  "scope": "isolated raster asset drafts, not a functioning webpage",
+  "generationMode": "built-in image_gen",
+  "acceptedByUser": false,
+  "checks": {
+    "visualInspection": true,
+    "alphaChannelVerified": true,
+    "transparentOpenCentersVerified": [
+      "curtain-frame.png",
+      "butterfly-echo.png"
+    ],
+    "webIntegrationTested": false,
+    "mobileRenderingTested": false
+  },
+  "provenance": {
+    "characterDesign": "user-provided reference; newly generated pose",
+    "decorativeArt": "AI-generated original modular artwork; style direction based on user request",
+    "prompts": "asset-prompts.json"
+  },
+  "loadingPlan": "尚未接入网页；未来分模块按需加载，不将全部贴图预加载",
+  "assets": [
+    {
+      "file": "eyon-seated.png",
+      "label": "伊雍·王庭迎候",
+      "width": 1037,
+      "height": 1516,
+      "bytes": 1451150,
+      "transparentPixels": 829860,
+      "centerAlpha": 253,
+      "sha256": "f7c1c90b7412cede10da3235d43eab8948f82702779271a1842d48da0bb71a36",
+      "path": "assets/eyon-seated.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    },
+    {
+      "file": "curtain-frame.png",
+      "label": "帘幕与门楣",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1331626,
+      "transparentPixels": 1168136,
+      "centerAlpha": 0,
+      "sha256": "f55fc3bae0f357747c5189a41a0525d421da8b3008deb995034830f7cfeae927",
+      "path": "assets/curtain-frame.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    },
+    {
+      "file": "ruin-coffer.png",
+      "label": "墟境悬浮古匣",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2097365,
+      "transparentPixels": 575057,
+      "centerAlpha": 253,
+      "sha256": "5d68999e9fc2fced3acbc5748b2ac82d0d0d819f86835d8c567a823d481fb1e2",
+      "path": "assets/ruin-coffer.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    },
+    {
+      "file": "genealogy-tapestry.png",
+      "label": "宗族谱系挂毯",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1948094,
+      "transparentPixels": 547350,
+      "centerAlpha": 253,
+      "sha256": "4dac709a826feb38722825f94dd531969d164802b505b5b4cb504e22a58ee3af",
+      "path": "assets/genealogy-tapestry.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    },
+    {
+      "file": "biography-codex.png",
+      "label": "传记展开典籍",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1905833,
+      "transparentPixels": 290397,
+      "centerAlpha": 253,
+      "sha256": "d2eed23eee56927bb9f0f5b6d927e52537a13f35ac1fe49436b62d8755f0aa04",
+      "path": "assets/biography-codex.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    },
+    {
+      "file": "butterfly-echo.png",
+      "label": "蝴蝶回响环",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 1098410,
+      "transparentPixels": 1155960,
+      "centerAlpha": 0,
+      "sha256": "46abcba00443ab6b3be9d6932265991800f849e427cad44623a786ed0a454c28",
+      "path": "assets/butterfly-echo.png",
+      "hasAlpha": true,
+      "externalDependencies": [],
+      "fallback": "保留真实文字与语义控件；装饰图片失败时不影响操作"
+    }
+  ]
+}

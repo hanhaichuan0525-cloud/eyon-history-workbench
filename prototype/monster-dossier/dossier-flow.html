@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狩猎档案 · 逐步揭开</title>
+<style>
+  /* ── 令牌：逐字取自 src/ui/appearance.ts（默认 light / jade / neutral / zhenkai） ── */
+  :root{
+    --r-control:9px; --r-panel:15px; --r-major:21px;
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-read:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+    --font-prose:"EyonCourtKai","LXGW ZhenKai","Kaiti SC",STKaiti,KaiTi,serif;
+    --reading-size:14px;
+    --teal:#668f87; --teal-2:#87aaa3; --teal-line:rgba(102,143,135,.36);
+  }
+  :root[data-theme="light"]{
+    --bg:#e3dde9; --panel:#f2edf5; --surface:#f2edf5; --surface-soft:#e8e0ef; --surface-raised:#fffaff; --input:#e8e0ef;
+    --line:#b3a2c2; --line-strong:#9273aa; --faint:#8d848f;
+    --gold:#9b825f; --gold-2:#745f45;
+    --ink:#2f2932; --muted:#756d78;
+    --shadow:0 30px 80px -42px rgba(46,26,66,.5), 0 2px 0 rgba(255,255,255,.5) inset;
+  }
+  :root[data-theme="dark"]{
+    --bg:#100d17; --panel:#201b2b; --surface:#201b2b; --surface-soft:#15111e; --surface-raised:#292232; --input:#15111e;
+    --line:#51445f; --line-strong:#79608d; --faint:#807884;
+    --gold:#b49c78; --gold-2:#c6b08e;
+    --ink:#ece7ee; --muted:#aaa1ae;
+    --shadow:0 30px 80px -42px rgba(0,0,0,.75);
+  }
+
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased;display:flex;justify-content:center;align-items:flex-start;padding:28px 16px 40px}
+
+  /* 主题开关（原型专用，不属于档案） */
+  .theme-switch{position:fixed;top:14px;right:16px;display:flex;gap:0;border:1px solid var(--line);border-radius:var(--r-control);overflow:hidden;background:var(--surface-raised);z-index:20}
+  .theme-switch button{min-height:32px;padding:0 12px;border:0;background:transparent;color:var(--muted);font:600 11px/1 var(--font-ui);letter-spacing:.12em;cursor:pointer}
+  .theme-switch button[aria-pressed="true"]{background:color-mix(in srgb,var(--teal) 14%,var(--surface-raised));color:var(--teal)}
+
+  /* ── 对话框：与 .alchemy-reader 同构 ── */
+  .dialog{width:min(840px,calc(100vw - 32px));max-width:none;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-panel);padding:26px;box-shadow:var(--shadow)}
+
+  .dialog-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .head-row{display:grid;grid-template-columns:60px minmax(0,1fr);gap:16px;align-items:start}
+  .seal{width:60px;height:60px;border:1px solid var(--line-strong);border-radius:50%;display:grid;place-items:center;background:var(--surface-raised);position:relative}
+  .seal::before{content:"";position:absolute;inset:5px;border:1px solid var(--line);border-radius:50%}
+  .seal span{color:var(--gold);font:400 20px/1 Georgia,serif;letter-spacing:.04em}
+  .kicker{margin:0 0 8px;color:var(--muted);font:600 10.5px/1.4 var(--font-ui);letter-spacing:.18em}
+  h1{margin:0;font:400 26px/1.35 var(--font-read);letter-spacing:.04em}
+  .head-meta{margin:8px 0 0;color:var(--muted);font-size:12.5px;letter-spacing:.04em}
+  .icon-button{display:inline-grid;place-items:center;width:42px;height:42px;border:1px solid var(--line);border-radius:var(--r-control);background:var(--surface-raised);color:var(--muted);font-size:18px;cursor:pointer;transition:color 160ms ease,border-color 160ms ease}
+  .icon-button:hover{color:var(--ink);border-color:var(--line-strong)}
+  .icon-button:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+
+  /* ── 页签：与 .alchemy-tabs 同构 ── */
+  .tabs{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:440px;isolation:isolate;border-bottom:1px solid var(--line);margin:18px 0 0}
+  .tabs::before{content:"";position:absolute;inset:0 auto 0 0;width:25%;z-index:-1;background:var(--surface-raised);border-bottom:2px solid var(--teal);transform:translateX(calc(var(--tab-index,0)*100%));transition:transform 240ms cubic-bezier(.2,.7,.2,1)}
+  .tabs button{min-height:44px;border:0;background:transparent;color:var(--muted);font:600 13px/1 var(--font-ui);letter-spacing:.1em;cursor:pointer;transition:color 160ms ease}
+  .tabs button[aria-selected="true"]{color:var(--ink);font-weight:700}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+
+  /* ── 档案体 ── */
+  .stage{padding:22px 0 4px;min-height:280px}
+  .stage[hidden]{display:none}
+  .stage-title{margin:0 0 6px;font:400 19px/1.4 var(--font-read)}
+  .stage-title .no{margin-right:10px;color:var(--gold);font:400 13px/1 Georgia,serif;vertical-align:2px}
+  .stage-sub{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
+
+  .readback{display:flex;flex-direction:column;gap:6px;margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+  .readback span{color:var(--muted);font-size:12.5px;line-height:1.65}
+  .readback b{margin-right:10px;color:var(--gold);font:600 10px/1 var(--font-ui);letter-spacing:.22em}
+
+  /* 档案卡：border-top 2px gold，取自 .archive-card / .reference-group */
+  .card{margin:16px 0 0;padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-control);border-top:2px solid var(--gold)}
+  .card .label{margin:0 0 8px;color:var(--muted);font:600 10px/1 var(--font-ui);letter-spacing:.22em}
+  .card p{margin:0;font-family:var(--font-prose);font-size:var(--reading-size);line-height:1.9}
+  .card p + p{margin-top:9px}
+
+  .omen{margin:16px 0 0;padding:18px 20px;background:var(--surface-soft);border:1px solid var(--line);border-left:2px solid var(--teal);border-radius:var(--r-control);font-family:var(--font-prose);font-size:16px;line-height:1.9}
+  .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:16px 0 0;border:1px solid var(--line);border-radius:var(--r-control);overflow:hidden}
+  .facts div{padding:11px 14px;border-right:1px solid var(--line)}
+  .facts div:last-child{border-right:0}
+  .facts dt{margin:0 0 4px;color:var(--muted);font:600 10px/1 var(--font-ui);letter-spacing:.2em}
+  .facts dd{margin:0;font-family:var(--font-prose);font-size:13px;line-height:1.6}
+
+  .quotes{margin:14px 0 0;border-top:1px solid var(--line)}
+  .quote{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .quote .who{color:var(--gold);font:600 10.5px/1.7 var(--font-ui);letter-spacing:.16em;padding-top:2px}
+  .quote p{margin:0;font-family:var(--font-prose);font-size:var(--reading-size);line-height:1.9}
+  .quote .meta{display:block;margin-top:5px;color:var(--faint);font:400 11px/1.6 var(--font-ui);letter-spacing:.02em}
+
+  .verdict{margin:16px 0 0;border:1px solid var(--line);border-radius:var(--r-control);overflow:hidden}
+  .verdict div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:14px;padding:11px 16px;border-bottom:1px solid var(--line)}
+  .verdict div:last-child{border-bottom:0}
+  .verdict dt{margin:0;color:var(--muted);font:600 10px/1.8 var(--font-ui);letter-spacing:.18em;padding-top:2px}
+  .verdict dd{margin:0;font-family:var(--font-prose);font-size:var(--reading-size);line-height:1.9}
+
+  details.more{margin:12px 0 0;border:1px solid var(--line);border-radius:var(--r-control);background:var(--surface-soft)}
+  details.more + details.more{margin-top:8px}
+  details.more > summary{min-height:44px;display:flex;align-items:center;padding:0 16px;color:var(--muted);font:600 11.5px/1 var(--font-ui);letter-spacing:.16em;cursor:pointer;list-style:none}
+  details.more > summary::-webkit-details-marker{display:none}
+  details.more > summary::before{content:"▸";margin-right:9px;color:var(--teal);font-size:10px;transition:transform 160ms ease}
+  details.more[open] > summary{color:var(--ink);border-bottom:1px solid var(--line)}
+  details.more[open] > summary::before{transform:rotate(90deg)}
+  details.more .body{padding:12px 16px}
+  .ability{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .ability:last-child{border-bottom:0}
+  .ability .n{color:var(--gold);font:400 11px/1.8 Georgia,serif}
+  .ability h4{margin:0 0 2px;font:600 13.5px/1.45 var(--font-read)}
+  .ability p{margin:0;font-family:var(--font-prose);font-size:13px;line-height:1.75;color:var(--muted)}
+  .ability .c{display:block;margin-top:3px;color:var(--teal);font-family:var(--font-ui);font-size:11.5px}
+  table.rewards{width:100%;border-collapse:collapse}
+  table.rewards th{text-align:left;color:var(--muted);font:600 10px/1 var(--font-ui);letter-spacing:.2em;padding:4px 6px 8px;border-bottom:1px solid var(--line)}
+  table.rewards td{padding:8px 6px;border-bottom:1px solid var(--line);font-family:var(--font-prose);font-size:13px;line-height:1.6}
+  table.rewards tr:last-child td{border-bottom:0}
+  table.rewards .name{font-weight:600;white-space:nowrap}
+  table.rewards .cat{color:var(--gold);font:600 10.5px/1 var(--font-ui);letter-spacing:.1em;white-space:nowrap}
+  .pips{display:inline-flex;gap:3px;vertical-align:-1px;margin-right:5px}
+  .pips i{width:5px;height:5px;background:var(--teal);transform:rotate(45deg);display:block;opacity:.85}
+
+  /* ── 底部操作 ── */
+  .dialog-foot{display:flex;align-items:center;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+  .progress{color:var(--faint);font:600 10px/1 var(--font-ui);letter-spacing:.22em}
+  .spacer{flex:1}
+  button.btn{min-height:44px;padding:0 18px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--surface-raised);color:var(--ink);font:600 13px/1 var(--font-ui);letter-spacing:.08em;cursor:pointer;transition:border-color 160ms ease,background 160ms ease,color 160ms ease}
+  button.btn:hover{border-color:var(--teal);color:var(--teal)}
+  button.btn:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+  button.btn.primary{border-color:var(--teal-line);background:color-mix(in srgb,var(--teal) 10%,var(--surface-raised));color:var(--teal)}
+  button.btn.primary:hover{background:color-mix(in srgb,var(--teal) 18%,var(--surface-raised))}
+  button.btn[disabled]{opacity:.4;cursor:not-allowed}
+
+  @media (max-width:760px){
+    body{padding:10px 8px 24px}
+    .theme-switch{display:none}
+    .dialog{width:100%;padding:18px 16px;border-radius:var(--r-control)}
+    h1{font-size:21px}
+    .tabs{max-width:none}
+    .tabs button{font-size:12px;letter-spacing:.06em;padding:0 2px}
+    .facts{grid-template-columns:1fr}
+    .facts div{border-right:0;border-bottom:1px solid var(--line)}
+    .facts div:last-child{border-bottom:0}
+    .quote{grid-template-columns:1fr;gap:5px;padding:12px 0}
+    .verdict div{grid-template-columns:1fr;gap:3px;padding:10px 14px}
+    .dialog-foot{gap:8px}
+    button.btn{padding:0 12px;font-size:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+    .tabs::before{transition:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="theme-switch" role="group" aria-label="原型主题">
+  <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
+  <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
+</div>
+
+<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dossier-title">
+  <header class="dialog-head">
+    <div class="head-row">
+      <div class="seal" aria-hidden="true"><span>Ⅱ</span></div>
+      <div>
+        <p class="kicker">历史怪物 · 待启用</p>
+        <h1 id="dossier-title">翻底的</h1>
+        <p class="head-meta">第二层级 · 中坚 · 雾晶港 · 第 3 波</p>
+      </div>
+    </div>
+    <button class="icon-button" type="button" aria-label="关闭档案">×</button>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="揭开进度" style="--tab-index:0">
+    <button type="button" role="tab" data-step="0" aria-selected="true">传闻</button>
+    <button type="button" role="tab" data-step="1" aria-selected="false">证词</button>
+    <button type="button" role="tab" data-step="2" aria-selected="false">真相</button>
+    <button type="button" role="tab" data-step="3" aria-selected="false">余留</button>
+  </div>
+
+  <!-- Ⅰ 传闻 -->
+  <section class="stage" data-stage="0" role="tabpanel">
+    <h2 class="stage-title"><span class="no">Ⅰ</span>传闻</h2>
+    <p class="stage-sub">这一句是听来的，真伪未辨。</p>
+    <p class="omen">翻底的来之前，井水会先臭三天。它不吃人。它把水里沉下去的东西，一件一件翻上来。</p>
+    <dl class="facts">
+      <div><dt>层级</dt><dd>第二层级 · 中坚</dd></div>
+      <div><dt>落点</dt><dd>雾晶港 · 旧盐仓滩</dd></div>
+      <div><dt>时刻</dt><dd>退潮前两个时辰</dd></div>
+    </dl>
+  </section>
+
+  <!-- Ⅱ 证词 -->
+  <section class="stage" data-stage="1" role="tabpanel" hidden>
+    <div class="readback"><span><b>传闻</b>翻底的来之前，井水会先臭三天。</span></div>
+    <h2 class="stage-title"><span class="no">Ⅱ</span>三份证词</h2>
+    <div class="quotes">
+      <div class="quote">
+        <div class="who">灶边的老渔妇</div>
+        <p>它不吃人。它把沉的东西都翻上来。去年我捞回了我男人的鞋——只有鞋。
+          <span class="meta">她说这话时在看井，不在看人</span></p>
+      </div>
+      <div class="quote">
+        <div class="who">守闸的年轻人</div>
+        <p>它翻的是人的底。我爹在船上说了句不该说的话，第二网捞上来的，全是那句话被谁听见过。
+          <span class="meta">他爹三年前离开了港</span></p>
+      </div>
+      <div class="quote">
+        <div class="who">收旧账的商人</div>
+        <p>别信他们。它是在找一样东西，找不到就一直翻。你给它一个底，它就不翻了。
+          <span class="meta">他手上有三本没销的旧账</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ⅲ 真相 -->
+  <section class="stage" data-stage="2" role="tabpanel" hidden>
+    <div class="readback">
+      <span><b>传闻</b>井水先臭三天，它把沉的东西翻上来。</span>
+      <span><b>证词</b>三个人各执一词：它翻物、它翻话、它在找东西。</span>
+    </div>
+    <h2 class="stage-title"><span class="no">Ⅲ</span>它是什么</h2>
+    <div class="card">
+      <p class="label">沉积</p>
+      <p>四十七年前雾汛淹掉半个港，港底沉了半条街的账册与一句没人肯认的话。「要一个底」这个念头没散，长成两臂长的一条白鳝。</p>
+    </div>
+    <div class="card">
+      <p class="label">它为什么还没散</p>
+      <p>那句话至今没人替说完。它翻的不是水，是一个没人接的口。</p>
+    </div>
+    <dl class="facts">
+      <div><dt>外貌</dt><dd>两臂长，通体白，像泡久的账纸。下潜时看不见。</dd></div>
+      <div><dt>征兆</dt><dd>井水先臭；网底有不该有的旧物。</dd></div>
+      <div><dt>习性</dt><dd>只退潮前两个时辰活动。喂一个「底」就静一阵。</dd></div>
+    </dl>
+  </section>
+
+  <!-- Ⅳ 余留 -->
+  <section class="stage" data-stage="3" role="tabpanel" hidden>
+    <div class="readback">
+      <span><b>传闻</b>它把水底的东西翻上来。</span>
+      <span><b>证词</b>一个人说它在找东西。</span>
+      <span><b>真相</b>它在等人接一句话。</span>
+    </div>
+    <h2 class="stage-title"><span class="no">Ⅳ</span>余留</h2>
+    <div class="verdict">
+      <div><dt>取走它的方式</dt><dd>给它一个它认得下的底：替那句话认账，或者把它沉回去。</dd></div>
+      <div><dt>算数的那一刻</dt><dd>它把底翻到你面前，而你当场认下，或当场沉了它。</dd></div>
+      <div><dt>失败会留下什么</dt><dd>你的底被翻上来一次，港里会有人记得你欠一句话。</dd></div>
+    </div>
+    <details class="more">
+      <summary>它的两项能力与应对</summary>
+      <div class="body">
+        <div class="ability"><span class="n">01</span><div><h4>翻底</h4><p>把一处水域或一个人沉下去的东西翻到水面。<span class="c">先挪走不能见人的东西，或抢先自己认。</span></p></div></div>
+        <div class="ability"><span class="n">02</span><div><h4>借水形</h4><p>有水处没有实体，刀只砍到水；离水三步慢如一摊。<span class="c">把它引上干滩，或堵住退路。</span></p></div></div>
+      </div>
+    </details>
+    <details class="more">
+      <summary>条件战利品 · 3 项</summary>
+      <div class="body">
+        <table class="rewards">
+          <thead><tr><th>名称</th><th>类别</th><th>品质</th></tr></thead>
+          <tbody>
+            <tr><td class="name">翻上来的旧账册</td><td class="cat">器物</td><td><span class="pips"><i></i><i></i><i></i></span>稀有</td></tr>
+            <tr><td class="name">替人认账的听许</td><td class="cat">权利</td><td><span class="pips"><i></i><i></i></span>优良</td></tr>
+            <tr><td class="name">沉底的欠情</td><td class="cat">人情</td><td><span class="pips"><i></i><i></i><i></i><i></i></span>史诗</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <footer class="dialog-foot">
+    <button class="btn" type="button" data-go="prev">上一步</button>
+    <span class="progress" aria-live="polite">1 / 4</span>
+    <span class="spacer"></span>
+    <button class="btn primary" type="button" data-go="next">揭开下一层</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // 主题：默认 light，探针用 ?theme=dark 可切
+  const forced = (location.href.match(/[?#]theme=(dark|light)/) || [])[1];
+  const root = document.documentElement;
+  const setTheme = (mode) => {
+    root.dataset.theme = mode;
+    document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === mode)));
+  };
+  if (forced) setTheme(forced);
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+
+  const stages = [...document.querySelectorAll('.stage')];
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  const tabsBox = document.querySelector('.tabs');
+  const progress = document.querySelector('.progress');
+  const prev = document.querySelector('[data-go="prev"]');
+  const next = document.querySelector('[data-go="next"]');
+  let cur = 0;
+  const hash = parseInt((location.hash || '').replace('#', ''), 10);
+  if (Number.isInteger(hash) && hash >= 1 && hash <= stages.length) cur = hash - 1;
+
+  const render = () => {
+    stages.forEach((s, i) => { s.hidden = i !== cur; });
+    tabs.forEach((t, i) => t.setAttribute('aria-selected', String(i === cur)));
+    tabsBox.style.setProperty('--tab-index', String(cur));
+    progress.textContent = `${cur + 1} / ${stages.length}`;
+    prev.disabled = cur === 0;
+    next.textContent = cur === stages.length - 1 ? '重读一遍' : '揭开下一层';
+  };
+
+  tabs.forEach(t => t.addEventListener('click', () => { cur = Number(t.dataset.step); render(); }));
+  prev.addEventListener('click', () => { if (cur > 0) { cur -= 1; render(); } });
+  next.addEventListener('click', () => { cur = cur === stages.length - 1 ? 0 : cur + 1; render(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { cur = Math.min(cur + 1, stages.length - 1); render(); }
+    if (e.key === 'ArrowLeft') { cur = Math.max(cur - 1, 0); render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>

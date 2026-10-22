@@ -63,6 +63,7 @@ const TASKS: Array<{
   { id: 'ruin', label: '墟境生成', detail: '仅在界面生成候选历史与因果节点时调用。' },
   { id: 'biography', label: '寻根溯源', detail: '仅在识别明确命令并生成传记时调用。' },
   { id: 'butterfly', label: '蝴蝶效应结算', detail: '遣返时读取冻结锚点，生成现世变化并归档到当前聊天，供正文召回。' },
+  { id: 'alchemy', label: '因果炼金', detail: '仅在点击提取因果链或生成炼金卷宗时调用，收藏原文和查阅卷宗不调用模型。' },
 ];
 
 /** 未配置模块的空白凭据：字段由玩家在设置页填写，保存时至少要求密钥非空。 */
@@ -247,7 +248,7 @@ export function mountSettingsWorkbench(
 
     return `
       <section class="section">
-        ${sectionHeader('plug-zap', '生成模块 API', '四项历史生成能力统一在此配置')}
+        ${sectionHeader('plug-zap', '生成模块 API', '历史生成与因果炼金的独立模型统一在此配置')}
         <div class="api-stack">
           <section class="api-root-card">
             ${settingRow(
@@ -565,7 +566,7 @@ export function mountSettingsWorkbench(
       }
       const saved = await persist(
         async () => client.applyGenerationToAll(next),
-        '当前模块的独立 API 已应用到四个生成模块',
+        '当前模块的独立 API 已应用到全部五个生成模块',
       );
       if (!saved) return;
       TASKS.forEach(item => {
@@ -1068,7 +1069,7 @@ export function mountSettingsWorkbench(
   function syncCustomDrafts(current: WorkbenchSettings): void {
     TASKS.forEach(item => {
       if (!dirtyCustomDrafts.has(item.id)) {
-        customDrafts.set(item.id, cloneCustomDraft(current.generation[item.id]));
+        customDrafts.set(item.id, cloneCustomDraft(current.generation[item.id] ?? EMPTY_CUSTOM));
       }
     });
   }

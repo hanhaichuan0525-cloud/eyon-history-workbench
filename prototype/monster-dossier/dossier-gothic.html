@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚嗣王庭 · 因果档案</title>
+<style>
+  :root{
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-read:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+    --font-prose:"EyonCourtKai","LXGW ZhenKai","Kaiti SC",STKaiti,KaiTi,serif;
+  }
+  :root[data-theme="light"]{
+    --bg:#ded4dc;
+    --paper:#f4ede2; --paper-2:#ece2d1; --edge:#b7a288;
+    --ink:#2c2431; --ink-soft:#584a5c; --mute:#8a7a84;
+    --gold:#8f7346; --gold-2:#b09158;
+    --wax:#8a2f3a; --violet:#5c4a6b;
+    --rule:rgba(120,92,52,.32); --rule-soft:rgba(120,92,52,.15);
+    --shadow:0 30px 70px -40px rgba(40,20,50,.6);
+  }
+  :root[data-theme="dark"]{
+    --bg:#0f0b15;
+    --paper:#1b1523; --paper-2:#161020; --edge:#51445f;
+    --ink:#ece7ee; --ink-soft:#c4bccb; --mute:#918798;
+    --gold:#b49c78; --gold-2:#c6b08e;
+    --wax:#a03b45; --violet:#7a6293;
+    --rule:rgba(180,156,120,.32); --rule-soft:rgba(180,156,120,.14);
+    --shadow:0 30px 70px -40px rgba(0,0,0,.85);
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;padding:30px 24px 44px;background:var(--bg);color:var(--ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased;display:flex;justify-content:center}
+
+  .spread{position:relative;width:min(1180px,100%);display:grid;grid-template-columns:430px minmax(0,1fr);background:var(--paper);border-radius:4px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--edge)}
+  .spread::after{content:"";position:absolute;top:0;bottom:0;left:430px;width:1px;background:var(--rule);box-shadow:12px 0 24px -14px rgba(0,0,0,.5)}
+  .page{position:relative;display:flex;flex-direction:column;min-height:820px;padding:34px 34px 26px}
+
+  /* ── 尖拱 ── */
+  .arch{position:absolute;inset:12px;pointer-events:none;color:var(--gold);opacity:.75}
+  .arch svg{width:100%;height:100%}
+
+  /* ── 左页 ── */
+  .cover{padding-left:64px}
+  .ribbon{position:absolute;left:26px;top:0;bottom:0;width:26px;background:linear-gradient(180deg,var(--violet),color-mix(in srgb,var(--violet) 72%,#000 28%));box-shadow:2px 0 10px -4px rgba(0,0,0,.5)}
+  .ribbon span{position:absolute;top:44px;left:50%;transform:translateX(-50%);writing-mode:vertical-rl;font:600 10.5px/1 var(--font-ui);letter-spacing:.32em;color:#f1e8de;opacity:.92}
+  .ribbon::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:12px;background:var(--violet);clip-path:polygon(0 0,100% 0,50% 100%)}
+
+  .rose{position:relative;width:58px;height:58px;margin:0 auto 12px;color:var(--gold);opacity:.85}
+
+  .title{position:relative;text-align:center;margin:0}
+  .title h1{margin:0;font:600 29px/1.35 var(--font-read);letter-spacing:.08em}
+  .title .tier{margin:10px 0 0;font:500 10px/1.5 var(--font-ui);letter-spacing:.2em;color:var(--mute)}
+  .title .tier b{color:var(--gold);font-weight:600}
+
+  .filigree{display:block;width:100%;height:30px;margin:18px 0 0;color:var(--gold);opacity:.7}
+
+  .omen{position:relative;margin:18px 4px 0;padding:0 0 0 16px;font:400 18px/2.02 var(--font-prose)}
+  .omen::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;background:linear-gradient(180deg,var(--gold),transparent)}
+  .omen .q{color:var(--gold);opacity:.55}
+
+  .note{margin:auto 0 0;padding:16px 0 0;border-top:1px solid var(--rule-soft);display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:14px;align-items:end}
+  .note .voice{font:400 12.5px/1.85 var(--font-prose);color:var(--ink-soft)}
+  .note .voice b{color:var(--violet);font-weight:600}
+  .note .sign{display:block;margin-top:7px;font:500 9.5px/1.6 var(--font-ui);letter-spacing:.2em;color:var(--mute)}
+  .wax{width:74px;height:74px;transform:rotate(-6deg);opacity:.92}
+
+  /* ── 右页 ── */
+  .back{padding-left:40px}
+  .frame{position:absolute;inset:14px;border:1px solid var(--rule);pointer-events:none}
+  .frame::before{content:"";position:absolute;inset:4px;border:1px solid var(--rule-soft)}
+  .quat{position:absolute;width:24px;height:24px;color:var(--gold);opacity:.55}
+  .quat.tl{top:6px;left:6px}.quat.tr{top:6px;right:6px;transform:scaleX(-1)}
+  .quat.bl{bottom:6px;left:6px;transform:scaleY(-1)}.quat.br{bottom:6px;right:6px;transform:scale(-1,-1)}
+
+  .back-head{display:flex;align-items:baseline;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+  .back-head .k{font:600 10px/1 var(--font-ui);letter-spacing:.24em;color:var(--gold)}
+  .back-head .v{font:400 13px/1 var(--font-read)}
+  .back-head .r{margin-left:auto;font:500 10px/1 var(--font-ui);letter-spacing:.1em;color:var(--mute)}
+
+  .src{margin:14px 0 0;font:400 14.5px/1.9 var(--font-prose)}
+  .src .floor{display:inline-block;margin-right:8px;padding:4px 9px;border:1px solid var(--rule);border-radius:20px;font:500 9.5px/1 var(--font-ui);letter-spacing:.16em;color:var(--gold)}
+
+  .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:16px 0 0;border:1px solid var(--rule-soft)}
+  .facts div{padding:9px 12px;border-right:1px solid var(--rule-soft);border-bottom:1px solid var(--rule-soft)}
+  .facts div:nth-child(3n){border-right:0}
+  .facts div:nth-child(n+4){border-bottom:0}
+  .facts dt{margin:0 0 3px;font:600 8.5px/1 var(--font-ui);letter-spacing:.22em;color:var(--mute)}
+  .facts dd{margin:0;font:400 12px/1.6 var(--font-prose);color:var(--ink)}
+
+  .fields{margin:14px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+  .field{padding:11px 0 0;border-top:1px solid var(--rule-soft)}
+  .field:first-child,.field:nth-child(2){border-top:0;padding-top:0}
+  .field h3{margin:0 0 5px;font:600 9.5px/1 var(--font-ui);letter-spacing:.24em;color:var(--mute)}
+  .field p{margin:0;font:400 13px/1.85 var(--font-prose)}
+  .signs{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0}
+  .signs span{padding:2px 7px;border:1px solid var(--rule-soft);border-radius:3px;font:400 10.5px/1.5 var(--font-ui);color:var(--mute)}
+
+  .abilities{display:grid;grid-template-columns:1fr 1fr;gap:0 26px;margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--rule)}
+  .ability .name{display:flex;align-items:baseline;gap:7px;font:600 12.5px/1.5 var(--font-read)}
+  .ability .tag{font:600 8.5px/1 var(--font-ui);letter-spacing:.14em;color:var(--gold);border:1px solid var(--rule);border-radius:2px;padding:1px 4px}
+  .ability p{margin:2px 0 0;font:400 11.5px/1.7 var(--font-prose);color:var(--ink-soft)}
+  .ability .c{display:block;margin-top:2px;color:var(--gold);font:400 11px/1.65 var(--font-ui)}
+
+  table.loot{width:100%;border-collapse:collapse;margin:12px 0 0;padding:0}
+  table.loot caption{text-align:left;padding:12px 0 6px;border-top:1px solid var(--rule);font:600 9.5px/1 var(--font-ui);letter-spacing:.24em;color:var(--mute)}
+  table.loot th{text-align:left;padding:0 6px 5px;font:600 8.5px/1 var(--font-ui);letter-spacing:.2em;color:var(--mute);border-bottom:1px solid var(--rule-soft)}
+  table.loot td{padding:6px;border-bottom:1px solid var(--rule-soft);font:400 11.5px/1.6 var(--font-prose);vertical-align:top}
+  table.loot tr:last-child td{border-bottom:0}
+  table.loot .name{font-weight:600;white-space:nowrap}
+  table.loot .cat{color:var(--gold);font:600 9.5px/1 var(--font-ui);letter-spacing:.08em;white-space:nowrap}
+  .pips{display:inline-flex;gap:2px;vertical-align:-1px;margin-right:4px}
+  .pips i{width:4px;height:4px;background:var(--gold);transform:rotate(45deg);display:block;opacity:.85}
+
+  .aftermath{margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--rule-soft);font:400 12.5px/1.8 var(--font-prose);color:var(--ink-soft)}
+  .aftermath b{color:var(--violet);font-weight:600}
+
+  .back-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--rule);font:500 9.5px/1 var(--font-ui);letter-spacing:.18em;color:var(--mute)}
+  .back-foot .line{flex:1;height:1px;background:var(--rule-soft)}
+  .back-foot .num{color:var(--gold)}
+
+  @media (max-width:860px){
+    body{padding:12px 10px 26px}
+    .spread{grid-template-columns:1fr;width:100%}
+    .spread::after{display:none}
+    .page{padding:26px 22px 22px;min-height:0}
+    .cover{padding-left:52px}
+    .ribbon{left:12px;width:22px}
+    .arch{inset:8px}
+    .title h1{font-size:24px}
+    .omen{font-size:15.5px;line-height:1.95}
+    .note{grid-template-columns:minmax(0,1fr) 58px}
+    .wax{width:58px;height:58px}
+    .back{padding-left:30px}
+    .frame{inset:8px}
+    .facts{grid-template-columns:1fr 1fr}
+    .facts div:nth-child(3n){border-right:1px solid var(--rule-soft)}
+    .facts div:nth-child(2n){border-right:0}
+    .facts div:nth-child(n+5){border-bottom:0}
+    .fields{grid-template-columns:1fr}
+    .field:nth-child(2){border-top:1px solid var(--rule-soft);padding-top:11px}
+    .abilities{grid-template-columns:1fr;gap:8px}
+    table.loot thead{display:none}
+    table.loot tr{display:block;padding:7px 0;border-bottom:1px solid var(--rule-soft)}
+    table.loot tr:last-child{border-bottom:0}
+    table.loot td{display:inline-block;border:0;padding:0 9px 0 0}
+    table.loot td:last-child{display:block;padding:2px 0 0}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- 尖拱 -->
+    <g id="arch-line">
+      <path d="M8 700V150q0-64 56-88 74-32 136-38 62 6 136 38 56 24 56 88v550" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M15 700V154q0-56 50-78 70-30 135-36 65 6 135 36 50 22 50 78v546" fill="none" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+      <path d="M8 700h384M15 700h370" fill="none" stroke="currentColor" stroke-width="1.4"/>
+    </g>
+    <!-- 四叶角饰 -->
+    <g id="quat">
+      <path d="M12 3a5 5 0 0 1 5 5 5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1-5-5 5 5 0 0 1 5-5z" fill="none" stroke="currentColor" stroke-width="1"/>
+      <path d="M12 8l2 4-2 4-2-4z" fill="none" stroke="currentColor" stroke-width=".8"/>
+    </g>
+    <!-- 玫瑰窗 -->
+    <g id="rose">
+      <circle cx="29" cy="29" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <circle cx="29" cy="29" r="19" fill="none" stroke="currentColor" stroke-width=".8" opacity=".8"/>
+      <circle cx="29" cy="29" r="5" fill="none" stroke="currentColor" stroke-width="1"/>
+      <g stroke="currentColor" stroke-width=".9" opacity=".9">
+        <path d="M29 3v7M29 48v7M3 29h7M48 29h7M11 11l5 5M42 42l5 5M47 11l-5 5M16 42l-5 5"/>
+      </g>
+      <g fill="none" stroke="currentColor" stroke-width=".8" opacity=".75">
+        <circle cx="29" cy="14" r="3.4"/><circle cx="29" cy="44" r="3.4"/>
+        <circle cx="14" cy="29" r="3.4"/><circle cx="44" cy="29" r="3.4"/>
+        <circle cx="18.4" cy="18.4" r="3.4"/><circle cx="39.6" cy="39.6" r="3.4"/>
+        <circle cx="39.6" cy="18.4" r="3.4"/><circle cx="18.4" cy="39.6" r="3.4"/>
+      </g>
+    </g>
+    <!-- 卷叶分隔 -->
+    <g id="filigree">
+      <path d="M6 15h88M146 15h88" fill="none" stroke="currentColor" stroke-width="1"/>
+      <path d="M94 15q-14-12-24-3 8 10 24 3M146 15q14-12 24-3-8 10-24 3" fill="none" stroke="currentColor" stroke-width="1.1"/>
+      <path d="M120 4c-5 7-9 10-9 14 0 4 4 6 9 6s9-2 9-6c0-4-4-7-9-14z" fill="none" stroke="currentColor" stroke-width="1.1"/>
+      <path d="M120 9v13" stroke="currentColor" stroke-width=".8" opacity=".7"/>
+      <path d="M120 24l5 5h-10z" fill="currentColor" opacity=".8"/>
+    </g>
+    <!-- 火漆印 -->
+    <g id="wax-mark">
+      <path d="M37 4c9-1 17 5 20 13 3 8-1 15-4 21-4 8-12 13-20 12-9-1-16-8-18-16-2-8 2-15 7-21 5-5 9-8 15-9z" fill="currentColor" opacity=".92"/>
+      <path d="M37 9c7-1 13 4 15 10 2 6-1 11-3 16-3 6-9 10-15 9-6-1-12-6-13-12-2-6 1-11 5-16 3-3 7-6 11-7z" fill="none" stroke="#f1e8de" stroke-width=".9" opacity=".55"/>
+      <path d="M37 20c-7 3-7 10 0 13 7 3 7 10 0 13" fill="none" stroke="#f1e8de" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="37" cy="19" r="2.4" fill="#f1e8de"/>
+      <circle cx="28" cy="55" r="1.6" fill="#f1e8de" opacity=".9"/>
+    </g>
+  </defs>
+</svg>
+
+<article class="spread">
+
+  <!-- ══ 左页 ══ -->
+  <section class="page cover">
+    <div class="arch"><svg viewBox="0 0 400 700" preserveAspectRatio="none"><use href="#arch-line"/></svg></div>
+    <div class="ribbon"><span>第 3 波 · 沉</span></div>
+
+    <svg class="rose" viewBox="0 0 58 58"><use href="#rose"/></svg>
+
+    <div class="title">
+      <h1>白潮寄螯<br>赫尔莫</h1>
+      <p class="tier">生命层级 第二层级 · <b>LV.5–8</b> · 神明纪元 114 年</p>
+    </div>
+
+    <svg class="filigree" viewBox="0 0 240 30"><use href="#filigree"/></svg>
+
+    <p class="omen"><span class="q">「</span>玛丽婶说她那天清早看见山德士先生从后门出去，靴子上全是泥。可码头的老雅各又说他一整天没出过城——两个人吵了半个多月，只有一点没吵：他回来时手里攥着一只空贝壳，谁碰就跟谁急。<span class="q">」</span></p>
+
+    <div class="note">
+      <div class="voice">
+        <b>「</b>嘿嘿，主人你看——它壳上那道纹路，和我的舞裙一模一样！……不过壳里那七张纸片，我劝你别碰。呜，别问我怎么知道的。<b>」</b>
+        <span class="sign">此波自主人第 6 楼起 · 传闻未核，勿作史料 · 抄录于虚嗣王庭</span>
+      </div>
+      <svg class="wax" viewBox="0 0 74 74" style="color:var(--wax)"><use href="#wax-mark"/></svg>
+    </div>
+  </section>
+
+  <!-- ══ 右页 ══ -->
+  <section class="page back">
+    <div class="frame">
+      <svg class="quat tl" viewBox="0 0 24 24"><use href="#quat"/></svg>
+      <svg class="quat tr" viewBox="0 0 24 24"><use href="#quat"/></svg>
+      <svg class="quat bl" viewBox="0 0 24 24"><use href="#quat"/></svg>
+      <svg class="quat br" viewBox="0 0 24 24"><use href="#quat"/></svg>
+    </div>
+
+    <div class="back-head">
+      <span class="k">源</span><span class="v">你的第 6 楼</span>
+      <span class="r">第 3 波 · 沉向历史</span>
+    </div>
+
+    <p class="src"><span class="floor">你当时说</span>「趁我还没去洗身子穿皮甲，你总该跟我透个底了吧？」</p>
+
+    <dl class="facts">
+      <div><dt>种族</dt><dd>潮生寄居类 · 旧螺壳宿主</dd></div>
+      <div><dt>定位</dt><dd>港底清账者 · 墟境常驻</dd></div>
+      <div><dt>生命层级</dt><dd>第二层级 · LV.5–8</dd></div>
+      <div><dt>阵营</dt><dd>守序中立</dd></div>
+      <div><dt>年代</dt><dd>神明纪元 114 年 · 雾汛后</dd></div>
+      <div><dt>出没</dt><dd>珍珠湾 · 地下回流渠</dd></div>
+    </dl>
+
+    <div class="fields">
+      <div>
+        <div class="field">
+          <h3>外 观</h3>
+          <p>两米出头，右螯粗如石槌，左螯细如镊。步足半透，甲缝渗出带花果甜味的白沫，在水面拉出长长的油膜。</p>
+          <div class="signs"><span>渠壁结乳白硬晶</span><span>水面浮羊皮残片</span><span>闸后数息一响</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="field">
+          <h3>习 性</h3>
+          <p>只在退潮前后两个时辰上滩，把沉下去的东西一件件翻上来，翻完才走。壳里那七张血契没销，它就一直清这笔账——它不散，是因为债还没人认。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="abilities">
+      <div class="ability">
+        <div class="name">潮压 <span class="tag">天赋</span></div>
+        <p>右螯击水，把水压成墙推离岸线。出水之后必须先蓄势，蓄势时两只螯都垂着。<span class="c">应对：退潮时贴住渠壁，等它举螯。</span></p>
+      </div>
+      <div class="ability">
+        <div class="name">寄壳 <span class="tag">传承</span></div>
+        <p>缩进旧螺壳，寻常刀砍不动；壳口朝下时，它看不见外头的动静。<span class="c">应对：撒盐逼它出壳，或封住壳口拖上滩。</span></p>
+      </div>
+    </div>
+
+    <table class="loot">
+      <caption>条 件 战 利 品</caption>
+      <thead><tr><th>名称</th><th>类别</th><th>品质</th><th>取得</th></tr></thead>
+      <tbody>
+        <tr><td class="name">潮生螺壳</td><td class="cat">器物</td><td><span class="pips"><i></i><i></i><i></i></span>稀有</td><td>完整取下、壳口未裂。泡在水里能存一口气。</td></tr>
+        <tr><td class="name">珍珠湾的听许</td><td class="cat">权利</td><td><span class="pips"><i></i><i></i></span>优良</td><td>七张血契交还典当行账房。可向湾里任一船主讨一次赊账。</td></tr>
+        <tr><td class="name">未销血契的人情</td><td class="cat">债</td><td><span class="pips"><i></i><i></i><i></i><i></i></span>史诗</td><td>替那七张血契找到认账的人。日后可向赌厅旧主讨一次人情。</td></tr>
+      </tbody>
+    </table>
+
+    <p class="aftermath"><b>余波</b>　它被取走之后，北坡的羊会重新过那条沟；再过一冬，沟边会开始少人。</p>
+
+    <div class="back-foot">
+      <span>虚嗣王庭 · 因果档案</span><span class="line"></span><span>抄录者 伊雍</span><span class="num">Ⅰ</span>
+    </div>
+  </section>
+</article>
+
+<script>
+  (() => {
+    const t = (location.href.match(/[?#]theme=(dark|light)/) || [])[1];
+    document.documentElement.dataset.theme = t || 'light';
+  })();
+</script>
+</body>
+</html>

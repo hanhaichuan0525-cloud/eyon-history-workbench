@@ -1,4 +1,8 @@
 import { BiographyController } from './runtime/biographyController.ts';
+import { AlchemyController } from './alchemy/controller.ts';
+import { IndexedDbAlchemyRepository } from './alchemy/repository.ts';
+import { assembleAlchemyContext } from './alchemy/context.ts';
+import { resolveAlchemyProvenance } from './alchemy/provenance.ts';
 import { TaskStatusProjection } from './runtime/taskStatus.ts';
 import { WORKBENCH_CONTEXT_EVENT } from './runtime/facade.ts';
 import { WORKBENCH_VERSION } from './core/version.ts';
@@ -13,6 +17,7 @@ import {
   createGlobalDataBindings,
   createGlobalEventBridge,
   createGlobalScriptVariableBindings,
+  resolveGlobalMvu,
   waitForGlobalMvu,
 } from './runtime/globalBindings.ts';
 import { registerWorkbenchLifecycle } from './runtime/registerLifecycle.ts';
@@ -139,6 +144,7 @@ import {
   type WorkbenchDataCollection,
 } from './runtime/dataManagement.ts';
 import { installHostStatusToast } from './ui/hostStatusToast.ts';
+import { alchemyHostDocument, installAlchemyFloorButtons } from './ui/alchemyFloorButtons.ts';
 import { createBiographyStagePlan } from './runtime/biographyDice.ts';
 import { RuntimeShadowRetrievalObserver } from './retrieval/runtimeShadow.ts';
 import {
@@ -290,6 +296,8 @@ async function bootstrap(): Promise<void> {
   const ruinReferences = new IndexedDbRuinCharacterReferenceRepository();
   const butterflies = new IndexedDbButterflyRepository();
   const canon = new IndexedDbCanonRepository();
+  const alchemyRepository = new IndexedDbAlchemyRepository();
+  let alchemy: AlchemyController | null = null;
   const host = new TavernWorkbenchHost(runtime, dataBindings);
   const sources = new TavernContextSourceProvider(
     dataBindings,
@@ -646,6 +654,7 @@ async function bootstrap(): Promise<void> {
       beforeGeneration: async type => {
         const prepared = await lifecycle.beforeGeneration(type);
         await refreshCanonMemory('before-generation');
+        await alchemy?.refresh(type ?? 'normal');
         return prepared;
       },
       onUserMessageSent: messageId => lifecycle.onUserMessageSent(messageId),
@@ -657,10 +666,12 @@ async function bootstrap(): Promise<void> {
         if (!disposed && revision === contextRevision) {
           publishDataChanged({ views: ['ruin', 'timeline'], reason: 'ruin-presence-refreshed' });
           await refreshCanonMemory('message-committed');
+          await alchemy?.refresh();
         }
       },
       onChatChanged: async () => {
         contextRevision += 1;
+        const clearingAlchemy = alchemy?.contextChanged();
         retrievalShadow.clearObservations();
         clearPromptDiagnostics();
         renderedMemoryBarrier = Promise.resolve();
@@ -678,7 +689,7 @@ async function bootstrap(): Promise<void> {
         generator.cancel('butterfly');
         taskStatuses.clear();
         globalThis.dispatchEvent(new CustomEvent(WORKBENCH_CONTEXT_EVENT));
-        try { await lifecycle.onChatChanged(); }
+        try { await Promise.all([lifecycle.onChatChanged(), clearingAlchemy]); }
         finally { clearingContext -= 1; }
         if (current && revision === contextRevision) globalThis.dispatchEvent(new CustomEvent(WORKBENCH_READY_EVENT, { detail: current }));
       },
@@ -794,6 +805,7 @@ async function bootstrap(): Promise<void> {
       const returnTaskWasRunning = activeTasks.has('butterfly') || activeReturnTurnController !== null;
       generator.cancel('butterfly');
       butterflyController.cancelPending();
+      void alchemy?.contextChanged().then(() => alchemy?.refresh()).catch(error => console.error('[Eyon alchemy] rollback refresh failed', error));
       activeReturnTurnController?.abort(new Error('generation was cancelled'));
       activeReturnTurnController = null;
       ruinEntry.onMessageDeleted(id);
@@ -862,6 +874,8 @@ async function bootstrap(): Promise<void> {
     } else if (taskType === 'ruin') {
       ruinController.cancelPending();
       await Promise.all([ruinTask.cancelPending(), ruinEntry.cancelPending()]);
+    } else if (taskType === 'alchemy') {
+      alchemy?.cancel();
     } else {
       activeReturnTurnController?.abort(new Error('generation was cancelled'));
       activeReturnTurnController = null;
@@ -895,7 +909,47 @@ async function bootstrap(): Promise<void> {
   const assertWorkbenchEnabled = (): void => {
     void settings.read().workbenchEnabled;
   };
+  alchemy = new AlchemyController({
+    runtime, bindings: dataBindings, host, namespace: () => scopeReader.getNamespace(),
+    repository: alchemyRepository, biographies, generator,
+    provenance: async collection => resolveAlchemyProvenance({
+      source: collection.source, sourceText: collection.sourceText, namespace: collection.namespace,
+      branch: await canon.getBranch(collection.namespace),
+      biography: collection.source.kind === 'biography' ? await biographies.get(collection.source.key) ?? undefined : undefined,
+    }),
+    getPrices: () => settings.read().alchemyPrices,
+    savePrices: value => { updateSettings({ alchemyPrices: value }); },
+    assertEnabled: () => { if (disposed || clearingContext) throw new Error('工作台正在切换或已关闭'); assertWorkbenchEnabled(); },
+    context: async (chains, kind, preference) => {
+      const namespace = scopeReader.getNamespace();
+      return assembleAlchemyContext(sources, { chains, kind, historicalPreference: preference, namespace, canonBranch: await canon.getBranch(namespace) });
+    },
+    enter: target => runTask('ruin', async assertActive => {
+      const current = await host.getRuinRuntimeSnapshot(); assertActive(); assertRuinGenerationAvailable(current);
+      const composerText = readTavernComposerText(globalObject);
+      if (composerText === null) throw new Error('读取酒馆输入框失败，未进入历史');
+      generator.cancel('butterfly'); lifecycle.resetReturnPreparation();
+      await butterflyController.onRuinEntered(); assertActive();
+      await ruinEntry.enterTarget(target, composerText); assertActive();
+      clearTavernComposerText(composerText, globalObject);
+    }),
+    changed: () => publishDataChanged({ views: ['alchemy'], reason: 'alchemy-changed' }),
+    status: (phase, detail) => emitTaskStatus('alchemy', phase === 'success' ? 'alchemy_ready' : phase, detail, { phase, cancellable: phase === 'running' }),
+  });
+  const alchemyRefresh = () => { void alchemy?.refresh().then(() => publishDataChanged({ views: ['alchemy'], reason: 'alchemy-changed' })).catch(error => console.error('[Eyon alchemy] refresh failed', error)); };
+  const mvuAlchemy = resolveGlobalMvu(globalObject) as { events?: Record<string, string> } | null;
+  const mvuAlchemyUpdated = mvuAlchemy?.events?.VARIABLE_UPDATE_ENDED;
+  // Each subscription owns a distinct callback: the bridge tracks cleanup by
+  // callback identity, so reusing alchemyRefresh would leak older listeners.
+  const alchemyRefreshSubscriptions = [...new Set([mvuAlchemyUpdated, events.names.generationEnded, events.names.generationStopped])]
+    .filter((name): name is string => typeof name === 'string')
+    .map(name => {
+      const listener = () => alchemyRefresh();
+      events.bridge.on(name, listener);
+      return { name, listener };
+    });
   const facade: EyonHistoryWorkbenchFacade = {
+    alchemy,
     contextRevision,
     version: WORKBENCH_VERSION,
     resolveDisplayText: text => resolveWorkbenchDisplayText(text, globalObject),
@@ -1252,6 +1306,7 @@ async function bootstrap(): Promise<void> {
           ruins,
           butterflies,
           ruinReferences,
+          alchemyRepository,
         ),
       );
     },
@@ -1268,6 +1323,7 @@ async function bootstrap(): Promise<void> {
           ruins,
           butterflies,
           ruinReferences,
+          alchemyRepository,
         ),
       );
     },
@@ -1420,6 +1476,9 @@ async function bootstrap(): Promise<void> {
     dispose() {
       if (disposed) return;
       disposed = true;
+      floorButtons?.dispose();
+      for (const { name, listener } of alchemyRefreshSubscriptions) events.bridge.off?.(name, listener);
+      void alchemy?.contextChanged();
       contextRevision += 1;
       globalThis.removeEventListener(WORKBENCH_CANCEL_TASK_EVENT, onCancelTask);
       if (events.names.messageDeleted) {
@@ -1440,6 +1499,15 @@ async function bootstrap(): Promise<void> {
     },
   };
   globalObject[WORKBENCH_GLOBAL] = facade;
+  const floorButtonDocument = alchemyHostDocument(globalObject);
+  const floorButtons = floorButtonDocument ? installAlchemyFloorButtons({
+    document: floorButtonDocument, events: globalThis, runtime,
+    namespace: () => scopeReader.getNamespace(), collections: namespace => alchemyRepository.collections(namespace),
+    collect: input => alchemy!.collect(input),
+    // Read-only/cached bookmark feedback must not mark an ongoing alchemy
+    // model request as completed or failed in the task-status projection.
+    notice: (text, error) => emitStatus(error ? 'alchemy_collection_error' : 'alchemy_collected', text, { taskType: 'system', phase: error ? 'error' : 'success', cancellable: false }),
+  }) : null;
   disposeCurrent = () => facade.dispose();
   globalThis.dispatchEvent(new CustomEvent(WORKBENCH_READY_EVENT, { detail: facade }));
   emitStatus('ready', '伊雍历史工作台已就绪', {
@@ -1449,6 +1517,7 @@ async function bootstrap(): Promise<void> {
   // F-03（internal.83）：就绪清扫（Y 入口）——补掉「上次会话期间消息已消失但
   // 事件缺失/未处理」的跨会话孤儿残留。namespace 未就绪时内部跳过。
   runCanonOrphanReconcile();
+  alchemyRefresh();
 }
 
 async function fetchCustomApiModels(
@@ -1721,6 +1790,7 @@ async function collectCurrentData(
   ruins: IndexedDbRuinCandidateRepository,
   butterflies: IndexedDbButterflyRepository,
   ruinReferences: IndexedDbRuinCharacterReferenceRepository,
+  alchemyRepository?: IndexedDbAlchemyRepository,
 ): Promise<WorkbenchDataCollection> {
   const [
     biographyRecords,
@@ -1747,6 +1817,10 @@ async function collectCurrentData(
     pendingButterflies,
     canonMemoryTombstones,
     ruinReferences: references,
+    ...(alchemyRepository ? {
+      alchemyCollections: await alchemyRepository.collections(namespace),
+      alchemyArtifacts: await alchemyRepository.artifacts(namespace),
+    } : {}),
   };
 }
 
@@ -1834,6 +1908,7 @@ function taskLabel(taskType: GenerationTaskType): string {
     ruin: '墟境生成',
     biography: '传记生成',
     butterfly: '蝴蝶效应结算',
+    alchemy: '因果炼金',
   }[taskType];
 }
 

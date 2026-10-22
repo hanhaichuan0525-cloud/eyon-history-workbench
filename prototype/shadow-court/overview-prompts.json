@@ -1,0 +1,30 @@
+{
+  "date": "2026-10-13",
+  "mode": "built-in image_gen",
+  "scope": "王庭总览新增分层素材；非正式脚本",
+  "characterPrompt": "Use case: identity-preserve\nAsset type: transparent seated Eyon character layer for a flat painterly dark medieval royal court UI\nInput image: edit target, preserve the excellent face, petite proportions, seated pose with closed book on lap, black rose-print gothic layered lace off-shoulder dress and white cropped open jacket\nChange ONLY hairstyle, hair structure, and shoes as specified below\nHer hair is VERY LONG STRAIGHT hair with blunt bangs and a longer narrow lock between her purple slit-pupil eyes, NO hair accessories, NO ribbons, NO ties, NO hair clips, NO crown\nHair is a single continuous gradient: deep black roots, gradually lightens smoothly along each long straight lock to white immediately before its tip. The tips themselves become small white snake heads. A snake is not a separate feature attached to hair: the tapered hair lock flows into the snake neck and snake head seamlessly, only the last small part curls and turns upward. All hair above those curled snake tips remains straight and falls downward, never wavy, never ringlets. Four to six readable snake-ended locks, no independent white snake bodies floating behind dark hair. The pale color reaches the heads through the continuous black-to-gray-to-white hair gradient\nKeep silver cross earring and cross necklace, silver jacket buttons, violet eyes and pale skin, modest black dress, black flat ballet shoes (not high heels)\nPreserve the restrained flat painterly anime game illustration, clean broad planes, charcoal purple and cool silver, no furniture or floor\nTrue transparent background, preserve entire character silhouette with clean alpha, no gray halo or shadow plate, no text or watermark",
+  "otherAssetSpecifications": [
+    {
+      "file": "curtain-left-v2.png",
+      "specification": "透明单侧紫黑帘幕，宽阔平面褶皱，冷银窄边、蛇扣、暗玫瑰；不带门楣和家具；右侧由CSS镜像"
+    },
+    {
+      "file": "throne-v2.png",
+      "specification": "透明空王座，正面尖拱高靠背，紫色软垫，冷银蛇形冠饰与克制十字；不含角色、地面或文字"
+    },
+    {
+      "file": "folio-v2.png",
+      "specification": "透明宽幅平面圣卷，85%以上安静象牙色阅读区，银角、蛇形小饰、紫黑书封及书签；不含文字和控件"
+    },
+    {
+      "file": "arch-v2.png",
+      "specification": "透明外圈三尖拱与左右门柱，紫黑石材和细银线，暗玫瑰角饰；中心保持开放，无完整详细背景或地面"
+    }
+  ],
+  "reusedAssets": {
+    "title": "../../src/ui/assets/court/court-title.webp",
+    "crest": "../eyon-atelier/assets/crest-flat-v2.png",
+    "font": "../../src/ui/assets/court/LXGWZhenKaiGB-Regular.woff2"
+  },
+  "notes": "其他素材的specification为生成规格摘要；伊雍字段为实际最后一轮编辑提示词；未改写原六张素材的生成记录"
+}

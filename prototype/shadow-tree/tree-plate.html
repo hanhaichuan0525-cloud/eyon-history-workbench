@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>影子之树 · 图版</title>
+<style>
+  :root{
+    /* 外壳：沿用工作台令牌 */
+    --bg:#100d17; --panel:#201b2b;
+    --line:#51445f; --line-soft:rgba(121,96,141,.34); --faint:#807884;
+    --ui-ink:#ece7ee; --muted:#aaa1ae;
+    --shell-gold:#b49c78;
+    --crimson:#9a6672;
+    /* 纸面：取自参考包实际色值 */
+    --paper:#fffdf5; --paper-2:#f6f0df; --paper-3:#efe7d3;
+    --leaf-ink:#3d4055;
+    --gold-1:#846d43; --gold-2:#cfbb87; --gold-3:#a58b54; --gold-4:#e1ce99; --gold-5:#8f7748;
+    --leaf-gold:#b99554;
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-reading:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+    --font-eyon:"Kaiti SC","STKaiti","KaiTi","Noto Serif SC",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{min-height:100%}
+  body{margin:0;padding:26px 22px 32px;background:#0b0910;display:flex;justify-content:center;align-items:flex-start;color:var(--ui-ink);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+  .shell{width:100%;max-width:1120px;border:1px solid var(--line-soft);border-radius:21px;background:var(--bg);overflow:hidden}
+
+  .bar{display:flex;align-items:center;gap:14px;padding:15px 20px;border-bottom:1px solid var(--line-soft)}
+  .mark{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid var(--shell-gold);border-radius:50%;color:var(--shell-gold);font:400 13px/1 var(--font-reading)}
+  .titles b{display:block;font:700 14px/1.3 var(--font-reading);letter-spacing:.12em}
+  .titles small{display:block;margin-top:3px;font-size:9px;letter-spacing:.2em;color:var(--faint)}
+  .meta{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:10.5px;letter-spacing:.12em;color:var(--muted)}
+  .meta i{font-style:normal;color:var(--shell-gold);opacity:.7}
+
+  .body{display:grid;grid-template-columns:188px minmax(0,1fr) 188px}
+  .rail{padding:18px 15px;min-width:0}
+  .rail.l{border-right:1px solid var(--line-soft)}
+  .rail.r{border-left:1px solid var(--line-soft)}
+  .rail h2{margin:0 0 12px;font:500 9px/1 var(--font-ui);letter-spacing:.32em;color:var(--faint)}
+  .rail ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;min-width:0}
+  .rail li{min-width:0;padding:9px 10px;border:1px solid var(--line-soft);border-radius:9px;font-size:11.5px;line-height:1.5;color:var(--muted)}
+  .rail li.active{border-color:rgba(180,156,120,.55)}
+  .rail .num{display:inline-block;min-width:1.9em;margin-right:5px;font:400 9.5px/1 var(--font-reading);color:var(--shell-gold)}
+  .rail b{display:block;font-weight:600;color:var(--ui-ink);font-size:12px}
+  .rail em{font-style:normal;display:block;margin-top:2px;font-size:10px;opacity:.78}
+
+  /* ── 书叶：一外框 + 一内框 = 四道线 ── */
+  .plate{padding:16px 16px 10px;display:flex;flex-direction:column;min-width:0}
+  .leaf{
+    position:relative;min-width:0;overflow:hidden;
+    border:1px solid var(--leaf-gold);border-radius:16px 5px 16px 5px;
+    background:
+      radial-gradient(circle at 12% 9%, rgba(255,255,255,.92), transparent 22%),
+      linear-gradient(160deg,#fffcf3 0%,#f5eddb 58%,#eee4cd 100%);
+    box-shadow:0 18px 40px -24px rgba(49,46,39,.55);
+  }
+  .leaf::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(120,100,70,.05) 0 1px, transparent 1px 34px);
+  }
+  .inner{
+    position:absolute;inset:13px;z-index:1;pointer-events:none;
+    border:1px solid rgba(141,113,69,.34);border-radius:8px 2px 8px 2px;
+    box-shadow:inset 0 0 0 3px rgba(255,250,240,.62), inset 0 0 0 4px rgba(149,116,61,.13);
+  }
+  .watermark{
+    position:absolute;left:50%;top:52%;width:min(66%,480px);aspect-ratio:1;z-index:0;
+    color:#526f60;opacity:.09;pointer-events:none;
+    transform:translate(-50%,-50%);animation:turn 120s linear infinite;
+  }
+  .watermark svg{display:block;width:100%;height:100%}
+  @keyframes turn{to{transform:translate(-50%,-50%) rotate(360deg)}}
+  svg.tree{display:block;width:100%;height:auto;position:relative;z-index:2}
+
+  .corners{position:absolute;inset:0;z-index:3;pointer-events:none}
+  .corner{position:absolute;width:70px;height:70px;color:var(--leaf-gold);opacity:.92}
+  .corner.tl{top:13px;left:13px}
+  .corner.tr{top:13px;right:13px;transform:scaleX(-1)}
+  .corner.bl{bottom:13px;left:13px;transform:scaleY(-1)}
+  .corner.br{bottom:13px;right:13px;transform:scale(-1,-1)}
+
+  .caption{display:flex;align-items:center;justify-content:center;gap:14px;padding:10px 3px 2px}
+  .caption .eyebrow{font-size:9px;letter-spacing:.3em;color:#8d7145}
+  .caption .flourish{width:180px;height:18px;color:#a58a50;flex:none}
+
+  #plate text.fine{font-size:9px;letter-spacing:.16em;fill:#8d7145;font-family:var(--font-reading)}
+  #plate text.note{font-size:10px;letter-spacing:.18em;fill:#9a6672;font-family:var(--font-reading)}
+
+  .eyon{display:grid;grid-template-columns:32px minmax(0,1fr);gap:11px;align-items:start;padding:14px 20px 16px;border-top:1px solid var(--line-soft)}
+  .crest{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--shell-gold);border-radius:50%;color:var(--shell-gold);font:400 11px/1 var(--font-reading)}
+  .eyon .who{font-size:8.5px;letter-spacing:.28em;color:var(--shell-gold)}
+  .eyon p{margin:4px 0 0;font:400 13px/1.85 var(--font-eyon);color:var(--ui-ink);max-width:820px}
+  .eyon .tail{color:var(--muted)}
+
+  @media (max-width:900px){
+    body{padding:10px 8px 16px}
+    .bar{padding:11px 13px;gap:9px}
+    .mark{width:28px;height:28px;font-size:11px}
+    .titles b{font-size:12.5px}
+    .meta{font-size:9px;gap:6px;letter-spacing:.06em}
+    .body{grid-template-columns:1fr}
+    .rail{padding:12px}
+    .rail.l{border-right:0;border-bottom:1px solid var(--line-soft)}
+    .rail.r{border-left:0;border-top:1px solid var(--line-soft)}
+    .rail h2{margin-bottom:8px}
+    .rail ul{flex-direction:row;overflow-x:auto;gap:7px;padding-bottom:2px}
+    .rail li{min-width:124px;flex:none}
+    .plate{padding:11px}
+    .corner{width:52px;height:52px}
+    .watermark{width:88%}
+    .caption{gap:9px}
+    .caption .flourish{width:110px}
+    .caption .eyebrow{font-size:8px;letter-spacing:.22em}
+    .eyon{padding:11px 13px 13px;grid-template-columns:26px minmax(0,1fr);gap:8px}
+    .crest{width:26px;height:26px;font-size:10px}
+    .eyon p{font-size:12px;line-height:1.75}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 共用图元：金渐变 / 角饰 / 花饰 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="goldStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#846d43"/>
+      <stop offset=".28" stop-color="#cfbb87"/>
+      <stop offset=".52" stop-color="#a58b54"/>
+      <stop offset=".78" stop-color="#e1ce99"/>
+      <stop offset="1" stop-color="#8f7748"/>
+    </linearGradient>
+    <g id="ornCorner" fill="none" stroke="url(#goldStroke)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 70V16Q0 0 16 0H70M7 56V20Q7 7 20 7H56" stroke-width="1.5"/>
+      <path d="M0 38Q29 36 38 0M12 34Q29 26 32 12" stroke-width="1.1"/>
+      <path d="M17 17Q2 25 12 34Q25 29 17 17" stroke-width="1.1"/>
+      <path d="M41 7l5 6-5 6-5-6Z" fill="#c6b18a" stroke="none"/>
+    </g>
+    <g id="ornFlourish" fill="none" stroke="url(#goldStroke)" stroke-width="1">
+      <path d="M-92 0H-12M12 0H92M-66 0q-22-19-33-4q15 10 28 4M66 0q22-19 33-4q-15 10-28 4"/>
+      <path d="M0-5L5 0 0 5-5 0Z" fill="#c6b18a" stroke="none"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="shell">
+
+  <header class="bar">
+    <div class="mark">伊</div>
+    <div class="titles">
+      <b>因果炼金</b>
+      <small>圣卷 · 影子之树</small>
+    </div>
+    <div class="meta">
+      <span>第 4 波</span><i>·</i><span>旧档 2</span><i>·</i><span>已摘 2 / 3</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="rail l">
+      <h2>圣 卷</h2>
+      <ul>
+        <li class="active"><span class="num">Ⅰ</span><b>第 6 楼</b><em>你与帕尔玛的清晨 · 3 果</em></li>
+        <li><span class="num">Ⅱ</span><b>第 11 楼</b><em>赌桌旁的争执 · 2 果</em></li>
+        <li><span class="num">Ⅲ</span><b>传记 · 山德士</b><em>第一卷 · 1 果</em></li>
+      </ul>
+    </aside>
+
+    <main class="plate" id="plate">
+      <div class="leaf">
+        <div class="inner"></div>
+        <div class="watermark" aria-hidden="true">
+          <svg viewBox="0 0 400 400"><g id="arcane" fill="none" stroke="currentColor" stroke-width=".7"></g></svg>
+        </div>
+
+        <svg class="tree" viewBox="0 166 720 650" role="img"
+             aria-label="影子之树：粗壮主干分出八条长短不一的枝，枝梢蜷曲，末端垂着九颗果">
+          <g id="art"></g>
+          <g id="labels"></g>
+        </svg>
+
+        <div class="corners" aria-hidden="true">
+          <svg class="corner tl" viewBox="0 0 78 78"><use href="#ornCorner"/></svg>
+          <svg class="corner tr" viewBox="0 0 78 78"><use href="#ornCorner"/></svg>
+          <svg class="corner bl" viewBox="0 0 78 78"><use href="#ornCorner"/></svg>
+          <svg class="corner br" viewBox="0 0 78 78"><use href="#ornCorner"/></svg>
+        </div>
+      </div>
+
+      <div class="caption">
+        <span class="eyebrow">PLATE Ⅰ</span>
+        <svg class="flourish" viewBox="-100 -12 200 24" aria-hidden="true"><use href="#ornFlourish"/></svg>
+        <span class="eyebrow">九枝九果 · FIG. 1</span>
+      </div>
+    </main>
+
+    <aside class="rail r">
+      <h2>旧 档</h2>
+      <ul>
+        <li><span class="num">Ⅳ</span><b>白潮寄螯 · 赫尔莫</b><em>第 3 波 · 第二层级 · 已启用</em></li>
+        <li><span class="num">Ⅴ</span><b>赌债与那只空贝壳</b><em>第 2 波 · 机缘 · 未启用</em></li>
+      </ul>
+    </aside>
+  </div>
+
+  <footer class="eyon">
+    <div class="crest">伊</div>
+    <div>
+      <div class="who">圣卷见证者 · 伊雍</div>
+      <p>这一颗是实心的，沉得下去……那一颗有点淡了。<span class="tail">主人要拿哪一颗？最多三颗哦。</span></p>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const art = document.getElementById('art');
+  const labels = document.getElementById('labels');
+  const mk = (parent, tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  };
+  const fx = (n) => Math.round(n * 10) / 10;
+
+  /* ── 水印罗盘：6 个双线圆 + 每 4° 一根刻度 ── */
+  (() => {
+    const g = document.getElementById('arcane');
+    [190, 185, 174, 143, 138, 108, 104].forEach((r, i) => {
+      mk(g, 'circle', { cx: 200, cy: 200, r, 'stroke-width': i === 0 ? 1.8 : 0.7 });
+    });
+    for (let i = 0; i < 90; i++) {
+      const deg = i * 4;
+      const long = i % 5 === 0;
+      mk(g, 'path', { transform: `rotate(${deg} 200 200)`, d: `M200 17v${long ? 8 : 3}` });
+    }
+    mk(g, 'circle', { cx: 200, cy: 200, r: 96, 'stroke-dasharray': '2 7' });
+    mk(g, 'circle', { cx: 200, cy: 200, r: 60, 'stroke-width': 0.7 });
+  })();
+
+  /* ── 三档墨与金 ── */
+  const INK = '#3d4055';
+  const INK_MID = 'rgba(61,64,85,.46)';
+  const INK_LO = 'rgba(61,64,85,.22)';
+  const GOLD = '#c9a05a', GOLD_DIM = '#e0d2b0', GOLD_WORN = '#a98a58';
+
+  const qb = (p0, p1, bend) => {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1];
+    const L = Math.hypot(dx, dy) || 1;
+    return [p0, [(p0[0] + p1[0]) / 2 - dy / L * bend, (p0[1] + p1[1]) / 2 + dx / L * bend], p1];
+  };
+  const cubicPts = (p0, p1, p2, p3, n) => {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      out.push([
+        u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+        u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
+      ]);
+    }
+    return out;
+  };
+  const quadPts = (P, n) => {
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      out.push([
+        u * u * P[0][0] + 2 * u * t * P[1][0] + t * t * P[2][0],
+        u * u * P[0][1] + 2 * u * t * P[1][1] + t * t * P[2][1],
+      ]);
+    }
+    return out;
+  };
+  const ribbon = (pts, hw) => {
+    const L = [], R = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      const w = hw(i / (pts.length - 1));
+      L.push([pts[i][0] - dy / len * w, pts[i][1] + dx / len * w]);
+      R.push([pts[i][0] + dy / len * w, pts[i][1] - dx / len * w]);
+    }
+    return 'M ' + L.map(p => fx(p[0]) + ' ' + fx(p[1])).join(' L ') +
+           ' L ' + R.reverse().map(p => fx(p[0]) + ' ' + fx(p[1])).join(' L') + ' Z';
+  };
+  // 内联双线：墨底 → 纸色缝 → 墨身，缝宽随形自动缩放
+  const stroke = (pts, wf, w1) => {
+    const wAt = typeof wf === 'function' ? wf : (t) => wf + (w1 - wf) * t;
+    mk(art, 'path', { d: ribbon(pts, wAt), fill: INK });
+    mk(art, 'path', { d: ribbon(pts, (t) => wAt(t) * 0.9), fill: 'rgba(255,252,240,.36)' });
+    mk(art, 'path', { d: ribbon(pts, (t) => wAt(t) * 0.8), fill: INK });
+  };
+  const shine = () => {};
+
+  const curl = (x, y, ang, r, turns, dir, w0 = 1.5, n = 34) => {
+    const th0 = ang + Math.PI;
+    const cx = x - Math.cos(th0) * r;
+    const cy = y - Math.sin(th0) * r;
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const th = th0 + dir * turns * Math.PI * 2 * t;
+      const rr = r * (1 - 0.8 * t);
+      pts.push([cx + Math.cos(th) * rr, cy + Math.sin(th) * rr]);
+    }
+    stroke(pts, w0, 0.35);
+    return pts;
+  };
+
+    /* ── 树：干 → 三岔 → 主枝 + 侧枝 ── */
+  const trunk = quadPts(qb([356, 704], [358, 502], 5), 30);
+  const trunkW = (t) => 15.5 * Math.pow(1 - t, 0.7) + 6.2;
+  stroke(trunk, trunkW);
+  shine(trunk.slice(2, -10), trunkW, -0.34, 0.12, 'rgba(255,252,240,.16)');
+  // 基部排线：木刻短划
+  for (let i = 0; i < 9; i++) {
+    const t = 0.6 + i * 0.04;
+    const idx = Math.min(trunk.length - 2, Math.round(t * (trunk.length - 1)));
+    const pp = trunk[idx], nn = trunk[idx + 1];
+    const a2 = Math.atan2(nn[1] - pp[1], nn[0] - pp[0]);
+    const w2 = trunkW(t);
+    const sd = i % 2 ? 1 : -1;
+    const bx = pp[0] - Math.sin(a2) * w2 * 0.52 * sd;
+    const by = pp[1] + Math.cos(a2) * w2 * 0.52 * sd;
+    const pa = a2 + Math.PI / 2;
+    mk(art, 'line', {
+      x1: fx(bx), y1: fx(by),
+      x2: fx(bx + Math.cos(pa) * w2 * 0.5 * sd), y2: fx(by + Math.sin(pa) * w2 * 0.5 * sd),
+      stroke: 'rgba(255,252,240,.2)', 'stroke-width': 1, 'stroke-linecap': 'round',
+    });
+  }
+
+  const TIPS = [];
+
+  const limb = (x0, y0, dir, len, lift, w0, w1, cd) => {
+    const x1 = x0 + Math.cos(dir) * len;
+    const y1 = y0 + Math.sin(dir) * len;
+    const at = (t) => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+    const p1 = at(0.32), p2 = at(0.72);
+    const P = [[x0, y0], [p1[0], p1[1] - lift], [p2[0], p2[1] - lift * 0.72], [x1, y1]];
+    const pts = cubicPts(P[0], P[1], P[2], P[3], 26);
+    stroke(pts, w0, w1);
+    shine(pts.slice(1, -2), (t) => w0 + (w1 - w0) * t, -0.3, 0.14, 'rgba(255,252,240,.34)');
+    const ang = Math.atan2(P[3][1] - P[2][1], P[3][0] - P[2][0]);
+    curl(x1, y1, ang, 7 + len * 0.008, 1.1, cd, 1.4);
+    TIPS.push({ x: x1, y: y1, a: ang, sx: pts[19][0], sy: pts[19][1], side: Math.cos(dir) < 0 ? -1 : 1 });
+    return pts;
+  };
+
+  const leader = (x0, y0, x1, y1, bend, w0, w1, side) => {
+    const pts = quadPts(qb([x0, y0], [x1, y1], bend), 30);
+    stroke(pts, w0, w1);
+    shine(pts.slice(1, -2), (t) => w0 + (w1 - w0) * t, -0.3, 0.15, 'rgba(255,252,240,.36)');
+    const end = pts[30];
+    const ang = Math.atan2(end[1] - pts[27][1], end[0] - pts[27][0]);
+    curl(end[0], end[1], ang, 9.5, 1.1, -side, 1.5);
+    TIPS.push({ x: end[0], y: end[1], a: ang, sx: pts[22][0], sy: pts[22][1], side });
+    return pts;
+  };
+
+  // 中央梢
+  const shoot = quadPts(qb([358, 502], [360, 246], -4), 30);
+  stroke(shoot, 7.2, 2.0);
+  shine(shoot.slice(1, -2), (t) => 7.2 + (2.0 - 7.2) * t, -0.3, 0.14, 'rgba(255,252,240,.34)');
+  curl(360, 246, -Math.PI / 2, 10, 1.1, 1, 1.5);
+  TIPS.push({ x: 360, y: 246, a: -Math.PI / 2, sx: shoot[27][0], sy: shoot[27][1], side: 1, above: true });
+
+  // 左右主枝
+  const bL = leader(358, 502, 282, 330, -12, 8.6, 2.6, -1);
+  const bR = leader(358, 502, 442, 338, 14, 8.6, 2.6, 1);
+
+  // 主枝上的侧枝
+  limb(bL[10][0], bL[10][1], -2.74, 154, 22, 3.4, 1.2, -1);
+  limb(bL[20][0], bL[20][1], -2.1, 98, 16, 2.6, 0.95, 1);
+  limb(bR[11][0], bR[11][1], -0.36, 154, 22, 3.4, 1.2, 1);
+  limb(bR[21][0], bR[21][1], -0.9, 102, 16, 2.6, 0.95, -1);
+
+  // 干身两条下垂枝
+  limb(353, 616, -2.72, 124, 12, 3.0, 1.05, 1);
+  limb(362, 590, -0.38, 116, 12, 2.8, 1.0, -1);
+
+  // 干身卷须
+  curl(350, 556, Math.PI * 0.92, 12, 1.3, 1, 1.2);
+  curl(366, 402, Math.PI * 0.08, 10, 1.25, -1, 1.1);
+
+  /* ── 根 ── */
+  [
+    { p: [[356, 704], [318, 730], [268, 748]], w: 6.4, curl: -1 },
+    { p: [[357, 704], [348, 744], [330, 770]], w: 5.8, curl: 1 },
+    { p: [[359, 704], [372, 746], [392, 770]], w: 5.8, curl: -1 },
+    { p: [[360, 704], [402, 730], [452, 748]], w: 6.4, curl: 1 },
+  ].forEach(({ p, w, curl: cd }) => {
+    const pts = quadPts(p, 18);
+    stroke(pts, w, 1.1);
+    shine(pts.slice(1, -3), (t) => w + (1.1 - w) * t, -0.34, 0.18, 'rgba(255,252,240,.32)');
+    const ang = Math.atan2(p[2][1] - p[1][1], p[2][0] - p[1][0]);
+    curl(p[2][0], p[2][1], ang, 7, 1.05, cd, 1.2, 22);
+  });
+
+/* ── 九果 + 编号 ── */
+  const STATES = ['solid', 'worn', 'faded', 'trace', 'solid', 'faded', 'worn', 'solid', 'solid'];
+  const SEL = 7;
+  const NUM = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ'];
+
+  const fruitAt = (i) => {
+    const t = TIPS[i];
+    const r = i === SEL ? 11.5 : 8.4;
+    if (t.above) return { t, r, bx: t.x, by: t.y, cx: t.x, cy: t.y - r - 6, above: true };
+    const bx = t.sx ?? t.x, by = t.sy ?? t.y;
+    return { t, r, bx, by, cx: bx, cy: by + r + 7 };
+  };
+  const arcPath = (cx, cy, r, a0, a1) => {
+    const p0 = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r];
+    const p1 = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r];
+    const large = Math.abs(a1 - a0) > Math.PI ? 1 : 0;
+    return `M ${fx(p0[0])} ${fx(p0[1])} A ${fx(r)} ${fx(r)} 0 ${large} 1 ${fx(p1[0])} ${fx(p1[1])}`;
+  };
+
+  TIPS.forEach((t, i) => {
+    const { r, cx, cy, bx, by, above } = fruitAt(i);
+    const state = STATES[i];
+    const selected = i === SEL;
+
+    const stemY = above ? cy + r : cy - r;
+    mk(art, 'line', { x1: bx, y1: by, x2: cx, y2: fx(stemY), stroke: INK, 'stroke-width': 1.3, 'stroke-linecap': 'round' });
+    mk(art, 'circle', { cx, cy: fx(above ? stemY + 1.2 : stemY - 1.2), r: 1.5, fill: INK });
+
+    if (selected) {
+      mk(art, 'circle', { cx, cy, r: r + 5, fill: 'none', stroke: '#9a6672', 'stroke-width': 1.1 });
+      mk(art, 'circle', { cx, cy, r: r + 9, fill: 'none', stroke: 'rgba(154,102,114,.38)', 'stroke-width': .8 });
+    }
+    if (state === 'solid') {
+      mk(art, 'circle', { cx, cy, r, fill: GOLD, stroke: INK, 'stroke-width': 1.3 });
+      mk(art, 'circle', { cx, cy, r: fx(r * .62), fill: 'none', stroke: INK_MID, 'stroke-width': .8 });
+    } else if (state === 'faded') {
+      mk(art, 'circle', { cx, cy, r, fill: GOLD_DIM, stroke: INK_MID, 'stroke-width': 1.1 });
+      mk(art, 'circle', { cx, cy, r: fx(r * .66), fill: 'none', stroke: INK_MID, 'stroke-width': .9, 'stroke-dasharray': '1.5 2.4' });
+      mk(art, 'circle', { cx, cy, r: fx(r * .32), fill: 'none', stroke: INK_LO, 'stroke-width': .8 });
+    } else if (state === 'worn') {
+      mk(art, 'circle', { cx, cy, r, fill: GOLD_WORN, stroke: INK, 'stroke-width': 1.3 });
+      mk(art, 'circle', { cx, cy, r: fx(r * .7), fill: 'none', stroke: INK_MID, 'stroke-width': .8 });
+      [0.4, 2.3, 4.2].forEach((a) => {
+        mk(art, 'path', { d: arcPath(cx, cy, r * 0.52, a, a + 0.9), fill: 'none', stroke: INK, 'stroke-width': 1, 'stroke-linecap': 'round' });
+      });
+    } else {
+      mk(art, 'path', { d: arcPath(cx, cy, r, -0.75, 4.95), fill: 'none', stroke: INK, 'stroke-width': 1.35, 'stroke-linecap': 'round' });
+      mk(art, 'path', { d: arcPath(cx, cy, r * 0.78, 0.2, 3.3), fill: 'none', stroke: INK_LO, 'stroke-width': .9, 'stroke-linecap': 'round' });
+      mk(art, 'circle', { cx, cy, r: fx(r * .5), fill: 'none', stroke: INK_MID, 'stroke-width': .9, 'stroke-dasharray': '1.5 2.4' });
+      mk(art, 'circle', { cx, cy, r: 1.5, fill: INK });
+    }
+
+    // 编号：朝外一侧，统一间距
+    if (t.side === 0) {
+      mk(labels, 'text', { x: fx(cx), y: fx(cy + r + 15), 'text-anchor': 'middle', class: 'fine' }, NUM[i]);
+    } else {
+      const dir = t.side;
+      mk(labels, 'text', {
+        x: fx(cx + dir * (r + 13)), y: fx(cy + 3.4),
+        'text-anchor': dir > 0 ? 'start' : 'end', class: 'fine',
+      }, NUM[i]);
+    }
+  });
+
+  /* ── 引线与图注 ── */
+  const selF = fruitAt(SEL);
+  const lx = Math.max(102, selF.cx - 74);
+  const ly = selF.cy + 34;
+  mk(labels, 'path', {
+    d: `M ${fx(selF.cx - selF.r - 3)} ${fx(selF.cy + 3)} L ${fx(lx)} ${fx(ly)}`,
+    stroke: 'rgba(154,102,114,.85)', 'stroke-width': 1, fill: 'none',
+  });
+  mk(labels, 'circle', { cx: lx, cy: ly, r: 1.7, fill: '#9a6672' });
+  mk(labels, 'text', { x: lx, y: ly + 14, 'text-anchor': 'middle', class: 'note' }, '最实的一颗');
+
+  /* ── 地面 ── */
+  mk(art, 'path', {
+    d: 'M 118 710 C 220 702 300 714 380 708 C 460 702 544 714 604 706',
+    fill: 'none', stroke: 'rgba(61,64,85,.45)', 'stroke-width': 1.2,
+  });
+  [[268, 722, 11], [284, 724, 8], [436, 720, 9], [452, 723, 7], [212, 718, 8], [512, 720, 8]].forEach(([x, y, h]) => {
+    mk(art, 'path', {
+      d: `M ${x} ${y} q ${fx(h * .34)} ${fx(-h * .62)} ${fx(h * .06)} ${fx(-h)}`,
+      fill: 'none', stroke: 'rgba(61,64,85,.38)', 'stroke-width': 1.05, 'stroke-linecap': 'round',
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@ export const WORKBENCH_VIEW_IDS = [
   'timeline',
   'genealogy',
   'ruin',
+  'alchemy',
   'biography',
   'settings',
 ] as const;
@@ -49,6 +50,16 @@ export const WORKBENCH_VIEWS: WorkbenchViewDefinition[] = [
     context: '历史候选与四阶段入口',
     title: '墟境探索',
     subtitle: '从史料、人物与地点中推演可进入的历史现场，并沿缘起、经过、高潮与结果选择落点。',
+  },
+  {
+    id: 'alchemy',
+    label: '因果炼金',
+    shortLabel: '炼金',
+    icon: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8"/><path d="m10 18 2-2 2 2"/></svg>',
+    kicker: 'CAUSAL ALCHEMY',
+    context: '收藏经历，炼出新的故事',
+    title: '因果炼金',
+    subtitle: '从聊天楼层或传记中整理因果，炼成可推进的事件链，或一场发生在历史中的怪物挑战。',
   },
   {
     id: 'biography',

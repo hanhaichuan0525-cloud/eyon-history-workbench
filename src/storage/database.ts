@@ -1,5 +1,6 @@
 const DATABASE_NAME = 'eyon-history-system';
-const DATABASE_VERSION = 8;
+const DATABASE_VERSION = 9;
+export const ALCHEMY_STORE = 'alchemyRecords';
 
 export const BIOGRAPHY_STORE = 'biographies';
 export const RUIN_STORE = 'ruinCandidates';
@@ -19,6 +20,10 @@ export function historyDatabase(): Promise<IDBDatabase> {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
+      if (!database.objectStoreNames.contains(ALCHEMY_STORE)) {
+        const store = database.createObjectStore(ALCHEMY_STORE, { keyPath: 'key' });
+        store.createIndex('namespace', 'namespaceKey', { unique: false });
+      }
       if (!database.objectStoreNames.contains(BIOGRAPHY_STORE)) {
         const store = database.createObjectStore(BIOGRAPHY_STORE, { keyPath: 'key' });
         store.createIndex('namespace', 'namespaceKey', { unique: false });

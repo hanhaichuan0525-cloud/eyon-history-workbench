@@ -1,0 +1,636 @@
+{
+  "source": "exact UI decoded from delivered script + synthetic preview facade",
+  "packedArtifact": {
+    "file": "release/酒馆助手脚本-伊雍历史工作台-v0.14.42.json",
+    "sha256": "bf0feed880a136a379da08ed43b2c1fc9b4ebb6a954d3546adc1cf02eddd2157",
+    "version": "0.14.42",
+    "uiSha256": "d19fcba44accd9564dfcd94c9d8c066946017cd70212c73e06d51b8763dc2e76",
+    "runtimeExecuted": false,
+    "syntheticFacade": true
+  },
+  "realHostVerified": false,
+  "driverAccepted": false,
+  "rounds": [
+    {
+      "round": 1,
+      "passed": 50,
+      "checks": [
+        {
+          "label": "材料页默认只露主操作，列表收藏入口按需展开且不重复大头图",
+          "passed": true
+        },
+        {
+          "label": "真实外壳独立炼金入口与三步页已挂载",
+          "passed": true
+        },
+        {
+          "label": "收藏只保存来源，不偷偷调用提取或炼成",
+          "passed": true
+        },
+        {
+          "label": "出处默认收起，不影响主要炼成操作",
+          "passed": true
+        },
+        {
+          "label": "没有已绑定因果时可按需查看说明而非报错",
+          "passed": true
+        },
+        {
+          "label": "普通刷新保留未提交偏好、路线和层级",
+          "passed": true
+        },
+        {
+          "label": "提取明确调用模型流程，没改FP余额",
+          "passed": true
+        },
+        {
+          "label": "旧史料保留冻结材料并可炼成，引用只按文字呈现",
+          "passed": true
+        },
+        {
+          "label": "未知余额不当作零或默认可支付",
+          "passed": true
+        },
+        {
+          "label": "事件炼成按报价扣一次且未自动启用",
+          "passed": true
+        },
+        {
+          "label": "默认读卷不展开整条事件链，留有明确查看按钮",
+          "passed": true
+        },
+        {
+          "label": "点击即可查阅完整事件链，未改变付款和激活状态",
+          "passed": true
+        },
+        {
+          "label": "EJS原文只作文本展示，内容完整且不执行脚本",
+          "passed": true
+        },
+        {
+          "label": "可再次收起全文，查看不扣FP不启动事件",
+          "passed": true
+        },
+        {
+          "label": "正文14px与操作字体分离",
+          "passed": true
+        },
+        {
+          "label": "读卷字体与字号保存并保持弹窗",
+          "passed": true
+        },
+        {
+          "label": "启用事件链与生成分离",
+          "passed": true
+        },
+        {
+          "label": "首次点击放弃只出现确认，不改变进程",
+          "passed": true
+        },
+        {
+          "label": "取消放弃保持进程",
+          "passed": true
+        },
+        {
+          "label": "确认放弃保留卷宗并停止接入",
+          "passed": true
+        },
+        {
+          "label": "Escape关闭读卷并把焦点交回条目",
+          "passed": true
+        },
+        {
+          "label": "生成后付款失败仍保留卷宗，余额没变",
+          "passed": true
+        },
+        {
+          "label": "恢复付款不重复生成，使用原报价",
+          "passed": true
+        },
+        {
+          "label": "展示怪物使用与实际入境契约相符的完整纪元时间和4至8层地点",
+          "passed": true
+        },
+        {
+          "label": "已有墟境时不能叠加入史",
+          "passed": true
+        },
+        {
+          "label": "320px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "入史是单独确认的接口调用，不自动宣告胜利",
+          "passed": true
+        },
+        {
+          "label": "离开历史仍显示可重返，绝不误标完成",
+          "passed": true
+        },
+        {
+          "label": "终态卷宗不保留重入或领取按钮，正文接入已清空",
+          "passed": true
+        },
+        {
+          "label": "320px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "390px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "768px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "调整价格只影响未来报价，旧卷宗与余额保留",
+          "passed": true
+        },
+        {
+          "label": "页面重载后材料、卷宗和已保存报价读回",
+          "passed": true
+        },
+        {
+          "label": "传记可见入口收藏完整原文并转到炼成，不调用模型",
+          "passed": true
+        },
+        {
+          "label": "夜间外观同步到炼金正文和读卷",
+          "passed": true
+        },
+        {
+          "label": "异常状态不会冒充终态，所有来源文本按文字显示",
+          "passed": true
+        },
+        {
+          "label": "200%阅读缩放时读卷仍可横向容纳",
+          "passed": true
+        },
+        {
+          "label": "减少动效下状态切换直接到位",
+          "passed": true
+        },
+        {
+          "label": "旧设置没有炼金API项时显示空白凭据，不误用别的模块",
+          "passed": true
+        },
+        {
+          "label": "收藏失败保持原文选择，未增加材料",
+          "passed": true
+        },
+        {
+          "label": "切换聊天清空旧选择和草稿，延迟结果不污染新聊天",
+          "passed": true
+        },
+        {
+          "label": "接口缺失清楚显示未就绪，不伪装成功或保留旧余额",
+          "passed": true
+        },
+        {
+          "label": "浏览器没有未捕获异常",
+          "passed": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "round": 2,
+      "passed": 50,
+      "checks": [
+        {
+          "label": "材料页默认只露主操作，列表收藏入口按需展开且不重复大头图",
+          "passed": true
+        },
+        {
+          "label": "真实外壳独立炼金入口与三步页已挂载",
+          "passed": true
+        },
+        {
+          "label": "收藏只保存来源，不偷偷调用提取或炼成",
+          "passed": true
+        },
+        {
+          "label": "出处默认收起，不影响主要炼成操作",
+          "passed": true
+        },
+        {
+          "label": "没有已绑定因果时可按需查看说明而非报错",
+          "passed": true
+        },
+        {
+          "label": "普通刷新保留未提交偏好、路线和层级",
+          "passed": true
+        },
+        {
+          "label": "提取明确调用模型流程，没改FP余额",
+          "passed": true
+        },
+        {
+          "label": "旧史料保留冻结材料并可炼成，引用只按文字呈现",
+          "passed": true
+        },
+        {
+          "label": "未知余额不当作零或默认可支付",
+          "passed": true
+        },
+        {
+          "label": "事件炼成按报价扣一次且未自动启用",
+          "passed": true
+        },
+        {
+          "label": "默认读卷不展开整条事件链，留有明确查看按钮",
+          "passed": true
+        },
+        {
+          "label": "点击即可查阅完整事件链，未改变付款和激活状态",
+          "passed": true
+        },
+        {
+          "label": "EJS原文只作文本展示，内容完整且不执行脚本",
+          "passed": true
+        },
+        {
+          "label": "可再次收起全文，查看不扣FP不启动事件",
+          "passed": true
+        },
+        {
+          "label": "正文14px与操作字体分离",
+          "passed": true
+        },
+        {
+          "label": "读卷字体与字号保存并保持弹窗",
+          "passed": true
+        },
+        {
+          "label": "启用事件链与生成分离",
+          "passed": true
+        },
+        {
+          "label": "首次点击放弃只出现确认，不改变进程",
+          "passed": true
+        },
+        {
+          "label": "取消放弃保持进程",
+          "passed": true
+        },
+        {
+          "label": "确认放弃保留卷宗并停止接入",
+          "passed": true
+        },
+        {
+          "label": "Escape关闭读卷并把焦点交回条目",
+          "passed": true
+        },
+        {
+          "label": "生成后付款失败仍保留卷宗，余额没变",
+          "passed": true
+        },
+        {
+          "label": "恢复付款不重复生成，使用原报价",
+          "passed": true
+        },
+        {
+          "label": "展示怪物使用与实际入境契约相符的完整纪元时间和4至8层地点",
+          "passed": true
+        },
+        {
+          "label": "已有墟境时不能叠加入史",
+          "passed": true
+        },
+        {
+          "label": "320px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "入史是单独确认的接口调用，不自动宣告胜利",
+          "passed": true
+        },
+        {
+          "label": "离开历史仍显示可重返，绝不误标完成",
+          "passed": true
+        },
+        {
+          "label": "终态卷宗不保留重入或领取按钮，正文接入已清空",
+          "passed": true
+        },
+        {
+          "label": "320px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "390px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "768px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "调整价格只影响未来报价，旧卷宗与余额保留",
+          "passed": true
+        },
+        {
+          "label": "页面重载后材料、卷宗和已保存报价读回",
+          "passed": true
+        },
+        {
+          "label": "传记可见入口收藏完整原文并转到炼成，不调用模型",
+          "passed": true
+        },
+        {
+          "label": "夜间外观同步到炼金正文和读卷",
+          "passed": true
+        },
+        {
+          "label": "异常状态不会冒充终态，所有来源文本按文字显示",
+          "passed": true
+        },
+        {
+          "label": "200%阅读缩放时读卷仍可横向容纳",
+          "passed": true
+        },
+        {
+          "label": "减少动效下状态切换直接到位",
+          "passed": true
+        },
+        {
+          "label": "旧设置没有炼金API项时显示空白凭据，不误用别的模块",
+          "passed": true
+        },
+        {
+          "label": "收藏失败保持原文选择，未增加材料",
+          "passed": true
+        },
+        {
+          "label": "切换聊天清空旧选择和草稿，延迟结果不污染新聊天",
+          "passed": true
+        },
+        {
+          "label": "接口缺失清楚显示未就绪，不伪装成功或保留旧余额",
+          "passed": true
+        },
+        {
+          "label": "浏览器没有未捕获异常",
+          "passed": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "round": 3,
+      "passed": 50,
+      "checks": [
+        {
+          "label": "材料页默认只露主操作，列表收藏入口按需展开且不重复大头图",
+          "passed": true
+        },
+        {
+          "label": "真实外壳独立炼金入口与三步页已挂载",
+          "passed": true
+        },
+        {
+          "label": "收藏只保存来源，不偷偷调用提取或炼成",
+          "passed": true
+        },
+        {
+          "label": "出处默认收起，不影响主要炼成操作",
+          "passed": true
+        },
+        {
+          "label": "没有已绑定因果时可按需查看说明而非报错",
+          "passed": true
+        },
+        {
+          "label": "普通刷新保留未提交偏好、路线和层级",
+          "passed": true
+        },
+        {
+          "label": "提取明确调用模型流程，没改FP余额",
+          "passed": true
+        },
+        {
+          "label": "旧史料保留冻结材料并可炼成，引用只按文字呈现",
+          "passed": true
+        },
+        {
+          "label": "未知余额不当作零或默认可支付",
+          "passed": true
+        },
+        {
+          "label": "事件炼成按报价扣一次且未自动启用",
+          "passed": true
+        },
+        {
+          "label": "默认读卷不展开整条事件链，留有明确查看按钮",
+          "passed": true
+        },
+        {
+          "label": "点击即可查阅完整事件链，未改变付款和激活状态",
+          "passed": true
+        },
+        {
+          "label": "EJS原文只作文本展示，内容完整且不执行脚本",
+          "passed": true
+        },
+        {
+          "label": "可再次收起全文，查看不扣FP不启动事件",
+          "passed": true
+        },
+        {
+          "label": "正文14px与操作字体分离",
+          "passed": true
+        },
+        {
+          "label": "读卷字体与字号保存并保持弹窗",
+          "passed": true
+        },
+        {
+          "label": "启用事件链与生成分离",
+          "passed": true
+        },
+        {
+          "label": "首次点击放弃只出现确认，不改变进程",
+          "passed": true
+        },
+        {
+          "label": "取消放弃保持进程",
+          "passed": true
+        },
+        {
+          "label": "确认放弃保留卷宗并停止接入",
+          "passed": true
+        },
+        {
+          "label": "Escape关闭读卷并把焦点交回条目",
+          "passed": true
+        },
+        {
+          "label": "生成后付款失败仍保留卷宗，余额没变",
+          "passed": true
+        },
+        {
+          "label": "恢复付款不重复生成，使用原报价",
+          "passed": true
+        },
+        {
+          "label": "展示怪物使用与实际入境契约相符的完整纪元时间和4至8层地点",
+          "passed": true
+        },
+        {
+          "label": "已有墟境时不能叠加入史",
+          "passed": true
+        },
+        {
+          "label": "320px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "768px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px读卷不横向溢出",
+          "passed": true
+        },
+        {
+          "label": "入史是单独确认的接口调用，不自动宣告胜利",
+          "passed": true
+        },
+        {
+          "label": "离开历史仍显示可重返，绝不误标完成",
+          "passed": true
+        },
+        {
+          "label": "终态卷宗不保留重入或领取按钮，正文接入已清空",
+          "passed": true
+        },
+        {
+          "label": "320px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "320px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "390px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "390px手机六个短标签可见",
+          "passed": true
+        },
+        {
+          "label": "768px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "1440px炼成页无横向溢出",
+          "passed": true
+        },
+        {
+          "label": "调整价格只影响未来报价，旧卷宗与余额保留",
+          "passed": true
+        },
+        {
+          "label": "页面重载后材料、卷宗和已保存报价读回",
+          "passed": true
+        },
+        {
+          "label": "传记可见入口收藏完整原文并转到炼成，不调用模型",
+          "passed": true
+        },
+        {
+          "label": "夜间外观同步到炼金正文和读卷",
+          "passed": true
+        },
+        {
+          "label": "异常状态不会冒充终态，所有来源文本按文字显示",
+          "passed": true
+        },
+        {
+          "label": "200%阅读缩放时读卷仍可横向容纳",
+          "passed": true
+        },
+        {
+          "label": "减少动效下状态切换直接到位",
+          "passed": true
+        },
+        {
+          "label": "旧设置没有炼金API项时显示空白凭据，不误用别的模块",
+          "passed": true
+        },
+        {
+          "label": "收藏失败保持原文选择，未增加材料",
+          "passed": true
+        },
+        {
+          "label": "切换聊天清空旧选择和草稿，延迟结果不污染新聊天",
+          "passed": true
+        },
+        {
+          "label": "接口缺失清楚显示未就绪，不伪装成功或保留旧余额",
+          "passed": true
+        },
+        {
+          "label": "浏览器没有未捕获异常",
+          "passed": true
+        }
+      ],
+      "errors": []
+    }
+  ]
+}

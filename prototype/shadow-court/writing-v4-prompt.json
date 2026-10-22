@@ -1,0 +1,19 @@
+{
+  "asset": "assets/eyon-writing-v4.png",
+  "tool": "built-in imagegen",
+  "generatedSource": "C:/Users/荒原上的悉达多/.codex/generated_images/01a01d40-47cb-72a1-96b7-8ac10a9143c3/exec-5f5abdd8-21ed-4e03-a2ea-2ca7bc6088e3.png",
+  "referenceImages": [
+    "assets/eyon-v3.png",
+    "evidence/before-writing-v4/1440-night.png (saved overview-v3 reference used at generation time)"
+  ],
+  "transparent_background": true,
+  "prompt": "Use case: identity-preserve\nAsset type: one transparent raster cutout for an existing medieval Gothic royal-court game UI, NOT a full scene or UI screenshot\nInput images: Image 1 is Eyon's accepted character design anchor and edit target; Image 2 is the current webpage, only a reference for palette, painterly medium and frontal shallow-stage perspective, not to be reproduced\nPrimary request: redraw the SAME Eyon in a new relaxed writing pose, seated on a modest dark carved chair behind a small antique writing desk, looking down at the open book and writing with a feather quill, NOT looking at the viewer or camera\nIdentity invariants: petite pale girl, same face and purple slit-pupil eyes, blunt bangs with a long lock between the eyes, very long STRAIGHT black hair with no hair ornaments, one continuous smooth gradient from black roots to white ends; the curved white hair tips themselves turn into slender snake heads, each snake head visibly belongs to a continuous hair lock, no independent floating snakes\nOutfit invariants: black Gothic off-shoulder layered rose-pattern dress with lace and ruffles, white cropped open wide-sleeve jacket resting off the shoulders, folded collar and silver buttons, silver cross earrings and necklace, black ballet shoes; unchanged character identity\nAction and expression: gently bowed head in three-quarter view facing slightly toward the book, eyes directed at the page, small contented smile, relaxed cute unhurried expression, right hand naturally holds a thin feather quill touching the book page, left hand lightly rests on the open page\nFurniture: a compact shallow purple-black antique writing desk with restrained Gothic carved legs and cold-silver corner fittings, one open ivory-page book and a small inkpot on the desk; no piles of miscellaneous props, no large ornaments on her head, no throne, no tall chair crest\nComposition: whole writing group centered, girl smaller in relation to the desk, natural seated proportions, desk and chair legs and feet visible, all hair-snake tips visible with clear silhouettes; broad three-quarter front view but modest perspective compatible with a shallow frontal palace stage, camera slightly above desktop so quill and pages are clear; clear transparent margins on all sides; near-square composition\nStyle/medium: match the anchor's flat painterly anime identity, matte gouache/oil illustration, concise forms, gentle controlled brushwork, no photorealism, no glossy 3D render, no noise texture; purple-black furniture, muted ivory paper, cold silver, soft violet light\nOutput: only the self-contained girl + chair + writing desk + book + quill + inkpot group on GENUINELY TRANSPARENT alpha background, no room, no floor rectangle, no caption, no logos, no watermark, no UI controls; keep thin clean alpha edges without colored halo\nChange only pose, gaze, expression and add the requested writing furniture; preserve her character design and established art style",
+  "output": {
+    "width": 1254,
+    "height": 1254,
+    "mode": "RGBA",
+    "bytes": 1538327,
+    "sha256": "4c5148289f2537948c0cce91c4c1a21469fb3cf326a0daa525ff1a9059d26c60"
+  },
+  "scope": "Only Court Overview / History River independent prototype"
+}

@@ -90,12 +90,13 @@ test('实际正文归档回调提交后通知入境状态刷新；切聊天或�
     lifecycle: { onAssistantRendered: async () => {} },
     publishDataChanged: (event: { reason: string }) => events.push(event.reason),
     refreshCanonMemory: async () => events.push('memory'),
+    alchemy: { refresh: async () => events.push('alchemy') },
   };
   runInNewContext(ts.transpileModule(`export const rendered = ${callback};`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context);
   await context.exports.rendered(8);
-  assert.deepEqual(events,['ruin-presence-refreshed','memory']);
+  assert.deepEqual(events,['ruin-presence-refreshed','memory','alchemy']);
   events.length = 0;
   context.lifecycle.onAssistantRendered = async () => { context.contextRevision++; };
   await context.exports.rendered(9); assert.deepEqual(events,[]);
@@ -128,7 +129,7 @@ test('实际侧栏点击逻辑：默认收起、点击展开、再次点击收�
     querySelectorAll: (selector: string) => selector === '[data-view]' ? main : selector === '[data-ruin-child]' ? children : [],
     querySelector: (selector: string) => selector === '[data-ruin-children]' ? group : selector === '[data-view="ruin"]' ? main.find(button => button.dataset.view === 'ruin') : null,
   };
-  const context: any = { exports: {}, root, canOpenRuinPanel, normalizeWorkbenchView, WORKBENCH_VIEWS, moduleRoots: new Map(), ensureMounted: () => false, resetWorkspaceScroll() {}, refreshView: async () => {}, ledgerFor: () => [], statusText: '', runtime: { flowState:'idle',runId:'' } };
+  const context: any = { exports: {}, root, canOpenRuinPanel, normalizeWorkbenchView, WORKBENCH_VIEWS, handles: new Map(), moduleRoots: new Map(), ensureMounted: () => false, resetWorkspaceScroll() {}, refreshView: async () => {}, ledgerFor: () => [], statusText: '', runtime: { flowState:'idle',runId:'' } };
   runInNewContext(ts.transpileModule(`let active='ruin',ruinMenuExpanded=false,ruinPanel='generation';
     const snapshot={runtime,ruins:[],butterflies:[],genealogies:[],biographies:[]};
     ${[...functions.values()].join('\n')}

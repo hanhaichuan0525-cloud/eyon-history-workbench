@@ -1,0 +1,217 @@
+[
+  {
+    "file": "idle-1440x900.png",
+    "state": "idle",
+    "size": "1440x900",
+    "zoom": 1,
+    "animationWaitMs": 284,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "active-1440x900.png",
+    "state": "active",
+    "size": "1440x900",
+    "zoom": 1,
+    "animationWaitMs": 185,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "idle-390x844.png",
+    "state": "idle",
+    "size": "390x844",
+    "zoom": 1,
+    "animationWaitMs": 189,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "active-390x844.png",
+    "state": "active",
+    "size": "390x844",
+    "zoom": 1,
+    "animationWaitMs": 189,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "idle-1440x900-@2x.png",
+    "state": "idle",
+    "size": "1440x900",
+    "zoom": 2,
+    "animationWaitMs": 214,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "idle-390x844-@2x.png",
+    "state": "idle",
+    "size": "390x844",
+    "zoom": 2,
+    "animationWaitMs": 196,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "motion-probe-reader",
+    "state": "idle",
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "reader",
+    "motion": {
+      "load": {
+        "elements": 2,
+        "loops": 0,
+        "maxMove": 167,
+        "maxSize": 0,
+        "maxOpacity": 0,
+        "top": [
+          {
+            "el": "div.curtain.curtain-right",
+            "move": 167,
+            "size": 0,
+            "opacity": 0,
+            "loop": false,
+            "sources": [
+              "transition:transform"
+            ]
+          },
+          {
+            "el": "div.curtain.curtain-left",
+            "move": 167,
+            "size": 0,
+            "opacity": 0,
+            "loop": false,
+            "sources": [
+              "transition:transform"
+            ]
+          }
+        ]
+      },
+      "steps": {
+        "elements": 1,
+        "loops": 0,
+        "maxMove": 9,
+        "maxSize": 0,
+        "maxOpacity": 0.88,
+        "top": [
+          {
+            "el": "dialog#reader.reader-dialog",
+            "move": 9,
+            "size": 0,
+            "opacity": 0.88,
+            "loop": false,
+            "sources": [
+              "css:panel-enter"
+            ]
+          }
+        ]
+      },
+      "hero": {
+        "elements": 0,
+        "loops": 0,
+        "maxMove": 0,
+        "maxSize": 0,
+        "maxOpacity": 0,
+        "top": [],
+        "layers": 0
+      },
+      "scroll": {
+        "elements": 0,
+        "loops": 0,
+        "maxMove": 0,
+        "maxSize": 0,
+        "maxOpacity": 0,
+        "top": [],
+        "scrollable": true
+      }
+    },
+    "issues": [
+      "滚动：没有检测到随滚动出现的变化；落地页、品牌页、发布页和展览页需要一段滚动叙事"
+    ]
+  },
+  {
+    "file": "motion-entry-end.jpg",
+    "state": "idle",
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "entry",
+    "issues": [
+      "录屏：没装 ffmpeg，只留了 motion-entry-start/mid/end.jpg 三帧"
+    ],
+    "frames": {
+      "start": {
+        "file": "motion-entry-start.jpg",
+        "source": "Page.screencastFrame",
+        "timeMs": 141
+      },
+      "mid": {
+        "file": "motion-entry-mid.jpg",
+        "source": "Page.screencastFrame",
+        "timeMs": 455
+      },
+      "end": {
+        "file": "motion-entry-end.jpg",
+        "source": "Page.captureScreenshot",
+        "timeMs": 1974
+      }
+    },
+    "sampling": {
+      "mode": "entry"
+    },
+    "durationMs": 1974,
+    "consistency": {
+      "status": "matched",
+      "reference": "motion-entry-end.jpg",
+      "different": false,
+      "changedPixels": 0,
+      "maxTilePixels": 0,
+      "pixelRatio": 0
+    },
+    "failed": true
+  },
+  {
+    "file": "motion-reader-end.jpg",
+    "state": "idle",
+    "size": "1440x900",
+    "zoom": 1,
+    "group": "reader",
+    "issues": [
+      "录屏：没装 ffmpeg，只留了 motion-reader-start/mid/end.jpg 三帧"
+    ],
+    "frames": {
+      "start": {
+        "file": "motion-reader-start.jpg",
+        "source": "Page.captureScreenshot",
+        "timeMs": 551
+      },
+      "mid": {
+        "file": "motion-reader-mid.jpg",
+        "source": "Page.screencastFrame",
+        "timeMs": 713
+      },
+      "end": {
+        "file": "motion-reader-end.jpg",
+        "source": "Page.captureScreenshot",
+        "timeMs": 2263
+      }
+    },
+    "sampling": {
+      "mode": "action",
+      "step": 1,
+      "action": "click",
+      "raw": "click .spine"
+    },
+    "durationMs": 2263,
+    "consistency": {
+      "status": "matched",
+      "reference": "motion-reader-end.jpg",
+      "different": false,
+      "changedPixels": 0,
+      "maxTilePixels": 0,
+      "pixelRatio": 0
+    },
+    "failed": true
+  }
+]

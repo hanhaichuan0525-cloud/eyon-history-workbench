@@ -1,0 +1,36 @@
+{
+  "date": "2026-10-13",
+  "method": "built-in image_gen",
+  "scope": "independent prototype only",
+  "referencePolicy": "Borrow material continuity and functional UI carriers, not source pixels or exact True King UI",
+  "assets": [
+    {
+      "key": "wall-v3",
+      "transparent": false,
+      "prompt": "Use case: stylized-concept\nAsset type: illustrated architectural wall plate for a layered interactive game UI, landscape 3:2\nPrimary request: redesign the wall of Eyon's medieval Shadow Serpent Court in a flat, painterly anime game-art style with restrained oil-brush surfaces and broad graphic shapes, inspired by the visual sensibility of Reverse:1999, NOT realistic rendering\nComposition: perfectly frontal shallow theatrical elevation, no furniture, no people, no lettering, no UI panels. Three architectural bays form one coherent wall. Left 60 percent remains visually quiet behind a large separate parchment and book rack, with subtly painted purple-black inset stone panels and horizontal wall moulding. Right 40 percent has a tall recessed Gothic window with subdued grey-violet leaded glass, simple branching rose tracery and two substantial deep plum velvet drapes, forming a backdrop for a separate throne. A broad upper carved stone cornice and slim side pilasters make the room feel royal rather than empty. Sparse roses and a paired-serpent relief on structural corners only. Bottom is wall skirting only, NO floor, NO chair, NO candles, NO floating objects\nPalette: inky aubergine #24212e, muted purple-grey carved stone #514657, charcoal black, worn cool ivory and cold silver accents, no gold, no cyan, no neon\nLighting: soft upper-left cool light, broad planes and restrained local shadows, consistent illustrated ink edges, no dense noise or glossy 3D bevels\nIt must look like actual painted architectural surfaces, not a solid colour rectangle with thin ornate borders. Keep all central text-bearing areas calm and sparse, generous margin for responsive UI overlays\nAvoid: lettering, symbols resembling text, characters, portraits, baked-in controls, photorealism, high-detail fantasy concept painting, excessive tiny filigree, fog, bloom, glitter, checkerboard transparency. Opaque entire image",
+      "file": "assets/wall-v3.png",
+      "source": "exec-3b355e8f-dfaf-479f-9082-4552d3a6c78f.png"
+    },
+    {
+      "key": "rack-v3",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept\nAsset type: transparent cutout of a court document cabinet, landscape 3:2\nPrimary request: a flat hand-painted medieval Gothic purple-black document cabinet that is also the structural backing of an interactive game UI\nComposition: frontal view, one elegant shallow freestanding display cabinet, broad upper empty rectangular recessed display bay occupying the upper 58 percent, three shallow empty horizontal book slots occupying the lower 33 percent, sturdy carved side posts, clear front shelf ledges, grounded low feet at bottom. Empty slots and upper display are dark matte purple wood, no objects or books inside, the front surfaces should give a clear place for separate parchment and clickable horizontal books. Mostly rectilinear silhouette with gently rounded corners. Two very small serpentine carved brackets and a restrained rose embossing at the upper corners only\nStyle: flat painterly anime game UI illustration, broad coherent shapes, subtle gouache / oil-brush material, refined readable silhouettes, restrained medium-weight drawn edges, not glossy 3D\nPalette: dark purple-stained wood, black-plum backing, smoky grey-violet shelf edges, worn cool silver fittings, no gold\nLighting: upper left cool light, edge shadows local to the cabinet, NO external ground shadow\nConstraints: NO text, NO letters, NO numbers, NO handles in central text areas, NO books, NO parchment, NO accessories, NO room background. Cabinet alone isolated on genuinely transparent alpha background, fill most of image with 5 percent transparent safe margin, no checkerboard painted into pixels",
+      "file": "assets/rack-v3.png",
+      "source": "exec-e3e211f9-d72b-4dc7-9795-c4051f891dd7.png"
+    },
+    {
+      "key": "floor-v3",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept\nAsset type: transparent wide foreground floor-and-throne-step cutout for a layered medieval game interface, landscape 3:1\nPrimary request: a restrained flat-painted purple-black marble palace floor with a small low throne plinth on the right\nComposition: low, wide stage base, only bottom 40 percent of canvas has foreground flooring; the upper 60 percent is completely transparent. Large laid stone slabs in subtle shallow one-point perspective, NOT a frontal repeating checkerboard strip. A few ivory-grey and charcoal-violet alternating slabs with very restrained marble veins and thin drawn seams, tiles become slightly narrower toward the back. Rightmost 35 percent has two shallow broad purple-grey stone steps for a separately drawn throne, NO throne included. Left side is uninterrupted low floor. A very simple muted plum runner leads toward the right steps. Straight horizontal back boundary, no wall, no furniture\nStyle: flat painterly anime game art, coherent broad shapes, delicate oil / gouache brush texture, drawn architectural edges, visual clarity before ornament, no photorealism\nPalette: dark plum grey, charcoal black, cool worn ivory muted by violet shadow; subtle not stark black-white\nLighting: upper-left broad cool light; restrained contact shades around steps, no glow or reflection effects\nConstraints: no text, no characters, no symbols, no ornaments, no generated UI. Genuinely transparent alpha beyond the isolated stage-base silhouette, no checkerboard transparency painted in output",
+      "file": "assets/floor-v3.png",
+      "source": "exec-620a3ae3-48bd-455e-8110-89cd95905113.png"
+    },
+    {
+      "key": "wall-day-v3",
+      "file": "assets/wall-day-v3.png",
+      "source": "exec-4ea0ad4b-2dc9-4f25-9e87-46637142060c.png",
+      "prompt": "Use case: lighting-weather\nInput image: edit target, the current Shadow Serpent Court architectural wall plate\nChange only its day/night lighting and surface palette, keep the exact architecture, all pillar and window positions, proportions, rose and serpent reliefs, upper cornice and wall skirting unchanged\nCreate the DAYTIME companion plate for the same flat painterly anime game interface. Muted cool ivory-lilac stone, dusty grey-violet inset wall panels, subdued plum curtains, pale silver daylight through the Gothic window, modest soft light from upper left. It remains a medieval dark Gothic royal court, not a bright white cathedral or pastel children's palace\nPreserve the subtle painted material, clear structural silhouettes and quiet left text-bearing wall, do not wash out the carved lines. Same opaque full canvas, no extra objects, no lettering, no people, no furniture, no UI, no floor, no glowing effects. Maintain broad graphic shapes and restrained gouache / oil brush texture, not photorealism",
+      "editTarget": "assets/wall-v3.png"
+    }
+  ]
+}

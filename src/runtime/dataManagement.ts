@@ -11,6 +11,8 @@ import type { RuinCandidateRecord } from '../storage/ruins.ts';
 import type { WorkbenchSettings } from './workbenchSettings.ts';
 
 export interface WorkbenchDataCollection {
+  alchemyCollections?: import('../alchemy/contracts.ts').AlchemyCollection[];
+  alchemyArtifacts?: import('../alchemy/contracts.ts').AlchemyArtifact[];
   biographies: BiographyRecord[];
   genealogies: GenealogyRecord[];
   ruins: RuinCandidateRecord[];
@@ -31,6 +33,8 @@ export interface WorkbenchDataInspection {
     pendingButterflies: number;
     canonMemoryTombstones: number;
     ruinReferences: number;
+    alchemyCollections?: number;
+    alchemyArtifacts?: number;
   };
   issues: string[];
   healthy: boolean;
@@ -52,6 +56,8 @@ export function inspectWorkbenchData(
 ): WorkbenchDataInspection {
   const issues: string[] = [];
   const expectedNamespace = namespaceKey(namespace);
+  inspectNamespacedRecords('因果材料', data.alchemyCollections ?? [], expectedNamespace, issues);
+  inspectNamespacedRecords('炼金卷宗', data.alchemyArtifacts ?? [], expectedNamespace, issues);
 
   inspectNamespacedRecords('传记', data.biographies, expectedNamespace, issues);
   inspectNamespacedRecords('宗族谱系', data.genealogies, expectedNamespace, issues);
@@ -101,6 +107,8 @@ export function inspectWorkbenchData(
       pendingButterflies: data.pendingButterflies.length,
       canonMemoryTombstones: data.canonMemoryTombstones.length,
       ruinReferences: data.ruinReferences.length,
+      ...(data.alchemyCollections ? { alchemyCollections: data.alchemyCollections.length } : {}),
+      ...(data.alchemyArtifacts ? { alchemyArtifacts: data.alchemyArtifacts.length } : {}),
     },
     issues,
     healthy: issues.length === 0,
@@ -127,7 +135,7 @@ export function createWorkbenchBackup(
 function redactApiKeys(settings: WorkbenchSettings): WorkbenchSettings {
   const safe = structuredClone(settings);
   for (const generation of Object.values(safe.generation)) {
-    generation.key = '';
+    if (generation) generation.key = '';
   }
   return safe;
 }

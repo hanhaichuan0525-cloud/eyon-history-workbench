@@ -31,6 +31,7 @@ const TaskSettingsSchema = z.object({
   ruin: GenerationSettingsSchema.default(emptyGenerationSettings),
   biography: GenerationSettingsSchema.default(emptyGenerationSettings),
   butterfly: GenerationSettingsSchema.default(emptyGenerationSettings),
+  alchemy: GenerationSettingsSchema.optional(),
 });
 
 const AppearanceSettingsSchema = z.object({
@@ -63,6 +64,7 @@ export const GENERATION_TASK_TYPES = [
   'ruin',
   'biography',
   'butterfly',
+  'alchemy',
 ] as const;
 
 export type GenerationTaskType = typeof GENERATION_TASK_TYPES[number];
@@ -72,6 +74,7 @@ const RetrySettingsSchema = z.object({
   ruin: z.number().int().min(0).max(5).default(2),
   biography: z.number().int().min(0).max(5).default(2),
   butterfly: z.number().int().min(0).max(5).default(2),
+  alchemy: z.number().int().min(0).max(5).optional(),
 });
 
 const ErrorLogEntrySchema = z.object({
@@ -86,6 +89,10 @@ const ErrorLogEntrySchema = z.object({
 
 export const WorkbenchSettingsSchema = z.object({
   schemaVersion: z.literal(1).default(1),
+  alchemyPrices: z.object({
+    event: z.number().int().min(1).max(1000000),
+    monster: z.tuple([z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000)]),
+  }).optional(),
   // 工作台开关：扩展始终自动载入；设置页负责将工作台功能标记为启用/停用。
   // 保持默认开启，兼容旧版脚本设置与首次安装；魔术棒入口始终保留以便恢复。
   // 旧设置没有这个字段时按“开启”解释；保持 optional 让旧版测试夹具/备份无需迁移。
@@ -237,11 +244,11 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
   async get(
     taskType: GenerationTaskType,
   ): Promise<GenerationSettings> {
-    return this.read().generation[taskType];
+    return this.read().generation[taskType] ?? emptyGenerationSettings();
   }
 
   getRetryLimit(taskType: GenerationTaskType): number {
-    return this.read().retries[taskType];
+    return this.read().retries[taskType] ?? 2;
   }
 
   getCustomApiTimeoutMs(): number {
@@ -331,6 +338,7 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
         ruin: structuredClone(parsed),
         biography: structuredClone(parsed),
         butterfly: structuredClone(parsed),
+        alchemy: structuredClone(parsed),
       },
     });
   }

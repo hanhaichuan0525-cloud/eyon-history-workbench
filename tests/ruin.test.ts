@@ -670,6 +670,7 @@ test('P4-C2 整段截止复核只携带候选草稿，不重新暴露较晚证�
   assert.match(prompt, /ends at 复兴纪元484年11月30日/u);
   assert.match(prompt, /Judge the meaning of the complete sentence/u);
   assert.match(prompt, /次年全帙正式入库/u);
+  assert.doesNotMatch(prompt, /<TRANSLATION_DRAFT_PROTOCOL>/u);
   assert.doesNotMatch(prompt, /未来摘录机密|未来现状机密/u);
   assert.equal(requiresRuinEarlierWindowCutoffReview(makeHistoricalAmbiguityView(), {
     era: '复兴纪元',
@@ -1627,14 +1628,14 @@ test('进入特异点注入壳:武装/清理/渲染断言/元数据写回', asyn
     namespace: { characterKey: namespace.characterKey, chatId: namespace.chatId },
   };
 
-  // 武装:注入 key 唯一、内容=契约全文、in_chat/depth 0/system
+  // 武装:注入 key 唯一、内容=契约全文、in_chat/depth 1/system
   await shell.arm(lock);
   assert.equal(runtime.extensionPrompts.length, 1);
   assert.deepEqual(runtime.extensionPrompts[0], {
     key: 'eyon-history-ruin-entry-ruin-entry-test-001',
     value: contractText,
     position: 1,
-    depth: 0,
+    depth: 1,
     shouldScan: false,
     role: 0,
   });
@@ -1753,7 +1754,7 @@ test('进入特异点注入壳:武装/清理/渲染断言/元数据写回', asyn
     key: 'eyon-history-ruin-entry-ruin-entry-test-001',
     value: '',
     position: 1,
-    depth: 0,
+    depth: 1,
     shouldScan: false,
     role: 0,
   });
@@ -2221,7 +2222,7 @@ test('候选生成只落入当前聊天命名空间，不改世界变量也不�
   const prompts: string[] = [];
   const command = createButtonCommand('ruin.generate', '墟境探索');
   assert.ok(command);
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: {
       async assemble() {
         return makeContext();
@@ -2296,10 +2297,12 @@ test('候选生成只落入当前聊天命名空间，不改世界变量也不�
   assert.match(entryText, /^进入节点\n\n【历史工作台·单楼进入契约】/u);
   assert.match(entryText, /现实锚点时间：复兴纪元488年5月10日 14:28/u);
   assert.match(entryText, /直接承接上一楼尚未结束的动作/u);
-  assert.equal(entryText.split('[RuinTrace]').length - 1, 1);
-  assert.match(entryText, /Type:: 过渡期/u);
-  // 转变方向只显示时期演变,不含解说(模型 explanation 不进入面板)
-  assert.match(entryText, /Shift:: 稳定期 → 过渡期/u);
+  // 契约不再附带 [RuinTrace] 面板，改为单行「史案脉络」并明确禁止模型输出该块。
+  assert.equal(entryText.includes('[/RuinTrace]'), false);
+  assert.doesNotMatch(entryText, /\[RuinTrace\]\s*\n\s*Title::/u);
+  assert.match(entryText, /禁止在正文输出 \[RuinTrace\]/u);
+  assert.match(entryText, /史案脉络：.*（过渡期，稳定期 → 过渡期）/u);
+  assert.doesNotMatch(entryText, /Type:: |Shift:: /u);
   assert.doesNotMatch(entryText, /解释权已经发生转移/u);
   // 变量更新规则段:完整 11 条 JSON Patch 路径
   assert.match(entryText, /<VARIABLE_UPDATE_RULES>/u);
@@ -2343,12 +2346,9 @@ test('候选生成只落入当前聊天命名空间，不改世界变量也不�
   const sceneProjections = projectedEntries.map(contract => {
     assert.match(contract, /节点场景投影（本楼唯一当前现场）/u);
     assert.match(contract, /禁止提前演出后续节点/u);
-    const history = contract.match(/^History:: (.+)$/mu)?.[1];
-    assert.equal(
-      history,
-      record.result.candidates[0].historyProse,
-      '四个入口的可见 History 都应使用同一份完整墟境史稿',
-    );
+    // 不再有 [RuinTrace] 的 History:: 行；四个入口共享同一份史案标题与脉络摘要。
+    const titleLine = contract.match(/^史案标题：(.+)$/mu)?.[1];
+    assert.equal(titleLine, record.result.candidates[0].title);
     const projection = contract.match(/^节点场景投影（本楼唯一当前现场）：(.+)$/mu)?.[1];
     assert.ok(projection, '每个进入契约都应保留节点专属隐藏场景投影');
     return projection;
@@ -2498,7 +2498,7 @@ test('GB-09 墟境生成先重投影已选谱系人物，旧关系不进入检�
   input.selectedCharacters = [{ referenceId: 'genealogy:tree:node', mvuId: 'ref', name: '阿黛拉', source: 'genealogy',
     race: '人类', identities: [], professions: ['史官'], relations: ['已经失效的亲缘'], lifespan: '不详', contextSummary: '旧短传残留' }];
   let resolved = false;
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     async resolveSelectedCharacters(selected) {
       resolved = true;
       return selected.map(person => ({ ...person, relations: [], contextSummary: '仅供辨识' }));
@@ -2525,7 +2525,7 @@ test('自动纪元先无时代偏置检索，识别后固定时代重组上下�
   const input = { ...makeInput(), era: AUTO_RUIN_ERA, supplementaryDirection: '童年的一次经历' };
   const assemblies: Array<{ eraAnchor?: string; customEra?: boolean; directive: string }> = [];
   const prompts: string[] = [];
-  const workflow = new RuinWorkflow({ contextAssembler: { async assemble(request) { assemblies.push(request); return makeContext(); } },
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true, contextAssembler: { async assemble(request) { assemblies.push(request); return makeContext(); } },
     generator: { async generate(_task, prompt) {
       prompts.push(prompt);
       if (prompt.includes('你是历史舞台的纪元定位员')) return JSON.stringify({ era: '神明纪元', reason: '早年史料的时代', sourceRefs: ['ERA1'] });
@@ -2544,7 +2544,7 @@ test('自动纪元失败或判定期间换聊天不覆盖旧史稿，不进入�
   for (const cancel of [false, true]) {
     const repository = new MemoryRuinCandidateRepository(), old = makeRecord(); await repository.save(old);
     let calls = 0, stale = false;
-    const workflow = new RuinWorkflow({ contextAssembler: { async assemble() { return makeContext(); } },
+    const workflow = new RuinWorkflow({ autoExpandCandidates: () => true, contextAssembler: { async assemble() { return makeContext(); } },
       generator: { async generate() { calls++; stale = cancel; return '{"error":"需要更明确的历史人物"}'; } },
       repository, rules: { generationContract: '测试' }, createRequestId: () => requestId, now: () => 1,
       async assertCurrent() { if (stale) throw new Error('聊天已变化'); },
@@ -2571,7 +2571,7 @@ test('谱系人物节点只进入墟境初始检索，候选扩写与重试复�
     lifespan: '复兴纪元400年—复兴纪元470年',
     contextSummary: '整理过布劳尔旧堡的继承档案，但不会在复兴纪元145年亲自出场。',
   }];
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: {
       async assemble(request) {
         directives.push(request.directive);
@@ -2628,11 +2628,44 @@ test('谱系人物节点只进入墟境初始检索，候选扩写与重试复�
   assert.equal(record.frozenContext?.sourceHash, record.sourceHash);
 });
 
-test('候选提纲建立后先扩写全部史稿，再交给玩家比较选择', async () => {
+test('默认只生成墟境大纲，点选扩写复用同一份材料且已完成后零请求', async () => {
+  const prompts: string[] = [];
+  let contextCalls = 0;
+  const workflow = new RuinWorkflow({
+    contextAssembler: { async assemble() { contextCalls++; return makeContext(); } },
+    generator: { async generate(_task, prompt, options) {
+      prompts.push(prompt);
+      assert.doesNotMatch(prompt, /TRANSLATION_DRAFT_PROTOCOL/u);
+      if (prompt.includes('<RUIN_OUTLINE_BATCH_TASK>')) {
+        assert.equal(options?.prosePaths, undefined);
+        assert.equal(options?.buildJapanesePrompt, undefined);
+        return JSON.stringify(makeOutlineResponse());
+      }
+      assert.deepEqual(options?.prosePaths, ['candidate.historyProse', 'historyProse']);
+      assert.match(options?.buildJapanesePrompt?.() ?? '', /Write only historyProse in Japanese/u);
+      return JSON.stringify(makeCandidateResponse(prompt));
+    } },
+    repository: new MemoryRuinCandidateRepository(), rules: { generationContract: '测试' },
+    createRequestId: () => requestId, now: () => 1, async assertCurrent() {},
+  });
+  const identity = { namespace, triggerMessageId: 8, triggerTextHash: 'hash', triggerSwipeId: 0, lifecycleEpoch: 0 };
+  const record = await workflow.generate(createButtonCommand('ruin.generate', '墟境探索'), makeInput(), identity);
+  assert.equal(prompts.length, 1);
+  assert.ok(record.result.candidates.every(candidate => ruinCandidateState(record, candidate.id).status === 'pending'));
+  const selected = record.result.candidates[1]!;
+  const expanded = await workflow.expandCandidate(record.key, selected.id, identity);
+  assert.equal(prompts.length, 2);
+  assert.deepEqual(expanded.expandedCandidateIds, [selected.id]);
+  assert.deepEqual(await workflow.expandCandidate(record.key, selected.id, identity), expanded);
+  assert.equal(prompts.length, 2);
+  assert.equal(contextCalls, 1);
+});
+
+test('开启自动全扩后，先扩写全部史稿再交给玩家比较选择', async () => {
   const repository = new MemoryRuinCandidateRepository();
   let calls = 0;
   let contextCalls = 0;
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: {
       async assemble() {
         contextCalls += 1;
@@ -2716,7 +2749,7 @@ test('P4-C2 较早时间窗的全部候选通过整段截止复核后才进入 r
     });
   }
   const prompts: string[] = [];
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return context; } },
     generator: {
       async generate(_taskType, prompt) {
@@ -2804,7 +2837,7 @@ test('P4-C2 较早时间窗裁决 BLOCK 时只让该候选进入可重试失败�
     });
   }
   let blockedOnce = false;
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return context; } },
     generator: {
       async generate(_taskType, prompt) {
@@ -2857,7 +2890,7 @@ test('墟境已校验史稿写错已知人物明确年龄时只做一次软复�
     }],
   };
   const prompts: string[] = [];
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return context; } },
     generator: {
       async generate(_taskType, prompt) {
@@ -2866,9 +2899,11 @@ test('墟境已校验史稿写错已知人物明确年龄时只做一次软复�
           return JSON.stringify(makeOutlineResponse());
         }
         if (prompt.includes('<RUIN_KNOWN_PERSON_LOCAL_REVIEW>')) {
-          const response = makeCandidateResponse(prompt);
-          response.candidate.historyProse = `二十岁的档案官核对封蜡见证。${'史'.repeat(705)}。`;
-          return JSON.stringify(response);
+          const header = JSON.parse(prompt.split('\n\n').find(block => block.startsWith('{"schema":"eyon.ruin.age-review.v1"'))!);
+          const draft = JSON.parse(prompt.split('\n\n').at(-1)!);
+          assert.match(draft.historyProse, /十二岁的档案官/u);
+          assert.doesNotMatch(prompt, /RUIN_SELECTED_CANDIDATE_EXPANSION|TRANSLATION_DRAFT_PROTOCOL/u);
+          return JSON.stringify({ ...header, historyProse: draft.historyProse.replace('十二岁', '二十岁') });
         }
         const response = makeCandidateResponse(prompt);
         response.candidate.historyProse = prompt.includes('"candidateKey":"candidate-1"')
@@ -2920,7 +2955,7 @@ test('墟境人物年龄软复核失败时保留已校验史稿，不截断整�
   const originalWarn = console.warn;
   console.warn = () => {};
   try {
-    const workflow = new RuinWorkflow({
+    const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
       contextAssembler: { async assemble() { return context; } },
       generator: {
         async generate(_taskType, prompt) {
@@ -2971,7 +3006,7 @@ test('大纲和逐份状态在落库后通知UI，并附带当前档案键', asy
   const repository = new MemoryRuinCandidateRepository();
   const notifications: string[] = [];
   const persistedChecks: Promise<void>[] = [];
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return makeContext(); } },
     generator: { async generate(_taskType, prompt) {
       return JSON.stringify(prompt.includes('<RUIN_OUTLINE_BATCH_TASK>') ? makeOutlineResponse() : makeCandidateResponse(prompt));
@@ -3002,7 +3037,7 @@ test('候选首次格式偏差在槽位内部纠正，不触发整批重试', as
   const repository = new MemoryRuinCandidateRepository();
   const prompts: string[] = [];
   let firstCandidateCalls = 0;
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return makeContext(); } },
     generator: {
       async generate(_taskType, prompt) {
@@ -3051,7 +3086,7 @@ test('单个候选连续失败后可手动重试，且不改写其他成功候�
   const repository = new MemoryRuinCandidateRepository();
   let failFirstCandidate = true;
   const progress: string[] = [];
-  const workflow = new RuinWorkflow({
+  const workflow = new RuinWorkflow({ autoExpandCandidates: () => true,
     contextAssembler: { async assemble() { return makeContext(); } },
     generator: {
       async generate(_taskType, prompt) {
@@ -3423,11 +3458,11 @@ test('进入特异点:玩家楼=玩家原话(空输入回退默认语),契约进
   // 玩家楼 = 玩家原话,不含契约
   assert.equal(sent.length, 1);
   assert.equal(sent[0], '我踏入这处特异点，看看墙上的壁画');
-  // 契约进入注入层(常驻注入 in_chat / depth 0 / system,与传记同款通道)
+  // 契约进入注入层(常驻注入 in_chat / depth 1 / system，避开 d0 压制原 CoT)
   assert.equal(runtime.extensionPrompts.length, 1);
   const injection = runtime.extensionPrompts[0];
   assert.equal(injection.position, 1);
-  assert.equal(injection.depth, 0);
+  assert.equal(injection.depth, 1);
   assert.equal(injection.role, 0);
   assert.match(injection.value, /现实锚点时间：复兴纪元488年5月10日 14:31/u);
   assert.match(injection.value, /目标墟境地点：大陆中西部-奥古斯提姆帝国-布劳尔子爵领-布劳尔旧堡-内堡/u);
@@ -3542,15 +3577,11 @@ test('进入特异点提交:断言通过后清注入并写回元数据', async (
   // 注入已清
   assert.equal(runtime.extensionPrompts.length, 2);
   assert.equal(runtime.extensionPrompts[1].value, '');
-  // 组装:权威 [RuinTrace] 已追加进助手楼(正文无自发块 → 末尾追加,flat 单行)
-  assert.equal(runtime.chatWrites.length, 2);
-  const assembledWrite = runtime.chatWrites[0].messages[0];
-  assert.match(assembledWrite.message ?? '', /^你踏入了历史切口，尘埃扑面而来。\n\[RuinTrace\]/u);
-  assert.doesNotMatch(assembledWrite.message ?? '', /\nTitle/u);
-  assert.match(assembledWrite.message ?? '', /Title:: /u);
-  // 元数据写回(带 message 分支触发器,正文为组装后文本)
-  const write = runtime.chatWrites[1].messages[0];
-  assert.equal(write.message, assembledWrite.message);
+  // 组装:不再追加权威 [RuinTrace]；模型未吐残留块时正文一字不改，只写回元数据。
+  assert.equal(runtime.chatWrites.length, 1);
+  const write = runtime.chatWrites[0].messages[0];
+  assert.equal(write.message, '你踏入了历史切口，尘埃扑面而来。');
+  assert.doesNotMatch(write.message ?? '', /\[RuinTrace\]/u);
   const metadata = write.extra?.eyonHistoryRuinEntryRequest as
     | { triggerMessageId?: number; triggerTextHash?: string; playerText?: string }
     | undefined;
@@ -3603,10 +3634,11 @@ test('进入特异点提交:流式中保留锁,流式结束后才提交', async 
     swipe_id: 0,
   });
 
-  // 流式中:保留锁,不提交、不清注入
+  // 流式中:保留锁等待提交,但目标楼已确认时即刻释放提示租约避免污染下一楼
   runtime.generating = true;
   assert.equal(await workflow.commitRendered(10), null);
-  assert.equal(runtime.extensionPrompts.length, 1);
+  assert.equal(runtime.extensionPrompts.length, 2);
+  assert.equal(runtime.extensionPrompts[1].value, '');
   assert.equal(runtime.chatWrites.length, 0);
 
   // 流式结束:提交成功(组装写入 + 元数据写回)
@@ -3615,7 +3647,8 @@ test('进入特异点提交:流式中保留锁,流式结束后才提交', async 
   assert.ok(committed);
   assert.equal(runtime.extensionPrompts.length, 2);
   assert.equal(runtime.extensionPrompts[1].value, '');
-  assert.equal(runtime.chatWrites.length, 2);
+  // 无残留块时只有元数据一次写回，不再插楼。
+  assert.equal(runtime.chatWrites.length, 1);
 });
 
 test('进入特异点失败兜底:发送失败必清注入、丢锁', async () => {
@@ -6018,4 +6051,144 @@ test('当代参考标注：mvu passage 渲染边界标签，已选人物仅为�
   // 既定事件关键地点名一致性软引导（internal.77 四轮覆盖，泣空遗迹病历后）。
   assert.match(prompt, /Stable landmarks and key destinations of established events/u);
   assert.match(prompt, /one story must not use two names for the same destination/u);
+});
+
+test('选中的事相参考只在本次墟境规划与扩写中出现一次，传递完整事相并支持缺席时地的相近内容判定', () => {
+  const input = makeInput();
+  input.selectedShixiang = [{
+    referenceId: 'e1:a1', exhibitId: 'e1', title: '封槽旧剑', form: '物品',
+    subtypes: ['武器', '剑'], nodeId: 'a1', era: '英雄纪元', place: '金谷城',
+    hook: '找一把没有封槽的同批剑',
+    intro: '一柄在寒潮中改制的轻剑。',
+    summary: '封槽锻造、耐低温裂纹',
+    annals: [
+      { id: 'a0', stage: 'origin', era: '创世纪元', start: '创世纪元120年', place: '旧山脉矿区', change: '寒铁原矿初采' },
+      { id: 'a1', stage: 'end', era: '英雄纪元', start: '英雄纪元40年', place: '金谷城', change: '试装定型并失落' },
+    ],
+  }];
+  const promptInput = { requestId, directive: '墟境探索', generationInput: input, context: makeContext(), rules: { generationContract: '' } };
+  const prompts = [
+    buildRuinOutlineBatchApiPrompt(promptInput),
+    buildRuinExpansionApiPrompt(promptInput, input.materials[0]!, makeCandidates().candidates[0]!),
+  ];
+  for (const prompt of prompts) {
+    assert.equal(prompt.split('<SELECTED_SHIXIANG_REFERENCE>').length - 1, 1);
+    assert.match(prompt, /封槽旧剑/u);
+    assert.match(prompt, /一柄在寒潮中改制的轻剑/u);
+    assert.match(prompt, /寒铁原矿初采/u);
+    assert.match(prompt, /找一把没有封槽的同批剑/u);
+    assert.match(prompt, /时间错位或地点未入年表/u);
+    assert.match(prompt, /相近却不直接隶属/u);
+    assert.match(prompt, /不得自动给予藏品/u);
+    assert.match(prompt, /<STORYTELLING_STYLE>/u);
+    assert.match(prompt, /细节取舍与密度控制/u);
+  }
+  const without = makeInput();
+  const emptyPrompt = buildRuinOutlineBatchApiPrompt({ ...promptInput, generationInput: without });
+  assert.equal(emptyPrompt.split('<SELECTED_SHIXIANG_REFERENCE>').length - 1, 0);
+});
+
+test('聊天里输入「寻根溯源」不再触发生成，也不插楼（已收口到工作台）', async () => {
+  const runtime = new RuinRuntime();
+  const calls: string[] = [];
+  const lifecycle = new WorkbenchLifecycle({
+    runtime,
+    biography: {
+      async prepareText(text) {
+        calls.push(`biography:${text}`);
+        return {};
+      },
+      async commitRendered() {
+        calls.push('biography:commit');
+        return null;
+      },
+      async cancelPending() {
+        calls.push('biography:cancel');
+      },
+    },
+    ruin: {
+      async generateFromText() {
+        calls.push('ruin');
+        return {};
+      },
+      cancelPending() {},
+    },
+    ruinInputProvider: {
+      async getInput() {
+        throw new Error('ruin input should not be requested');
+      },
+    },
+    genealogy: {
+      async generateFromText() {
+        calls.push('genealogy');
+        return {};
+      },
+      cancelPending() {},
+    },
+    genealogyInputProvider: {
+      async getInput() {
+        throw new Error('genealogy input should not be requested');
+      },
+    },
+  });
+  runtime.lastMessageId = 1;
+  runtime.messages.set(1, {
+    message_id: 1, role: 'user', message: '寻根溯源：某位旧臣', swipe_id: 0,
+  } as never);
+
+  // 聊天输入不再进入传记生成链路，也不写入任何楼层。
+  assert.equal(await lifecycle.beforeGeneration('normal'), false);
+  assert.deepEqual(calls, []);
+});
+
+test('进入特异点提交：模型残留的 [RuinTrace] 块会被剥离，正常楼层零回写', async () => {
+  const repository = new MemoryRuinCandidateRepository();
+  const record = makeRecord();
+  await repository.save(record);
+  const runtime = new RuinRuntime();
+  const workflow = new RuinEntryWorkflow({
+    repository,
+    host: {
+      async getNamespace() { return namespace; },
+      async getRuinRuntimeSnapshot() {
+        return {
+          flowState: 'idle',
+          runId: '',
+          realityTime: '复兴纪元488年5月10日 14:31',
+          realityLocation: '布劳尔子爵城堡侧厅',
+          ruinTime: '',
+          ruinLocation: '',
+        };
+      },
+      async getLatestUserText() { return ''; },
+      async replaceAssistantSlot() {},
+    },
+    userTurns: {
+      async sendUserTurn(text, options) {
+        await options?.beforeCreate?.(9);
+        runtime.addMessage({ message_id: 9, role: 'user', message: text, swipe_id: 0 });
+        await options?.afterCreate?.(9);
+        return { messageId: 9 };
+      },
+    },
+    runtime,
+    shell: new TavernRuinEntryShellAdapter(runtime),
+  });
+
+  await workflow.enter(record.key, record.result.candidates[0].id, 'node-anomaly', '我踏入这处特异点');
+  runtime.addMessage({
+    message_id: 10,
+    role: 'assistant',
+    message: '你踏入了历史切口。\n[RuinTrace]\nTitle:: 残留\nType:: 稳定期\n[/RuinTrace]\n尘埃扑面而来。',
+    swipe_id: 0,
+  });
+  const committed = await workflow.commitRendered(10);
+  assert.ok(committed);
+  // 先剥离残留块、再写回元数据。
+  assert.equal(runtime.chatWrites.length, 2);
+  const cleaned = runtime.chatWrites[0].messages[0].message ?? '';
+  assert.doesNotMatch(cleaned, /\[RuinTrace\]|\[\/RuinTrace\]|Title:: 残留/u);
+  assert.match(cleaned, /你踏入了历史切口。/u);
+  assert.match(cleaned, /尘埃扑面而来。/u);
+  assert.equal(runtime.chatWrites[1].messages[0].message, cleaned);
 });

@@ -1,5 +1,79 @@
 # NEXT · 伊雍历史工作台
 
+## 2026-12-04 · 民俗骰子表与生成提示词定稿
+
+- 按审阅稿更新民俗双骰子表，保留 33 个内容大类、32 个对象大类及原有抽签和输出结构。新词条采用日常和西幻语境，对象词用于选题，具体种族与称呼由世界书核定。
+- 一次性写一次共同实行的事，周期性选写部分庆典，持续性写日常习惯。做法与沿革按内容决定篇幅。神话分量可由来历或传承体现，三组补充标签按实选填。
+- JSON 提示样板改用空数组示意，标签校验沿用长度与数量规则，修复提示与正文一致。类型检查及 146 项相关测试通过，酒馆实机生成待试跑。
+
+## 2026-12-01 · 事相博物馆民俗专项
+
+- 民俗独立抽取存续方式和习俗大类，覆盖一次性、周期性、持续性与 25 个通用大类。小类由模型按本轮情况拟定，同一炉重试沿用既定结果。
+- 根据抽中的存续方式拼装专项提示词，沿用共用叙事引导。在世界书取材中识别节庆条目及地方、族群条目中的相关习俗。沿革建议 180–280 字，年表接受同年和仅两条可靠记录，继续核验时地和探索线索。
+- 民俗性质卡复用人物、物品的窄幅阅读器与品质色，显示存续方式、流传状态、适用范围、实行时机与由年表推得的历史跨度。确有聚集才显示人数、地点及单次时长。旧档的不同做法、破例和末次记录仍可从「归档依据」读取。
+- 民俗关联启用的《品质效果限定》，状态增益与非战斗情境效果均按需写入档案并以短栏显示。历史跨度以首末实行记录计算，排除后世追述，年表仍可定位线索并进入墟境。
+- TypeScript、140 项相关测试及 Chrome 桌面和两种手机宽度预览已通过，另用 v4.3.4 世界书实样核对启用的规则条目。真实酒馆生成待实机验收。
+
+## 2026-11-26 · 墟境非当前场景隔离近期楼层角色串戏（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 遵循“不截断、不报错、不过死校验”原则，从检索源头、自动纪元、证据用途资格与大纲提示词四处同步收敛「自动纪元 + 不写时间」时外地墟境顺手借用近期楼层角色名的问题：
+  1. **非当前现场不再把近期聊天混入检索候选与上下文加权**（`src/runtime/ruinContext.ts`）：以 `currentSceneSnapshot`（当前现场指代）和 `supplementaryDirection` 是否为空为界，探查外地且未填写方向时不再把近 8 层 `chat:*` 送入检索候选池，且非当前现场时 `contextQuery` 与 `retrievalQuery` 不再拼接近 8 层对话文本与现世地点，保留正常指向“这里/眼前”或明确剧情方向的查询通路。
+  2. **自动纪元过滤无关近楼层正文并防默认落回现世**（`src/runtime/ruinAutomaticEra.ts`）：非当前现场下 `eraSources` 优先剔除 `chat:*` 来源（仅在无其他世界书/人物卡史料时兜底保留，不报空错），并在自动定纪元提示词中声明不因 `present` 处于复兴纪元就把仅给出地点的历史默认归入现世纪元。
+  3. **取消外地 `chat` 的 `actor` 资格，保持非阻断参考可用**（`src/retrieval/qualification.ts`）：对非 `stage`/`inside-scope` 且非玩家必需演员的 `chat` 段落，从 `allowedUses` 移除 `'actor'` 并附加 `forbiddenUses` 约束，仍保留 `background`/`reference` 不断流。
+  4. **强化大纲本地演员兜底与 `chat` 标签警示**（`src/prompts/ruin.ts`）：`contemporaryReferenceTag` 为 `chat` 补充不可挪用作异地/过往演员的标签；无 `currentSceneSnapshot` 时在大纲提示词中注入 `<LOCAL_CAST_FALLBACK>`，要求无当地史料人物时自创时代与地域相符的本土角色，不向 `validators/ruin.ts` 增加截断性报错。
+
+## 2026-11-26 · 技能与装备全面接入世界书生成规则与角色管理库结构（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 修复人物炼金中技能/装备介绍脱离世界书规则、低层级偶现越阶法术以及缺乏「类型 / 消耗 / 标签 / 效果 / 碎片化描述」结构的问题（`src/alchemy/shixiangEnrichment.ts` / `src/alchemy/shixiangModel.ts` / `src/alchemy/shixiangPrompts.ts` / `src/ui/alchemyWorkbench.ts` / `src/ui/alchemyV2.css`）：
+  1. **保留核心世界书协议段落并补充产业土壤**：`trimPersonRuleContent` 保留 `技能装备道具生成规则` 中的 `技能标签`、`通用伤害类型` 与解包后的 `装备距离与范围标签规则`、保留 `核心数值` 中的 `距离层次映射表` 及 `品质效果限定` 中的 `附加效果表`；`extractFormWorldbookRules` 额外纳入 `[本体][产业]` 下的 `锻造与装备`、`魔导`、`技能书和技能课程` 条目，仅继续裁掉战阵/位移/召唤/资产与低层登神成本。
+  2. **扩展 `personGearEntry` 结构化字段与别名兼容**：新增可选 `kind`（`type` 别名）、`cost`（`consume` 别名）、`tags`（数组或分隔文本兼容并剥除 `[]`）、`effects`（字符串或 `{ name, effect }` 列表）与 `lore`（碎片化叙事；`effect` 已存在时接收 `description` 别名），完整兼容既有字符串及 `{ name, quality, description }` 旧存档。
+  3. **提示词强约束分层品质与机制/叙事分离**：`PERSON_TIER_GUIDANCE` 与 `schemaHint` 强制按 `核心数值总表` 与 `品质效果限定规则` 约束各层级技能/装备品质上限与条数上限，并严格分离 `effects`（`效果名: 机械效果与局限`）与 `lore`（`碎片化叙事描述规则`）。
+  4. **阅读器卡片与 `<char_info>` YAML 同步升级**：人物技能与装备卡片新增类型/消耗徽标、标签条、`effects` 结构化列表与底部虚线分隔的碎片化叙事脚注；`<char_info>` 导出同步输出 `品质 / 类型 / 消耗 / 标签 / 效果 / 描述`，可直接对照【命定之诗】角色管理库结构导入。
+
+## 2026-11-25 · 因果炼金与人物档案六项 UI/模板打磨（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 对照【命定之诗】角色管理库与界面截图修复 6 项视觉与模板细节（`src/ui/alchemyWorkbench.ts` / `src/ui/alchemyV2.css` / `src/alchemy/shixiangPrompts.ts` / `src/alchemy/shixiangModel.ts`）：
+  1. **因果树悬浮图层修正**：`.shadow-fruit:hover, .shadow-fruit:focus-within` 抬升至 `z-index: 40`（`.shadow-fruit__bubble` `41`），彻底解决悬浮提示气泡被旁支果实压住的问题。
+  2. **三栏步骤卡片对齐墟境**：`.alchemy-tabs` 改为 `01/02/03` 编号 + `.alchemy-tab-kicker` + 圆角卡片与柔绿激活描边。
+  3. **主节点资料上移标题区**：将「主节点资料」（种族/职业/实龄/层级/等级/身量/五维/资源）渲染为 `.sx-person-snapshot--header` 置于标题与身份下方、分页切换条上方。
+  4. **人物细节去重**：取消「档案」分页右侧重复的 `.sx-person-sidebar`，「档案」专注生平/登神/技能/随身物品与摘录，人物细节（「初见与行踪」「行事与喜好」「相貌与装束」「关键关系」）仅保留在第三个分页按钮处。
+  5. **关键关系排版对齐**：补充 `.sx-person-relations`（`13px` / `line-height: 1.65`）消除列表与正文/其他栏目的字体字号差异。
+  6. **技能/物品必出与品质色彩背景美化**：提示词不再允许低层人物省略技能与随身物品（1–4 项，低层写手艺专长与日常工具）；`<char_info>` 导出同步按角色管理库规范输出 `技能` 与 `装备`；`.sx-person-entry[data-quality]` 为七档品质与 `uncommon`/`legendary`/`mythic` 别名提供渐变底色、描边与标题着色。
+
+## 2026-11-25 · 独立 API 默认启用 SSE 流式输出（`stream: true`）与工作台开关（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 解决慢思考/重模型（如 `gemini-4-hydrogen`）因固定 `stream: false` 导致 120s 中转站/CDN 静默断流报错：
+  - **默认流式协议 & SSE 解析加固**（`src/runtime/tavernRuntimeAdapter.ts` / `src/runtime/tavernGeneration.ts` / `src/runtime/contracts.ts`）：`requestCustomChatCompletion` 默认发 `stream: true` 并改用增量流读取；`parseBackendResponse` + `extractApiError` 支持 SSE 事件数组内的 `error` 识别与纯心跳/空 `[DONE]` SSE 判空；`extractStreamingSequence` 兼容跳过思考块（`reasoning_content`）、空保活 `delta` 及尾随无 `choices` 的 `usage` 包，避免误丢已接收的 JSON 分片。
+  - **工作台 API 设置开关**（`src/runtime/workbenchSettings.ts` / `src/ui/settingsWorkbench.ts` / `src/ui/settingsWorkbench.css`）：新增 `customApiStream` 配置项（默认 `true`），并在工作台「API调用」顶部卡片增加「流式输出（SSE）」切换开关。
+
+## 2026-11-25 · 事相博物馆全面一次跑通加固：来源尾部解析、非严格 Schema 与兜底自愈（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 参照传记/墟境/家族谱/炼金怪物四模块彻底对齐容错体系（`src/alchemy/shixiangModel.ts` / `src/alchemy/shixiangService.ts`）：
+  - **JSON 与非严格 Schema**：`parseModelJson` 改用共享 `parseSingleJsonObject`（先剥除 `<think>`），无视模型前言、尾注与单/双引号包裹；`shixiangModel.ts` 全量 schema 由 `z.strictObject` 转为 `z.object` 静默忽略无害附加键，放宽背景/性格/ID 上限，支持对象化字符串数组、`era + start/end` 自动前置拼接、地名分隔符归一（`·/•/>/＞//`→`-`）、字符串技能/装备转对象、同卡合并与数值字段强制转数。
+  - **世界书来源自愈与软降级**：`reconcileWorldClaimsAndRefs` 统一纳管 `入选史料：`、`人物世界设定：`、`事相世界设定：`、`证据定位：` 四类来源，经 `canonicalTaskSourceId` 与唯一尾缀 ID 解析（自动把 `worldbook:命定之诗与黄昏之歌v4.3:122` 对齐到实际白名单版本号），彻底未知出处降级移入 `doc.uncertainties`（`待核实（本轮未附对应原文出处）：…`）而不拒收整炉，并静默过滤 `annals.evidenceRefs` 越界引用。
+  - **联动字段自愈与软篇幅边界**：`reconcileFusionCards` 按唯一卡名/规范名映射 `cardId`；`reconcileHookAndPersonAnchors` 自动对齐 `hook` 时地与缺失/跨死后的 `dossier.anchorId`，自动剥除 `ascension.name` 误带 `༺༻`，并对 ±1..2 的五维 `allocated` 偏差自动微调齐平（>2 仍拒收并给出公式诊断）；`change`（≤64）、`intro`（≤80）、`identity`（≤72）、`encounter`（≤140）与 `background`（≥60）放宽为软篇幅保护。
+  - **地点自愈、第 3 层政区与时间跨度兼容**（`src/alchemy/context.ts` / `src/alchemy/shixiangEnrichment.ts` / `src/alchemy/shixiangModel.ts` / `src/alchemy/shixiangService.ts`）：`openPolities` 开放至第 2～3 层并优先带出本炉种子地点，扩大 `anchors.places` 至 64 条且从`世界设定`同步引用地理；`resolveAnnalPlace` 支持省略大陆前缀的子路径自动补全（如 `索伦蒂斯王国-银帆城` → `阿斯塔利亚大陆-...-索伦蒂斯王国-银帆城`）以及对齐 `anchoring.ts` 的本轮史料/设定原文地名兜底（继续拦截纯虚构大区）；年表相邻阶段允许前一条时间跨度与下一条事件起年重叠、兼容 `约`/`至今`/`period` 缺省、`lifeTier` 从 `level` 或阶位别名归一、`abilities`/`gear` 别名键与默认品质兼容、`ritual`/`proverb`/`creature` 数组安全默认空列表。
+- 验证：见下方最新验证结果；尚未重新打包与真实酒馆验收。
+
+## 2026-11-25 · 事相年表校验/归一化修复 + 共享检索引擎接入 + 八大类共用丰化引擎（SOURCE/TEST-VERIFIED / ST-PENDING）
+
+- 一次过校验与自愈修复（`src/alchemy/shixiangModel.ts` / `src/alchemy/shixiangService.ts` / `src/alchemy/shixiangPrompts.ts` / `src/alchemy/cards.ts`）：
+  - 新增 `normalizeShixiangModelOutput` 无损归一化（中英文/蛇形 `stage` 别名映射、`[""]` 空占位符清理、`null` 可选段清理、字符串 `level` 转整数、缺失 `era` 从 `start` 提取及 `>= 3` 节点可安全补缺 `stage`）。
+  - 放宽 `AlchemyCardSchema.sourceKey`（256→2048）与 `AlchemySourceBindingSchema.biography.key`（256→2048）等长键上限，解决长角色名/聊天 ID 导致炼金失败原地重试 `cardsSnapshot` 报 `sourceKey too_big` 的阻塞。
+  - `validateShixiangHistory` 正式开放人物在世终结（`last-record`）与先转折后成长顺序（只要终点前同时包含 `development` 与 `turning-point`），同时拒绝在世人物附带死后 `legacy` 与单节点残表；报错内嵌当前各行 `stage` 与修复指导。
+  - `ShixiangService.forge()` 格式化 Zod 结构报错，支持最多 2 轮有界递进修复，并将 `证据定位：` 注入提示词 `evidenceBrief`。
+- 共享检索引擎与八类共用丰化管线（`src/alchemy/shixiangEnrichment.ts` / `src/alchemy/context.ts` / `src/entry.ts` / `src/ui/alchemyWorkbench.ts`）：
+  - `entry.ts` 接入工作台主 `retrievalShadow` 与 `ensureBaselineTime`，`assembleAlchemyContext` 输出检索引擎计算后的 `证据定位`（人物时间窗、可用证据段落、事件锚点句柄）。
+  - 抽出 `shixiangEnrichment.ts` 作为八大类共有丰化引擎：`extractFormWorldbookRules` 按大类抽取对应世界书土壤（非人物分支隔离 `[角色]`）；`expandShixiangStage` 全大类共享开放舞台多跳扩召回与前两层主干地理；`FORM_RHYTHM_GROUPS` / `NON_PERSON_STORY_SCAFFOLDS` 给齐物品/民俗/仪式/信仰/俗语/生物/地点多切面演化节律；全大类支持 `uniqueReason` 模型字段、校验提示与阅读器横幅展示。
+- 验证：`pnpm typecheck` 0 错误，全量测试 `1452/1452` 通过；尚未打包，未在真实酒馆模型端运行一次跑通验收。
+
+## 2026-11-25 · 因果炼金与事相博物馆 UI 精准对齐墟境 + 因果树/因果卡还原（SOURCE/TEST/HEADLESS-PREVIEW-VERIFIED / ST-PENDING）
+
+- 布局与色系精准对齐墟境：重写 `src/ui/alchemyV2.css` 与 `src/ui/alchemyWorkbench.ts` 主体外壳，直接继承 `appearance.ts` 注入的 `--archive-*` 淡紫灰令牌、字体变量（`--font-ui` / `--font-reading` / `--font-prose`）及 `ruinWorkbench.css` 末段 `--editor-*` 语法（`.ruin-app` 外框、`.ruin-page-head` 网纹顶栏、`320px` 左侧淡紫轨道 `.section.form-section` + `.parameter-heading` 分隔线、右侧 `.timeline-panel` 主舞台、`.generate-button` 柔紫主按钮与 `.geo-modes` 分段切换）。
+- 因果之树完整修回：从 `v0.14.49` 基准取回并适配 `shadowTree.ts` 实际使用的 `.shadow-tree__leaf` / `.shadow-tree__tree` / `.shadow-tree__labels` / `.shadow-fruit` / `.shadow-fruit__art` / `.shadow-fruit__bubble` 与明暗图切换（`.is-light` / `.is-dark`），彻底消除果实原生图溢出与双树叠图。
+- 因果卡与博物馆：按原版三屏设计与 7 类配色（`人物 / 言语 / 行动 / 物件 / 关系 / 地点 / 骨架`）还原 `.alchemy-card-showcase`、`.hand-thumb` 与居中详情卡 `.card-reader-card`；博物馆维持八类独立线稿 SVG + 世界书七档品质色；人物档案卡保持与墟境纸面统一的浅色底卡。
+- 验证：`pnpm typecheck` 0 错误；全量测试 `1448/1448` 通过（含 `tests/alchemy-ui.test.ts` 新增断言）；并使用本地无头 Edge 实际渲染检查了因果之树、归一之台、博物馆、浅色人物档案卡及因果卡弹窗截图（未打包，未做真实酒馆 iframe 验收）。
+
 ## 2026-10-22 · 0.14.50 打包（树定型 + 三项修复）
 
 - 树：确认 src 即「舒展版」（根盘外扩、干宽 19.5·(1-t)^1.45+4.4、半弧冠、刻线羽叶）；v1–v10 原型全部留在 prototype/shadow-tree，未进构建
@@ -1626,3 +1700,248 @@ P1-1 不包含：产物局部失效、交叉重基线、模型 canon-reconcile�
 - 第一轮建立四份现行权威文档，将 18 份历史蓝图和交接资料移入 `docs/archive/`。
 - 第二轮把旧 BP01—BP05、旧总设计/索引和五份已实施模块任务书移入可恢复隔离备份 `_backup_blueprints_20260823/`；关键设计原稿、迁移交接和风险审计继续留在 `docs/archive/`。
 - 本文件只保留当前事实、证据、缺口和下一道门；精简前的完整时间线保存在历史快照中。
+
+## 2026-11-18 事相博物馆施工：第一段（清点与骨架）真实进度
+
+- 已读 `docs/DS-因果炼金与事相博物馆施工手册.md` 全文；核对 `prototype/alchemy-shixiang/index.html` 的 `#hand`、`#forge`、`#museum-tabs`、`[data-exhibit]` 入口；核对 `坩埚美化包.json` 为 14 条日历/手账/开局正则，未导入、未执行；核对 `replaceMessageVariables` 仍为可选宿主能力，未有真实酒馆结算证据。
+- 新增 `src/alchemy/shixiangRecipe.ts`：八类形态、七类映射、三档 FP（100/300/900）、层级 1—7、普通档偏移与唯一混入同一张可见分布、形态 80/20、抽取与唯一 `powerGrade` 映射。
+- 新增 `tests/shixiang-recipe.test.ts`：8 项测试覆盖 2+2+1+1、全物件、第一/第四/第六/第七层、唯一混表、边界随机数、手牌上下限与中文层级解析。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1421 通过、0 失败（含既有回归）。
+- 未完成：八类 dossier schema、§6 生成提示与修复、事相/操作持久化、归一之台投放框、博物馆真实展柜、墟境参考、真实宿主与真实 FP。未运行生产构建、打包、安装、上传或 Git 操作；没有用户验收。
+- 下一道门：第二段——八类输出合同、卡作用对应、来源与时地核查、假生成器与模拟支付闭环。
+
+### 2026-11-18 事相施工：第二段（生成合同与离线骨架）
+
+- 新增 `src/alchemy/shixiangModel.ts`：八类 dossier 独立 schema、公共契约、年表 ID/钩子引用/fusion 卡 ID 校验，控制字段 `form/quality/powerGrade/price` 只能由程序提供。
+- 新增 `src/alchemy/shixiangPrompts.ts`：§6.2 总提示、§6.3 八段分支、§6.5 修复段、按 form 选择 schema 的 `buildShixiangPrompt`；卡片与世界书摘录分节序列化。
+- 新增 `src/alchemy/shixiangSettlement.ts`：先成品后钱包、回执优先、余额不足不动钱、回执不明进入待核验且不自动重扣；内存钱包。
+- 新增 `src/alchemy/shixiangRepository.ts`：`shixiang` 与 `shixiang-operation` 两种独立记录，IndexedDB 与内存实现；未接入工作台 API/UI。
+- 新增 `tests/shixiang-model.test.ts`：八类 schema、钩子/年表校验、提示拼装、模拟结算四条路径。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1423 通过，仅热检索性能预算抖动失败（既有问题）。
+- 未完成：controller/API 编排、真实模型调用与修复轮、归一之台投放框、博物馆展柜与八类阅读页、墟境参考、真实宿主与真实 FP。未构建、未打包、未安装、未上传、未 Git 操作。
+
+### 2026-11-18 事相施工：第二段（服务闭环）
+
+- 新增 `src/alchemy/shixiangService.ts`：报价（真实卡 + 层级 + 余额）、operationId 冻结、同炉读回不重抽、生成、八类 schema 解析、一次 repair、fusion 每卡校验、待结算展品、可选钱包结算与付款后入馆。
+- 新增 `tests/shixiang-service.test.ts`：报价拒绝重复/跨聊天卡、生成冻结、付款后读回不重抽重扣、缺卡作用失败不扣费。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1427 通过，仅热检索性能预算抖动失败。
+- 未完成：AlchemyWorkbenchApi 接线、真实宿主钱包适配、归一之台投放框、博物馆、墟境参考；未构建/打包/安装/上传/Git。
+
+### 2026-11-18 事相施工：第三段（API 与界面骨架）
+
+- `AlchemyWorkbenchApi` 新增 `quoteShixiang/forgeShixiang/listShixiangExhibits/deleteShixiangExhibit`；`AlchemyController` 用同一生成器与绑定层构造 `ShixiangService`；`entry.ts` 注入 `IndexedDbShixiangRepository`。
+- 归一之台新增本炉事相面板：投入档 100/300/900、至少 2 张校验、炼成按钮；生成后提示标题/价格/形态/待结算状态。
+- 事相博物馆改为读取真实 `shixiang` 记录，只显示 `paid` 藏品；品质边框按 §8 六档色与唯一试行色。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1427 通过，仅热检索性能预算抖动失败。
+- 未完成：报价与概率摘要未常显（仅生成时取报价）；真实钱包适配未接，因此无付款回执的藏品保持待结算、不入馆；八类阅读页/年表/线索、墟境参考未接；未真实宿主验证、未构建/打包/Git。
+
+### 2026-11-18 事相施工：第四段（报价与阅读页）
+
+- 归一之台常显报价：生命层级、价格、余额、前三形态概率，展开后显示八类分布与品质概率；手牌/档位变化重新取报价。
+- 博物馆展柜改为真实已付款藏品；点击打开阅读页，包含标题/大类/子类/品质/简介、历史正文、年表、主线索、档案字段、卡片作用与世界设定依据。
+- 品质边框沿用 §8 六档色与唯一双线色。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1427 通过，仅热检索性能预算抖动失败。
+- 未完成：付款回执/真实钱包仍未接，藏品保持待结算；八类专属构图未分别实现（当前为同一阅读骨架）；墟境参考未接；未真实宿主、截图、构建/打包/Git。
+
+### 2026-11-18 事相施工：第五段（墟境参考存储）
+
+- `src/storage/ruinReferences.ts` 新增独立 `RuinShixiangReference` 与 `readShixiang/writeShixiang`；人物、传记、事相三组选择分开存储，任一写入保留其余两组；旧记录缺字段读空。
+- 去重键为 `exhibitId:nodeId`，缺失节点不写入；内存与 IndexedDB 实现同合同。
+- `tests/shixiang-reference.test.ts`：2 项通过，验证互不清除与去重。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1429 通过，仅热检索性能预算抖动失败。
+- 未完成：博物馆「作为墟境参考」按钮、入口串行、生成时读取参考摘要、`RuinGenerationInput` 冻结字段与提示注入均未接；真实宿主未验证。
+
+### 2026-11-18 事相施工：第六段（博物馆到墟境参考）
+
+- `AlchemyWorkbenchApi` 新增 `listShixiangReferences/selectShixiangReference/removeShixiangReference`；控制器校验藏品必须已付款入馆，按 `exhibitId + 钩子节点` 生成参考，写入既有 `ruinReferences` 记录并保留人物/传记字段。
+- 博物馆阅读页新增「作为墟境参考／移出墟境参考」；选择状态读取真实存储，不发送生成、不扣 FP。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1429 通过，仅热检索性能预算抖动失败。
+- 未完成：墟境生成请求尚未读取该参考，`RuinGenerationInput`、冻结快照、检索与提示注入均未接；墟境参考区 UI 未显示事相行；无真实宿主证据。
+
+### 2026-11-18 事相施工：第七段（参考进入生成输入）
+
+- `RuinGenerationInputSchema` 新增可选 `selectedShixiang`（最多 3 条）；入口 `generateRuin` 从 `ruinReferences.readShixiang` 读取并由 `generateFromPanel` 一并冻结。
+- `buildRuinTaskSpine` 增加 `selectedShixiang` 的标题/大类/子类/节点/纪元/地点/钩子；规划与展开共用同一输入。
+- 博物馆阅读页新增参考选择/移出，状态写真实 `ruinReferences`。
+- 修正 `ruin-panel-access` 测试桩，补参考仓库与命名空间；全量回归恢复。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1430 通过、0 失败。
+- 未完成：墟境参考区 UI 未列事相行；参考摘要尚未单独成段注入提示；真实宿主、真实钱包、八类专属版式、截图与验收未做。
+
+### 2026-11-18 事相施工：第八段（参考提示独立成段与收口）
+
+- `src/prompts/ruin.ts` 新增 `<SELECTED_SHIXIANG_REFERENCE>`：只在玩家已选且发起本次墟境生成时出现，明确参考不是世界书事实、不是已发生剧情，冲突时说明并收窄，不自动给予藏品/属性/收益/契约。
+- 该段接入 planning 与 expansion 两个提示，`selectedShixiang` 同时保留在 task spine。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1429 通过、1 失败（既有热检索性能预算抖动，非本次改动）。
+- 仍未完成：墟境参考区未列事相行；真实钱包/付款回执未接，藏品只待结算；八类专属版式未分别实现；真实酒馆、真实模型、真实 FP、截图、验收未做；未构建/打包/安装/上传/Git。
+
+### 2026-11-18 事相施工：第九段（墟境参考区 UI）
+
+- `facade/workbenchClient/entry` 新增 `listRuinShixiangReferences/removeRuinShixiangReference`；删除沿用既有参考串行边界，通知炼金与墟境视图。
+- 墟境编辑器新增「重点参考事相（可选）」token 行：显示藏品名、钩子 title、可移除；旧客户端缺少新方法时按空列表兼容，不打断旧参考刷新。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1429 通过，仅既有热检索性能预算抖动失败。
+- 未完成：真实钱包/付款回执、八类专属阅读版式、真实宿主/模型/FP/截图/验收；未构建/打包/安装/上传/Git。
+
+### 2026-11-18 事相施工：第十段（八类档案阅读结构）
+
+- 阅读页新增按 `form` 分支的档案结构：人物身份/片刻/关系/能力/装备/行踪；物品形制/用途/效果/版本/流通；民俗做法/参与者/时机/变体；仪式目的/器具/消耗/有序步骤/失败；信仰信条/实践/分派/争议；俗语原句/含义/对象/语气/用法；生物辨认/栖息/行为/种群/危险；地点地理/进入/区段/政体/残存区。
+- 八类使用不同 CSS 网格：人物/信仰/生物/地点双列，物品/仪式/俗语单列，窄屏单列；俗语原句独立大字。
+- 年表、钩子、来由与世界设定依据仍统一保留。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1429 通过，仅热检索性能预算抖动失败。
+- 未完成：真实钱包/回执、真实宿主/模型/FP、截图与验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十一段（真实钱包能力门）
+
+- 新增 `src/alchemy/shixiangWalletBoundary.ts`：检查指定楼层变量写/读与回执、互斥能力；当前结论为**不可用**，原因是缺少可验证回执与跨窗口互斥，正式装配不注入钱包，藏品保持待结算。
+- `UnavailableShixiangWallet` 拒绝真实读写并给出具体原因；`SimulatedShixiangWallet` 只用于隔离测试，重复 debit 返回同一回执。
+- `tests/shixiang-wallet-boundary.test.ts`：2 项通过，覆盖能力门与模拟幂等。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1431 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主回执/回滚/分支/并发验证；未经隔离验收不启用真实 FP；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十二段（参考链验证）
+
+- 入口测试补断言：`generateRuin` 确实把 `ruinReferences.readShixiang` 的结果放进 `generateFromPanel` 输入，非空引用不会在入口被丢掉。
+- 新增提示测试：`<SELECTED_SHIXIANG_REFERENCE>` 在规划与扩写各出现一次，含标题、钩子与“不得自动给予藏品”边界；无选择时该段不出现。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1432 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/回执/截图/用户验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十三段（藏品删除与参考清理）
+
+- `deleteShixiangExhibit` 在删除已入馆藏品后，同步移除 `ruinReferences` 中同一藏品的墟境参考，避免留下失效选择。
+- 博物馆阅读页新增「删除藏品」，确认后调用删除 API，并刷新展柜与参考状态。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1432 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十四段（同炉重试与失效参考）
+
+- 归一之台把手牌/档位绑定到稳定 `operationId`：同炉失败重试沿用已冻结抽取，付款成功后才换下一炉；手牌或档位变化才重置。
+- 本炉面板显示待结算件；没有真实钱包时不伪装入馆。
+- `listShixiangReferences` 校验藏品仍为 paid 且节点存在，失效参考自动清理后再返回。
+- 新增测试：同 operationId 首次失败、第二次成功时 draw 完全一致，不重抽。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1433 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十五段（fusion 缺失走一次修复）
+
+- 生成结果校验改为“解析 + 每卡 fusion”同一轮；缺卡作用不再直接失败，而是进入一次受限 repair，仍缺才失败且不扣费。
+- 测试从“缺卡直接失败”更新为“一次 repair 修好后正常付款”，并在无钱包路径保持待结算。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1433 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十六段（博物馆八类筛选）
+
+- 事相博物馆新增“全部 + 八类”筛选，保留真实 `paid` 藏品计数；筛选只改变展柜，不删数据、不改参考、不触发模型。
+- 切换筛选时关闭当前阅读页，避免旧详情与新列表错位；空分类显示明确空态。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过、0 失败（本次热检索性能测试未抖动）。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十七段（本地收口审计）
+
+- 全量回归：`pnpm typecheck` 通过；`pnpm test` **1434 通过、0 失败**。
+- 本地交付模块：`shixiangRecipe/Model/Prompts/Settlement/Repository/Service/WalletBoundary` 与 5 个专项测试文件。
+- 本地已验证：三档与唯一混表、八类 schema、每卡 fusion 一次修复、同炉重试不重抽、内存/IndexedDB 参考隔离、参考进入生成输入与提示段、博物馆八类筛选、删除藏品清理参考。
+- 明确未验证：真实酒馆事件、真实模型产出质量、真实 FP 扣费/回执/回滚/并发、真实 iframe 响应式与截图、用户审美验收。
+- 明确未授权执行：生产构建、打包、安装、上载、Git 操作、真实钱包启用；真实 FP 保持关闭。
+- 目标仍 active；不把本地测试写成真机或用户验收。
+
+### 2026-11-18 事相施工：第十八段（上限与参考数量收口）
+
+- 归一之台在 UI 层执行 8 张上限：满 8 张时未投入卡禁用并给出原因，拖入同样拒绝；不再只靠后端报价报错。
+- 墟境参考最多 3 条：新增选择超过 3 条时拒绝并提示；读取时对旧数据截到 3 条并写回，避免生成 schema 校验才失败。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过、0 失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第十九段（阅读页来由完整化）
+
+- 阅读页来由区补 `uncertainties` 与可选 `extraSections`；补充档案按 `details` 折叠，不占据首屏。
+- 阅读外壳继承品质框色（六档 + 唯一双线），与展柜保持一致。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过、0 失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第二十段（阅读页键盘与焦点）
+
+- 打开藏品记录开卡按钮，焦点进入阅读页关闭按钮；Escape 与关闭按钮均关闭并回到原触发控件。
+- 删除藏品时清空当前阅读与触发引用，不把焦点还给已移除节点。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过、0 失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第二十一段（八类提示分支回归）
+
+- 新增测试逐个构造八类 `buildShixiangPrompt`：只出现当前大类分支，其他七类不装配；统一包含 dossier 形状与当前卡。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/回执/截图/验收；未构建/打包/Git。
+
+### 2026-11-18 事相施工：第二十二段（最终本地审计）
+
+- `pnpm typecheck` 通过。
+- `pnpm test`：1434 个功能测试通过；既有“合成规模冷索引/热检索性能预算”测试在本机连续失败（p95 超 100ms），单跑同样失败，不属于本次事相改动路径。
+- 事相本地范围（配方/报价、生成合同、存储、服务、投放框、博物馆、八类阅读、墟境参考、上限、删除/失效清理）已完成并记录。
+- 未验证：真实酒馆、真实模型、真实 FP/回执/回滚/并发、真实截图与用户验收；未构建/打包/安装/上传/Git。
+- 由于既有性能门未过、真实宿主未验，本轮不把目标标为 complete。
+
+### 2026-11-18 事相施工：第二十三段（回归收口）
+
+- 并行全量时既有热检索性能测试会因负载抖动超 100ms；单项重跑通过。
+- 为取得稳定证据，使用串行测试：`node --import ./tests/webp-register.mjs --test --test-concurrency=1 tests/*.test.ts`。
+- 结果：`tests 1435 / pass 1435 / fail 0`；`pnpm typecheck` 通过。
+- 本地目标范围（配方报价、生成合同/服务、独立存储、模拟结算、钱包能力边界、投放框、博物馆八类阅读、墟境参考、上限与失效清理、回归）已完成。
+- 仍不宣称：真实酒馆、真实模型、真实 FP/回执/回滚/并发、真实截图与用户验收；未构建/打包/安装/上传/Git。
+
+### 2026-11-18 事相施工：第二十四段（点击分发修复）
+
+- 现象：归一之台低/中/高 FP 按钮点击无反应。
+- 原因：`data-forge-price` 未进入根点击分发；同一批漏掉的还有博物馆大类筛选、藏品打开/关闭、参考选择/移除、删除藏品。
+- 修复：在根 click 分发中补齐 `forgePrice/museumForm/shixiangOpen/shixiangClose/shixiangReference/shixiangDelete` 六类入口，空值属性用 `hasAttribute`。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1434 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/钱包/截图/验收；未构建打包前未宣称修复已实机验证。
+
+### 2026-11-18 事相施工：第二十五段（状态灯与提示类型）
+
+- `forgeShixiang` 改为走 `exclusive('炼成事相')`：开始发 running，成功发 success，失败/异常发 error；悬浮球不再卡在运行态。
+- 修复 dossier 形状提示：此前所有字段都写成字符串占位，`effects/steps/versions/habitats` 等数组字段会诱导模型输出错误类型；现按字段输出数组/对象/字符串真实占位。
+- 新增测试：物品 effects、仪式 steps、生物 habitats、人物 relationships 的 JSON 形状提示类型正确。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1435 通过，仅热检索性能预算抖动失败。
+- 未完成：真实宿主/模型/钱包/截图/验收；未构建后实机验证。
+
+### 2026-11-19 事相施工：第二十六段（取消事相 FP）
+
+- 事相生成改为免费：移除价格档 UI、报价中的价格/余额展示、钱包、待结算、付款回执链路；`shixiangSettlement.ts` 与 `shixiangWalletBoundary.ts` 及其测试已删除。
+- 保留形态/品质抽取与八类阅读；品质使用固定 mid 档分布作为免费基线；藏品状态改为 `ready`，博物馆与墟境参考接受 `ready|paid`。
+- 归一之台只显示“第 X 层 · 不消耗 FP”、形态/品质概率和“炼成事相（免费）”。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1433 通过、0 失败；已打包。
+- 旧事件链/怪物生成源码已核对存在（controller `craft`、event/monster prompts、死 UI `renderCraft/renderArchive`），本轮未删除业务；删除会同时影响旧卷宗入口与大量契约/测试，需单独迁移。未真实宿主/截图/验收。
+
+### 2026-11-19 修复：遣返演员污染与自动纪元地点冲突
+
+- 新增 `narrativeOnly`：构造蝴蝶 `castRequirementQuery` 与检索 actionQuery 前剥离 `<UpdateVariable>`、`<StatusPlaceHolderImpl/>`、`summary/options/appendix/tp`、HTML 注释；新闻/变量更新里的势力名不再进入演员识别。
+- 保留“玩家直接点名的组织 required”的既有行为，未全局降级非人物演员；避免破坏组织入戏测试。
+- 自动纪元提示新增：地点只作范围参考；地点在该纪元尚未建立时，按人物/事件选纪元，把地点视为前身/所在地区/后来名称，不因此返回 error。
+- 新增测试：`narrativeOnly` 清洗变量更新、状态栏、摘要、选项与注释。
+- 证据：`pnpm typecheck` 通过；`pnpm test` 1433 通过，仅既有热检索性能预算抖动失败。
+- 未完成：自动纪元 `error` 的一次无地点重试尚未实现；真实酒馆未验证；未打包。
+
+### 2026-11-20 事相施工：第二十七段（总体修正 + 人物）
+
+- 博物馆展柜移除 `intro` 长简介；卡片改为「短类别 + 人物 120×120 线描图标 + 名称 + 品质」，长名换行、品质固定底部；其他七类暂用统一工程占位图形。
+- 点开展柜不再把详情接在网格下方，改为独立 `sx-reader-screen`：返回展柜、纹章、类别/子类、姓名、品质、身份、主时地、档案/年表切换；Escape、返回和删除均回收焦点。
+- 人物档案按 01 文档排：展签、生平主栏；初见、性格与习惯、短资料、关键关系、行踪、能力/物件侧栏；角色资料折叠并以 `textContent` 呈现、可复制；归档依据折叠。
+- 人物年表改为「时间｜地点｜变化」三列表格，窄屏转带标签的纵向条目；探索线索与「作为墟境参考」紧随年表。
+- 对象字段不再 `JSON.stringify`：效果、版本、仪式步骤等数组对象逐字段显示名称/触发/作用/限制等；人物 profile 逐项显示。
+- 人物 schema 新增 `dossier.anchorId`、`disposition`、`profile{species,ageAtAnchor,lifeTier}`；新写入校验 anchorId 必须指向年表、annals 必须有 era/start/place、change≤48、identity≤48、encounter≤90、disposition≤80、intro≤52、history≤420。
+- `SHIXIANG_FORM_PROMPTS.人物` 按 01 §6 原文替换；`schemaHint` 增加人物字段与 annals 时地，并附人物专项限额。
+- 免费品质表新增 `buildFreeQualityDistribution`：第六层 0.5%、第七层 1% 唯一，不再固定中档导致唯一为零。
+- 顺手接了两个既有缺口：`readWorldBrief` 用本轮卡名/作用/标签走现有 `context` 检索；墟境参考补充 `start/change/action`，并进入生成提示与自动纪元输入。
+- 世界书来源白名单：从 `readWorldBrief` 的入选史料回执取 sourceId，worldClaims 引用未提供 ID 时拒绝并走一次修复。
+- 证据：`pnpm typecheck` 通过；串行全量 1437 通过、0 失败；已重建本地 v0.14.50 包，SHA-256 `86E61E3386CD369888412DD6C969205BA8764E9CF2F70BAAC0DA9E663CDCC848`。
+- 未完成：七类专属图标/版式、阅读器内独立字号控件、真实酒馆截图与模型样本验收。
+
+### 2026-11-25 事相施工：第二十八段（人物提示词与世界书上下文重构）
+
+- 上下文降噪与种族恢复（`src/alchemy/context.ts`）：用缩进区块提取 `summarizeRaceContent` 替代死板字段白名单，恢复世界书「翼民/精灵/矮人/兽族/血族」等完整种族设定；`trimPersonRuleContent` 裁掉技能/装备/数值/辅助/品质规则中与人物事相无关的战阵人数、位移格子、召唤物公式、资产面积与生产加减成段落；1–3 层级不再注入《登神长阶》。
+- 开放舞台与生活节律（`src/alchemy/context.ts`）：按本炉冻结 `random` 种子与 `selectRelevantContextSources` 关键词扫描，允许在不提及异族或外地的因果卡下开放 1 个世界书种族及关联风物进入 `入选史料`，并把世界书主干政体前两层放行至 `事相时地核验.places`；新增确定性 `PERSON_LIFE_RHYTHMS` 生活节律提示，避免生平单调复读。
+- 服务接线透传（`src/alchemy/shixiangService.ts`、`src/alchemy/controller.ts`、`src/entry.ts`）：`readWorldBrief` 与 `context` 透传可选 `shixiangDraw`（含 `characterTier`、`quality`、`random`），保证同炉重试时舞台与裁剪一致。
+- 人物提示词与 `schemaHint` 分层（`src/alchemy/shixiangPrompts.ts`）：
+  - 总提示明确“档案非玩家获得物（仅作墟境参考）”、禁止生涩照搬卡名/现代词（先翻译成当地生活意象，因果卡只占 1–2 个切面）、唯一品质（含第一层）必须极度特殊；
+  - 人物提示按 `characterTier` 动态装配（1–3 层不带登神长阶与 `stats` 模板诱导；4–6 层按对应层级写积累与代价；7 层区分新晋神明与巅峰神国），融入世界书《角色命名指导》与反套路多截面长传节奏（700–1100 字）；移除过时的 `"price":0` 与非唯一 `uniqueReason` 占位。
+- 文档口径对齐（`docs/DS-事相博物馆/01-人物.md`）：统一 §5、§6 早期残余的 180–320/420 字口径到 700–1100 字（上限 1400 字）。
+- 验证：`pnpm typecheck` 通过；串行全量 `node --import ./tests/webp-register.mjs --test --test-concurrency=1 tests/*.test.ts` **1447 通过、0 失败**（含新增种族缩进提取、规则裁剪、开放政体、层级/唯一提示词与 `readWorldBrief` 透传测试）。
+- 未完成：本轮尚未重新打包（`pnpm package:release`）；真实酒馆与真实模型的人物生成质量（生平多样性、去照搬与翼民/古领地表现）仍待实机实测。

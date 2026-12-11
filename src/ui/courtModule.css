@@ -52,21 +52,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .archive-card { padding: 24px; border-top: 2px solid var(--archive-gold); }
 .archive-card h3 { font-size: 20px; font-weight: 400; }
 .datum, .runtime-detail { font-size: 15px; }
-.reference-group {
-  padding: 24px;
-  background: var(--archive-surface);
-  border: 1px solid var(--archive-line);
-  border-top: 2px solid var(--archive-gold);
-}
-.reference-group--history { border-top-color: #8c98b9; }
-.reference-group--experience { display: block; border-top-color: #a287b9; }
-.reference-group h3 { font: 400 18px/1.4 var(--serif); }
-.reference-group .field-label { font-size: 15px; }
-.reference-group .hint { font-size: 13px; }
-.butterfly-console .reference-group h3 { font-weight: 400; font-size: 18px; }
-.butterfly-console .reference-group .field strong { font-size: 15px; }
-.butterfly-console .reference-group input:not([type=range]),
-.butterfly-console .reference-group select { font-size: 15px; }
 .workbench :is(h1, h2, h3, h4), .settings :is(h1, h2, h3, h4),
 .genealogy-app :is(h1, h2, h3, h4), .ruin-app :is(h1, h2, h3, h4) {
   font-family: var(--serif);
@@ -89,9 +74,217 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 @media (max-width: 1000px) {
   .court-font-controls { grid-template-columns: 1fr; }
-  .butterfly-reference-grid { grid-template-columns: 1fr; }
-  .reference-group--experience { grid-column: auto; }
 }
 @media (max-width: 600px) {
-  .reference-group, .archive-card { padding: 20px; }
+  .archive-card { padding: 20px; }
+}
+
+/* 共享探索线索卡（事相 / 传记 / 谱系 / 墟境复用） */
+.eyon-clue-card {
+  --clue-bg: var(--editor-paper-strong, var(--surface, var(--archive-surface, #f5f1f2)));
+  --clue-soft: var(--editor-paper, var(--surface-2, var(--surface-soft, var(--archive-surface-soft, #ebe5e8))));
+  --clue-line: var(--editor-line, var(--line, var(--archive-line, rgba(90, 74, 102, 0.2))));
+  --clue-ink: var(--editor-ink, var(--text, var(--ink, var(--court-ink, #2f2932))));
+  --clue-muted: var(--editor-ink-soft, var(--muted, var(--court-muted, #756d78)));
+  --clue-accent: var(--editor-teal, var(--teal, #3c8a82));
+  --clue-gold: var(--sx-grade-gold, var(--gold, var(--archive-gold, #9b825f)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 15px 17px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--clue-accent) 34%, var(--clue-line));
+  border-top: 2.5px solid color-mix(in srgb, var(--clue-accent) 72%, var(--clue-line));
+  background: var(--clue-bg);
+  color: var(--clue-ink);
+  font-family: var(--sans);
+}
+.eyon-clue-card.is-compact {
+  margin-top: 10px;
+  padding: 12px 13px;
+  gap: 8px;
+}
+.codex-spread .eyon-clue-card {
+  --clue-bg: rgba(255, 250, 242, 0.72);
+  --clue-soft: rgba(232, 220, 200, 0.45);
+  --clue-line: rgba(67, 54, 71, 0.22);
+  --clue-ink: var(--paper-text, #403441);
+  --clue-muted: color-mix(in srgb, var(--paper-text, #403441) 74%, transparent);
+  --clue-accent: #247d82;
+}
+.eyon-clue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.eyon-clue-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.eyon-clue-kicker {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--clue-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--clue-accent) 34%, transparent);
+  color: var(--clue-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.eyon-clue-target {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--clue-line);
+  background: var(--clue-soft);
+  color: var(--clue-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.eyon-clue-loc {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--clue-gold) 36%, var(--clue-line));
+  background: color-mix(in srgb, var(--clue-gold) 10%, var(--clue-soft));
+  color: var(--clue-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.eyon-clue-loc.is-link {
+  cursor: pointer;
+  color: var(--clue-ink);
+}
+.eyon-clue-loc.is-link:hover {
+  border-color: var(--clue-accent);
+  color: var(--clue-accent);
+}
+.eyon-clue-title {
+  margin: 0 !important;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--clue-ink);
+}
+.eyon-clue-label {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--clue-muted);
+}
+.eyon-clue-gap {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--clue-line);
+  border-left: 3px solid color-mix(in srgb, var(--clue-accent) 75%, var(--clue-line));
+  background: var(--clue-soft);
+}
+.eyon-clue-gap .eyon-clue-label {
+  color: var(--clue-accent);
+}
+.eyon-clue-gap p,
+.eyon-clue-stake p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--clue-ink);
+}
+.eyon-clue-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.eyon-clue-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.eyon-clue-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--clue-line);
+  background: var(--clue-soft);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--clue-ink);
+}
+.eyon-clue-step-kind {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--clue-accent) 13%, var(--clue-bg));
+  border: 1px solid color-mix(in srgb, var(--clue-accent) 28%, var(--clue-line));
+  color: var(--clue-accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.eyon-clue-step-kind[data-kind="踏勘"] {
+  background: color-mix(in srgb, var(--clue-gold) 14%, var(--clue-bg));
+  border-color: color-mix(in srgb, var(--clue-gold) 36%, var(--clue-line));
+  color: var(--clue-gold);
+}
+.eyon-clue-stake {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px dashed var(--clue-line);
+  background: color-mix(in srgb, var(--clue-soft) 55%, transparent);
+}
+.eyon-clue-stake p {
+  font-size: 12.5px;
+  color: var(--clue-muted);
+}
+.eyon-clue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.eyon-clue-actions button {
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eyon-clue-actions .quiet-button {
+  border: 1px solid var(--clue-line);
+  background: var(--clue-soft);
+  color: var(--clue-ink);
+}
+.eyon-clue-actions .quiet-button.is-active {
+  border-color: var(--clue-accent);
+  color: var(--clue-accent);
+}
+.eyon-clue-actions .primary-button {
+  border: 1px solid color-mix(in srgb, var(--clue-accent) 60%, var(--clue-line));
+  background: color-mix(in srgb, var(--clue-accent) 16%, var(--clue-bg));
+  color: var(--clue-ink);
+}
+.eyon-clue-actions .primary-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--clue-accent) 24%, var(--clue-bg));
+}
+.eyon-clue-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (max-width: 760px) {
+  .eyon-clue-actions button {
+    min-height: 44px;
+    flex: 1 1 auto;
+  }
 }

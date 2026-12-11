@@ -16,6 +16,13 @@ import {
 import type { GenerationSettingsProvider } from './tavernGeneration.ts';
 import { ButterflyReferencesSchema, type ButterflyReferences } from '../core/creativeReferences.ts';
 import { requireCustomApiBaseUrl } from './customApiCredentials.ts';
+import {
+  DEFAULT_PROSE_TRANSLATION_ENABLED,
+  isProseTranslationModuleDefaultEnabled,
+  ProseTranslationSettingsSchema,
+  type ProseTranslationModule,
+} from './proseTranslationSettings.ts';
+import { DEFAULT_INPUT_ESCAPE, InputEscapeSettingsSchema, type InputEscapeSettings } from './inputEscape.ts';
 
 const emptyGenerationSettings = (): GenerationSettings => ({
   apiurl: '',
@@ -32,6 +39,7 @@ const TaskSettingsSchema = z.object({
   biography: GenerationSettingsSchema.default(emptyGenerationSettings),
   butterfly: GenerationSettingsSchema.default(emptyGenerationSettings),
   alchemy: GenerationSettingsSchema.optional(),
+  translation: GenerationSettingsSchema.optional(),
 });
 
 const AppearanceSettingsSchema = z.object({
@@ -47,6 +55,7 @@ const AppearanceSettingsSchema = z.object({
 
 const RuinPreferencesSchema = z.object({
   candidateCount: z.number().int().min(3).max(5).default(3),
+  autoExpandCandidates: z.boolean().optional(),
 });
 
 const RetrievalSettingsSchema = z.object({
@@ -68,6 +77,7 @@ export const GENERATION_TASK_TYPES = [
 ] as const;
 
 export type GenerationTaskType = typeof GENERATION_TASK_TYPES[number];
+export type GenerationApiModule = GenerationTaskType | 'translation';
 
 const RetrySettingsSchema = z.object({
   genealogy: z.number().int().min(0).max(5).default(2),
@@ -75,6 +85,7 @@ const RetrySettingsSchema = z.object({
   biography: z.number().int().min(0).max(5).default(2),
   butterfly: z.number().int().min(0).max(5).default(2),
   alchemy: z.number().int().min(0).max(5).optional(),
+  translation: z.number().int().min(0).max(5).optional(),
 });
 
 const ErrorLogEntrySchema = z.object({
@@ -89,10 +100,10 @@ const ErrorLogEntrySchema = z.object({
 
 export const WorkbenchSettingsSchema = z.object({
   schemaVersion: z.literal(1).default(1),
-  alchemyPrices: z.object({
-    event: z.number().int().min(1).max(1000000),
-    monster: z.tuple([z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000), z.number().int().min(1).max(1000000)]),
-  }).optional(),
+  proseTranslation: ProseTranslationSettingsSchema.optional(),
+  // 输入转义（防输入外审）：只编码材料块，规则与输出骨架保持明文。
+  // optional + 无迁移：旧备份缺该字段时按 DEFAULT_INPUT_ESCAPE 解释。
+  inputEscape: InputEscapeSettingsSchema.optional(),
   // 工作台开关：扩展始终自动载入；设置页负责将工作台功能标记为启用/停用。
   // 保持默认开启，兼容旧版脚本设置与首次安装；魔术棒入口始终保留以便恢复。
   // 旧设置没有这个字段时按“开启”解释；保持 optional 让旧版测试夹具/备份无需迁移。
@@ -145,6 +156,8 @@ export const WorkbenchSettingsSchema = z.object({
   // custom API 请求超时（毫秒，0 = 不限制）。默认 10 分钟：
   // 慢中转上游正常成功可达 5 分钟以上，超时设置过短会把「慢但会成功」判死。
   customApiTimeoutMs: z.number().int().min(0).max(900_000).default(600_000),
+  // 独立 API 默认走 SSE 流式（stream: true），避免慢模型在 120s 被中转站或 CDN 静默断流。
+  customApiStream: z.boolean().default(true),
   // 剧情时钟：最近一次传记正文产出的剧情时间戳（首尾 HTML 注释解析结果）。
   // 时间跟着剧情走——正文写到哪里，时钟推进到哪里。
   storyClock: z.object({
@@ -160,10 +173,18 @@ export const WorkbenchSettingsSchema = z.object({
   // DeepSeek 一键结构化：json_object + thinking disabled + 输出上限 8192。
   // 面向 DeepSeek 官方 API 或 DeepSeek 系中转；其他模型保持关闭。
   deepseekStructured: z.boolean().default(false),
+  // ToolCall 结构化输出：默认开启。
+  // 通过函数调用参数承载生成结果 JSON，减少对话态软拒答与格式跑偏；中转不支持时自动无感退回纯 JSON。
+  toolCallStructured: z.boolean().default(true),
+  // 兼容旧配置保留字段；上下文档案封装已并入 toolCallStructured（默认开启）。
+  archiveFraming: z.boolean().optional(),
   errorLog: z.array(ErrorLogEntrySchema).max(50).default([]),
 });
 
 export type WorkbenchSettings = z.infer<typeof WorkbenchSettingsSchema>;
+export type WorkbenchSettingsPatch = Omit<Partial<WorkbenchSettings>, 'proseTranslation'> & {
+  proseTranslation?: Partial<z.infer<typeof ProseTranslationSettingsSchema>>;
+};
 
 export interface ScriptVariableBindings {
   getScriptVariables(): Record<string, unknown>;
@@ -198,11 +219,16 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
     return parsed;
   }
 
-  update(patch: Partial<WorkbenchSettings>): WorkbenchSettings {
+  update({ proseTranslation, ...patch }: WorkbenchSettingsPatch): WorkbenchSettings {
     const current = this.read();
     return this.write({
       ...current,
       ...patch,
+      ...(proseTranslation ? { proseTranslation: {
+        ...current.proseTranslation,
+        enabled: proseTranslation.enabled ?? current.proseTranslation?.enabled ?? DEFAULT_PROSE_TRANSLATION_ENABLED,
+        ...(proseTranslation.modules ? { modules: { ...current.proseTranslation?.modules, ...proseTranslation.modules } } : {}),
+      } } : {}),
       generation: {
         ...current.generation,
         ...(patch.generation ?? {}),
@@ -242,12 +268,12 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
   }
 
   async get(
-    taskType: GenerationTaskType,
+    taskType: GenerationApiModule,
   ): Promise<GenerationSettings> {
     return this.read().generation[taskType] ?? emptyGenerationSettings();
   }
 
-  getRetryLimit(taskType: GenerationTaskType): number {
+  getRetryLimit(taskType: GenerationApiModule): number {
     return this.read().retries[taskType] ?? 2;
   }
 
@@ -255,8 +281,34 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
     return this.read().customApiTimeoutMs;
   }
 
+  getCustomApiStream(): boolean {
+    return this.read().customApiStream;
+  }
+
   getDeepseekStructured(): boolean {
     return this.read().deepseekStructured;
+  }
+
+  getToolCallStructured(): boolean {
+    return this.read().toolCallStructured;
+  }
+
+  getProseTranslationEnabled(module?: ProseTranslationModule): boolean {
+    const translation = this.read().proseTranslation;
+    return (translation?.enabled ?? DEFAULT_PROSE_TRANSLATION_ENABLED)
+      && (module === undefined || (translation?.modules?.[module] ?? isProseTranslationModuleDefaultEnabled(module)));
+  }
+
+  /** 只读上下文档案封装已并入「工具投递（含只读档案）」总开关。 */
+  getArchiveFraming(): boolean {
+    return this.read().toolCallStructured;
+  }
+
+  /** 输入转义设置；旧设置缺字段时回落到默认值（关闭）。 */
+  getInputEscapeSettings(): InputEscapeSettings {
+    const stored = this.read().inputEscape;
+    if (!stored) return DEFAULT_INPUT_ESCAPE;
+    return { ...DEFAULT_INPUT_ESCAPE, ...stored, blocks: { ...DEFAULT_INPUT_ESCAPE.blocks, ...stored.blocks } };
   }
 
   setStoryClock(clock: { start: string; end: string } | null): WorkbenchSettings {
@@ -312,7 +364,7 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
   }
 
   setGeneration(
-    taskType: GenerationTaskType,
+    taskType: GenerationApiModule,
     next: GenerationSettings,
   ): WorkbenchSettings {
     const parsed = GenerationSettingsSchema.parse(next);
@@ -339,6 +391,7 @@ implements GenerationSettingsProvider, RuinGenerationInputProvider {
         biography: structuredClone(parsed),
         butterfly: structuredClone(parsed),
         alchemy: structuredClone(parsed),
+        translation: structuredClone(parsed),
       },
     });
   }

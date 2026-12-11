@@ -1,24 +1,30 @@
 import { namespaceKey, recordKey, type WorkbenchNamespace } from '../core/namespace.ts';
+import { stripTranslationDraftCommentsFromValue } from '../core/json.ts';
 import type { HostAdapter, GenerationAdapter } from '../adapters/host.ts';
 import type { TavernRuntime } from '../runtime/contracts.ts';
 import type { TavernDataBindings } from '../runtime/tavernHost.ts';
 import type { BiographyRepository, BiographyRecord } from '../storage/biographies.ts';
 import { fingerprintText } from '../runtime/transactionIdentity.ts';
-import { buildRuinRunId, buildRuinTargetEntryContract, type RuinEntryTarget } from '../workflows/ruinEntry.ts';
-import { buildMonsterEntryTarget } from './monsterEntry.ts';
-import { buildMonsterChallengePrompt } from './monsterChallenge.ts';
+import { readCurrentPlayerName } from '../runtime/displayText.ts';
 import type { AlchemyRepository } from './repository.ts';
-import { AlchemyPayment, alchemyPaidSignal, DEFAULT_ALCHEMY_PRICES, validateAlchemyPrices } from './payment.ts';
-import { resolveAlchemyProjection } from './projection.ts';
-import { alchemyStartState, captureAlchemyStart, buildAlchemySettlementPrompt, buildPendingAlchemyEvent } from './settlement.ts';
-import { parseAlchemyDocument, type AlchemySourceBinding, type AlchemyTier, type AlchemyMonsterDocument } from './model.ts';
+import { ShixiangService } from './shixiangService.ts';
+import { assessShixiangExhibitCanon, type ShixiangExhibit, type ShixiangRepository } from './shixiangRepository.ts';
+import type { ShixiangForgeInput, ShixiangForgeResult, ShixiangQuoteResult } from './shixiangService.ts';
+import {
+  resolveExplicitLampMode,
+  type MemoryLampMode,
+  type RuinCharacterReferenceRepository,
+  type RuinShixiangReference,
+} from '../storage/ruinReferences.ts';
+import type { AlchemySourceBinding } from './model.ts';
 import { prepareAlchemyExtractionSource } from './extractionSource.ts';
-import { reviewAlchemyExtraction, alchemyExtractionNotice, mergeAlchemyChains } from './extraction.ts';
-import { assertMonsterAnchoring } from './anchoring.ts';
-import { alchemyEventSignals, compileAlchemyEjs, inspectAlchemyEventState, projectAlchemyEvent, parseEditedAlchemyEjs } from './eventDocument.ts';
-import { buildAlchemyExtractionPrompt, buildAlchemyTopUpPrompt, buildAlchemyEventPrompt, buildAlchemyMonsterPrompt } from './prompts.ts';
-import type { AlchemyArtifact, AlchemyArtifactView, AlchemyCollection, AlchemyExtractionResult, AlchemyPrices, AlchemyCraftRequest, AlchemyWorkbenchApi, AlchemySnapshot, AlchemySourceOption } from './contracts.ts';
+import { buildAlchemyCardPrompt } from './cardPrompts.ts';
+import { ALCHEMY_CARD_CATEGORIES, ALCHEMY_CARDS_PER_SOURCE, cardKey, normalizeCardName, type AlchemyCard } from './cards.ts';
+import type { AlchemyCollection, AlchemyWorkbenchApi, AlchemySnapshot, AlchemySourceOption } from './contracts.ts';
+import type { AlchemyContextEvidenceResult, AlchemyContextInput } from './context.ts';
 import type { AlchemyProvenance } from './provenance.ts';
+import type { CanonBranch } from '../retrieval/contracts.ts';
+import { extractProtectedProperTerms } from '../prompts/proseDraft.ts';
 
 const PROMPT_KEY = 'eyon-history-workbench:alchemy';
 interface Dependencies {
@@ -27,43 +33,99 @@ interface Dependencies {
   host: HostAdapter;
   namespace(): WorkbenchNamespace;
   repository: AlchemyRepository;
+  shixiangRepository?: ShixiangRepository;
+  ruinReferences?: RuinCharacterReferenceRepository;
   biographies: BiographyRepository;
   generator: GenerationAdapter & { cancel?(task: 'alchemy'): void };
-  getPrices(): AlchemyPrices | undefined;
-  savePrices(value: AlchemyPrices): void;
   assertEnabled(): void;
-  context(chains: AlchemyCollection['chains'], kind: 'event' | 'monster', preference: string): Promise<string>;
+  context(chains: AlchemyCollection['chains'], preference: string, shixiangForm?: AlchemyContextInput['shixiangForm'], shixiangDraw?: AlchemyContextInput['shixiangDraw']): Promise<string>;
+  contextEvidence?(chains: AlchemyCollection['chains'], preference: string, shixiangForm?: AlchemyContextInput['shixiangForm'], shixiangDraw?: AlchemyContextInput['shixiangDraw']): Promise<AlchemyContextEvidenceResult>;
   provenance?(collection: AlchemyCollection): Promise<AlchemyProvenance>;
-  enter(target: RuinEntryTarget): Promise<void>;
+  readCanonBranch?(namespace: WorkbenchNamespace): Promise<CanonBranch>;
+  serializeReferences?<T>(namespace: WorkbenchNamespace, work: () => Promise<T>): Promise<T>;
   changed(): void;
+  onWorldSettingsChanged?(): void;
   status(phase: 'running' | 'success' | 'error' | 'cancelled', detail: string): void;
 }
 
+function formatBiographyPayload(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const candidate = record.biography && typeof record.biography === 'object'
+    ? record.biography as Record<string, unknown>
+    : record;
+  const parts: string[] = [];
+  const addSection = (heading: unknown, body: unknown) => {
+    if (typeof body !== 'string') return;
+    const cleanBody = body.trim();
+    if (!cleanBody) return;
+    const cleanHeading = typeof heading === 'string' ? heading.trim() : '';
+    parts.push(cleanHeading ? `${cleanHeading}\n${cleanBody}` : cleanBody);
+  };
+  const origin = candidate.origin;
+  if (origin && typeof origin === 'object') {
+    const item = origin as Record<string, unknown>;
+    addSection(item.title, item.content);
+  }
+  if (Array.isArray(candidate.stages)) {
+    for (const stage of candidate.stages) {
+      if (!stage || typeof stage !== 'object') continue;
+      const item = stage as Record<string, unknown>;
+      const title = typeof item.title === 'string' ? item.title.trim() : '';
+      const span = typeof item.span === 'string' ? item.span.trim() : '';
+      addSection([title, span].filter(Boolean).join(' · '), item.content);
+    }
+  }
+  const status = candidate.status;
+  if (status && typeof status === 'object') {
+    const item = status as Record<string, unknown>;
+    addSection(item.title, item.content);
+  }
+  addSection('总结', candidate.summary);
+  return parts.length ? parts.join('\n\n') : null;
+}
+
 function biographyText(record: BiographyRecord): string {
-  // Preserve the entire authored document, not a flattened/truncated search snippet.
-  return JSON.stringify(record.biography, null, 2);
+  return formatBiographyPayload(record.biography) ?? '';
+}
+
+/** 兼容旧版收藏里以 JSON 冻结的传记内容；非旧传记 JSON 时原样返回。 */
+export function normalizeBiographyCollectionText(kind: AlchemySourceBinding['kind'], sourceText: string): string {
+  if (kind !== 'biography') return sourceText;
+  const trimmed = sourceText.trim();
+  if (!trimmed.startsWith('{')) return sourceText;
+  try {
+    return formatBiographyPayload(JSON.parse(trimmed)) ?? sourceText;
+  } catch {
+    return sourceText;
+  }
 }
 function parseJson(text: string): unknown {
   const clean = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  return JSON.parse(clean);
+  return stripTranslationDraftCommentsFromValue(JSON.parse(clean));
 }
 
 export class AlchemyController implements AlchemyWorkbenchApi {
-  private readonly payment: AlchemyPayment;
   private epoch = 0;
-  private promptEpoch = 0;
-  private preparingGeneration = 0;
-  private generationEpoch = 0;
-  private idleRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   private busy = false;
-  // Local authority to project a not-yet-written start. Reload/rollback/chat
-  // switches require a fresh confirmation; saved intent is not an auto-charge.
-  private armedStarts = new Set<string>();
-  private injectionStatus: AlchemySnapshot['injectionStatus'] = 'unverified';
-  private writes = Promise.resolve();
+  private runningEpoch: number | null = null;
   private readonly deps: Dependencies;
-  constructor(deps: Dependencies) { this.deps = deps; this.payment = new AlchemyPayment(deps.runtime, deps.bindings, deps.namespace); }
-  private prices() { return validateAlchemyPrices(this.deps.getPrices() ?? DEFAULT_ALCHEMY_PRICES); }
+  private shixiangServiceInstance?: ShixiangService;
+  constructor(deps: Dependencies) { this.deps = deps; }
+  /** 玩家名与系统核心名不得作为卡存在于书架；变量优先，缺变量才用核心名兜底。 */
+  private excludedCardNames(): Set<string> {
+    const vars = this.deps.bindings.getCurrentVariables() as Record<string, unknown>;
+    const stat = (vars.stat_data ?? vars) as Record<string, any>;
+    const player = (stat.主角 ?? {}) as Record<string, unknown>;
+    const globals = globalThis as any;
+    const chatVar = (key: string): unknown => typeof globals.getvar === 'function' ? globals.getvar(key) : undefined;
+    const userNames = [player.姓名, player.名字, stat.姓名, readCurrentPlayerName(globals)]
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    const core = [stat.系统核心名, stat.系统核心, stat.核心名, stat.命定核心, vars.系统核心名, vars.系统核心, chatVar('系统核心名'), chatVar('系统核心')]
+      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    const fallback = ['小夜莺', '长颈鹿', '阿米娅', 'lily', '莉莉丝', 'UNN', '堂吉诃德', '高文·塞西尔', 'null', '先祖', '妲丽安', '奶龙', '梅林', '茶茶', '阿比盖尔', '读者', '艾莉亚', '奥托·阿波卡利斯', '类脑娘'];
+    return new Set(['<user>', ...userNames, ...(core.length ? core : fallback)].map(name => normalizeCardName(name) || name));
+  }
   private identity() {
     const epoch = this.epoch;
     const ns = this.deps.namespace();
@@ -74,16 +136,22 @@ export class AlchemyController implements AlchemyWorkbenchApi {
   }
   private async exclusive<T>(label: string, work: (assert: () => void, namespace: WorkbenchNamespace) => Promise<T>): Promise<T> {
     if (this.busy) throw new Error('另一项炼金操作尚未结束，请稍候');
-    const identity = this.identity(); identity.assert(); this.busy = true;
+    const identity = this.identity(); identity.assert();
+    const epoch = this.epoch;
+    this.busy = true; this.runningEpoch = epoch;
     this.deps.status('running', label); this.deps.changed();
     try { const value = await work(identity.assert, identity.ns); identity.assert(); this.deps.status('success', '已完成'); return value; }
     catch (error) {
       let sameChat = false;
       try { sameChat = namespaceKey(identity.ns) === namespaceKey(this.deps.namespace()); } catch { /* The chat may have closed. */ }
-      if (sameChat) this.deps.status('error', error instanceof Error ? error.message : String(error));
+      if (sameChat && epoch === this.epoch) this.deps.status('error', error instanceof Error ? error.message : String(error));
       throw error;
     }
-    finally { this.busy = false; this.deps.changed(); }
+    finally {
+      this.busy = false;
+      if (this.runningEpoch === epoch) this.runningEpoch = null;
+      this.deps.changed();
+    }
   }
   async listSources(kind: 'chat' | 'biography', offset = 0): Promise<AlchemySourceOption[]> {
     const identity = this.identity(); identity.assert();
@@ -115,10 +183,18 @@ export class AlchemyController implements AlchemyWorkbenchApi {
       const source = await this.source(input.kind, input.id); assert();
       if (!source || source.binding.hash !== input.hash) throw new Error('来源已变化，请刷新楼层或传记后重新选择');
       if (source.text.length > 250000) throw new Error('材料过长，请选择较小的楼层；原文没有被截断');
-      const existing = (await this.deps.repository.collections(namespace)).find(item => JSON.stringify(item.source) === JSON.stringify(source.binding) && item.sourceText === source.text); assert();
+      const existing = (await this.deps.repository.collections(namespace)).find(item =>
+        (JSON.stringify(item.source) === JSON.stringify(source.binding) && item.sourceText === source.text)
+        || (
+          item.source.kind === 'biography'
+          && source.binding.kind === 'biography'
+          && item.source.key === source.binding.key
+          && normalizeBiographyCollectionText('biography', item.sourceText) === source.text
+        ),
+      ); assert();
       if (existing) return existing;
       const id = crypto.randomUUID();
-      const record: AlchemyCollection = { id, key: recordKey(namespace, 'alchemy-source', id), namespace, title: source.title, source: source.binding, sourceText: source.text, chains: [], createdAt: Date.now() };
+      const record: AlchemyCollection = { id, key: recordKey(namespace, 'alchemy-source', id), namespace, title: source.title, source: source.binding, sourceText: source.text, createdAt: Date.now() };
       await this.deps.repository.saveCollection(record); return record;
     });
   }
@@ -126,338 +202,601 @@ export class AlchemyController implements AlchemyWorkbenchApi {
     const record = (await this.deps.repository.collections(namespace)).find(item => item.key === key);
     if (!record) throw new Error('当前聊天找不到这份因果材料'); return record;
   }
-  private async artifact(key: string, namespace: WorkbenchNamespace) {
-    const record = (await this.deps.repository.artifacts(namespace)).find(item => item.key === key);
-    if (!record) throw new Error('当前聊天找不到这份炼金卷宗'); return record;
-  }
   private async materialStatus(collection: AlchemyCollection) {
     const source = await this.source(collection.source.kind, collection.source.kind === 'chat' ? String(collection.source.messageId) : collection.source.key);
-    const sourceChanged = !source || source.binding.hash !== collection.source.hash || source.text !== collection.sourceText;
+    const normalizedText = normalizeBiographyCollectionText(collection.source.kind, collection.sourceText);
+    const isLegacyBiographyJson = collection.source.kind === 'biography' && normalizedText !== collection.sourceText;
+    const sourceChanged = !source || (
+      isLegacyBiographyJson
+        ? source.text !== normalizedText
+        : (source.binding.hash !== collection.source.hash || source.text !== collection.sourceText)
+    );
     const provenance = await this.deps.provenance?.(collection);
     if (provenance && sourceChanged) {
       provenance.status = 'stale';
       provenance.warnings.push('当前原件与冻结收藏不同，仍保留原文作素材，不将其冒充当前楼层事实');
       provenance.refs = provenance.refs.map(ref => ({ ...ref, status: ref.status === 'current' ? 'stale' : ref.status }));
     }
-    return { ...collection, sourceChanged, provenance };
+    const resolvedSource = isLegacyBiographyJson && !sourceChanged && source ? source.binding : collection.source;
+    return { ...collection, source: resolvedSource, sourceText: normalizedText, sourceChanged, provenance };
   }
-  async extract(key: string): Promise<AlchemyExtractionResult> {
-    return this.exclusive('提取因果链', async (assert, namespace) => {
-      const collection = await this.collection(key, namespace); assert();
-      const material = prepareAlchemyExtractionSource(collection.sourceText);
-      let value: unknown = { chains: [] };
-      if (material.segments.some(segment => segment.kind !== 'context')) {
-        const prompt = buildAlchemyExtractionPrompt({ sourceText: collection.sourceText });
-        const result = await this.deps.generator.generate('alchemy', `${prompt.system}\n\n${prompt.user}`, { progressLabel: '提取因果链' }); assert();
-        try { value = parseJson(result); }
-        catch { throw new Error('模型未返回完整JSON，未替换任何材料；收藏原文与此前因果链均保留，请重新提取'); }
-      }
-      const review = reviewAlchemyExtraction(value, collection.sourceText, material);
-      // 首轮不足三条且材料足够时，补提一次；失败或取消都不影响首轮结果
-      let chains = review.chains;
-      let toppedUp = false;
-      const eligible = material.segments.filter(segment => segment.kind !== 'context').length;
-      if (chains.length > 0 && chains.length < 3 && eligible >= 6) {
-        let raw: string | undefined;
-        try {
-          const prompt = buildAlchemyTopUpPrompt({ sourceText: collection.sourceText, covered: chains });
-          raw = await this.deps.generator.generate('alchemy', `${prompt.system}\n\n${prompt.user}`, { progressLabel: '补提因果链' });
-        } catch { raw = undefined; }
-        assert();
-        if (raw !== undefined) {
-          try {
-            const extra = reviewAlchemyExtraction(parseJson(raw), collection.sourceText, material);
-            const merged = mergeAlchemyChains(chains, extra.chains);
-            toppedUp = merged.length > chains.length;
-            chains = merged;
-          } catch { /* 补提结果不合格时保留首轮结果 */ }
+  async splitCards(collectionKey: string): Promise<AlchemyCard[]> {
+    return this.exclusive('拆解因果卡', async (assert, namespace) => {
+      const collection = await this.collection(collectionKey, namespace); assert();
+      const sourceText = normalizeBiographyCollectionText(collection.source.kind, collection.sourceText);
+      const material = prepareAlchemyExtractionSource(sourceText);
+      const eligibleSegments = material.segments.filter(segment => segment.kind !== 'context');
+      if (!eligibleSegments.length) return [];
+      const existing = await this.deps.repository.cards(namespace); assert();
+      const legacyChainIds = new Set((collection.chains ?? []).map(chain => chain.id));
+      const floorCards = existing.filter(card =>
+        card.sourceKey === collection.key
+        || (!card.sourceKey && Boolean(card.sourceChainId) && legacyChainIds.has(card.sourceChainId!)),
+      );
+      const activeCards = existing.filter(card => !floorCards.includes(card));
+      const vars = this.deps.bindings.getCurrentVariables() as Record<string, unknown>;
+      const stat = (vars.stat_data ?? vars) as Record<string, any>;
+      const player = (stat.主角 ?? {}) as Record<string, unknown>;
+      const globals = globalThis as any;
+      const globalPlayer = readCurrentPlayerName(globals);
+      const chatVar = (key: string): unknown => typeof globals.getvar === 'function' ? globals.getvar(key) : undefined;
+      const userNames = [...new Set([player.姓名, player.名字, stat.姓名, globalPlayer]
+        .filter((value): value is string => typeof value === 'string' && value.trim().length > 0))];
+      const coreCandidates = [stat.系统核心名, stat.系统核心, stat.核心名, stat.命定核心, vars.系统核心名, vars.系统核心, chatVar('系统核心名'), chatVar('系统核心')]
+        .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+      const CORE_NAME_FALLBACK = ['小夜莺', '长颈鹿', '阿米娅', 'lily', '莉莉丝', 'UNN', '堂吉诃德', '高文·塞西尔', 'null', '先祖', '妲丽安', '奶龙', '梅林', '茶茶', '阿比盖尔', '读者', '艾莉亚', '奥托·阿波卡利斯', '类脑娘'];
+      const coreNames = [...new Set((coreCandidates.length ? coreCandidates : CORE_NAME_FALLBACK).map(name => normalizeCardName(name) || name))];
+      const blocked = new Set(['<user>', ...userNames.map(name => normalizeCardName(name) || name), ...coreNames]);
+      const quotes = new Map(eligibleSegments.map(segment => [segment.id, segment.text]));
+      const relationships = (stat.关系列表 ?? {}) as Record<string, { 命定契约?: boolean }>;
+      const fatedNames = Object.entries(relationships).filter(([, value]) => value?.命定契约 === true).map(([name]) => name);
+      const prompt = buildAlchemyCardPrompt({
+        sourceText,
+        material,
+        sourceTitle: collection.title,
+        ledger: activeCards.map(card => ({ canonical: card.canonical, category: card.category, tags: card.tags })),
+        userNames,
+        systemCoreName: coreCandidates[0] ?? '',
+        fatedNames,
+        maxCards: ALCHEMY_CARDS_PER_SOURCE,
+      });
+      const raw = await this.deps.generator.generate('alchemy', `${prompt.system}\n\n${prompt.user}`, {
+        progressLabel: '拆解因果卡', proseModule: 'causal-cards',
+        prosePaths: ['cards.*.effect', 'reused.*.effect', 'results.*.cards.*.effect', 'results.*.reused.*.effect'],
+        proseProtectedTerms: extractProtectedProperTerms({
+          sources: eligibleSegments.map(segment => ({ content: segment.text })),
+          names: [
+            ...userNames,
+            ...fatedNames,
+            ...coreCandidates,
+            ...activeCards.filter(card => card.proper).map(card => card.canonical),
+          ],
+        }),
+      }); assert();
+      let parsed: any;
+      try { parsed = parseJson(raw); }
+      catch { throw new Error('模型未返回完整 JSON，原有因果卡均已保留，请重新拆解'); }
+      const results: any[] = Array.isArray(parsed?.results)
+        ? parsed.results
+        : (Array.isArray(parsed?.cards) || Array.isArray(parsed?.reused))
+          ? [parsed]
+          : [];
+      const byKey = new Map(activeCards.map(card => [cardKey(card), card]));
+      const created: AlchemyCard[] = [];
+      const updated: AlchemyCard[] = [];
+      const updatedKeys = new Set<string>();
+      for (const result of results) {
+        const list: any[] = Array.isArray(result?.cards) ? result.cards : [];
+        for (const rawCard of list) {
+          const name = String(rawCard?.name ?? '').trim();
+          if (!name) continue;
+          const canonical = normalizeCardName(name) || name;
+          if (blocked.has(canonical)) continue;
+          const category = ALCHEMY_CARD_CATEGORIES.includes(rawCard?.category) ? rawCard.category : '物件';
+          const tags = Array.isArray(rawCard?.tags) ? rawCard.tags.filter((tag: unknown): tag is string => typeof tag === 'string').slice(0, 3) : [];
+          const rawEvidenceId = typeof rawCard?.evidenceId === 'string' ? rawCard.evidenceId.trim() : '';
+          const quote = rawEvidenceId ? quotes.get(rawEvidenceId) : undefined;
+          const card: AlchemyCard = {
+            id: `${collection.id}::${canonical}::${category}`,
+            name, canonical, category, tags,
+            proper: rawCard?.proper === true,
+            evidenceId: quote !== undefined ? rawEvidenceId : undefined,
+            note: typeof rawCard?.note === 'string' ? rawCard.note : undefined,
+            effect: typeof rawCard?.effect === 'string' ? rawCard.effect : undefined,
+            quote,
+            sourceKey: collection.key,
+            createdAt: Date.now(),
+          };
+          const key = cardKey(card);
+          const previous = byKey.get(key);
+          if (previous) {
+            const merged: AlchemyCard = {
+              ...previous,
+              effect: previous.effect?.trim() ? previous.effect : card.effect,
+              note: previous.note?.trim() ? previous.note : card.note,
+              tags: previous.tags.length ? previous.tags : card.tags,
+              quote: previous.quote ?? card.quote,
+            };
+            if (JSON.stringify(merged) !== JSON.stringify(previous) && !updatedKeys.has(key)) { updated.push(merged); updatedKeys.add(key); }
+            byKey.set(key, merged);
+            continue;
+          }
+          if (created.length >= ALCHEMY_CARDS_PER_SOURCE) continue;
+          byKey.set(key, card);
+          created.push(card);
+        }
+        const reusedList: any[] = Array.isArray(result?.reused) ? result.reused : [];
+        for (const item of reusedList) {
+          const name = String(item?.name ?? '').trim();
+          if (!name) continue;
+          const canonical = normalizeCardName(name) || name;
+          const category = ALCHEMY_CARD_CATEGORIES.includes(item?.category) ? item.category : '物件';
+          const key = cardKey({ canonical, category } as AlchemyCard);
+          const previous = byKey.get(key);
+          if (!previous || previous.effect?.trim()) continue;
+          const effect = typeof item?.effect === 'string' ? item.effect.trim() : '';
+          if (!effect) continue;
+          const merged: AlchemyCard = { ...previous, effect };
+          byKey.set(key, merged);
+          if (!updatedKeys.has(key)) { updated.push(merged); updatedKeys.add(key); }
         }
       }
-      const finalReview = { ...review, chains };
-      const message = alchemyExtractionNotice(finalReview, { toppedUp });
-      if (!finalReview.chains.length) {
-        if (finalReview.rejected.length) throw new Error(message);
-        return { ...collection, extraction: { updated: false, message } };
-      }
-      const next = { ...collection, chains: finalReview.chains };
-      await this.deps.repository.saveCollection(next);
-      return { ...next, extraction: { updated: true, message } };
-    });
-  }
-  async craft(request: AlchemyCraftRequest): Promise<AlchemyArtifact> {
-    return this.exclusive('因果炼成', async (assert, namespace) => {
-      const prices = this.prices();
-      if (!['event', 'monster'].includes(request.kind)) throw new Error('未知炼金方向');
-      if (request.kind === 'monster' && (!Number.isInteger(request.tier) || request.tier! < 1 || request.tier! > 6)) throw new Error('怪物层级必须为第一至第六层级');
-      const price = request.kind === 'event' ? prices.event : prices.monster[request.tier! - 1]!;
-      if (request.expectedPrice !== price) throw new Error('价格已变化，请重新确认');
-      const collection = await this.collection(request.collectionKey, namespace); assert();
-      const ids = [...new Set(request.chainIds)];
-      const chains = collection.chains.filter(chain => ids.includes(chain.id));
-      if (!ids.length || ids.length > 3 || chains.length !== ids.length) throw new Error('请选择这份材料中 1 至 3 条有效因果链');
-      const preference = request.historicalPreference?.trim() ?? '';
-      if (preference.length > 2000 || /<%|%>|\{\{/u.test(preference)) throw new Error('历史偏好只接受不超过 2000 字的自然语言');
-      const material = await this.materialStatus(collection); assert();
-      const context = await this.deps.context(chains, request.kind, preference); assert();
-      // Do not use unselected claims from the same floor to expand the creative brief.
-      const worldContext = `${context}\n素材出处核验：${JSON.stringify({ sourceChanged: material.sourceChanged, status: material.provenance?.status ?? 'unbound', linkedUnits: material.provenance?.refs.length ?? 0, warnings: material.provenance?.warnings ?? [] })}\n收藏只为炼金提供关系，不自动写成现行史实；仅采用玩家本次选中的链`;
-      const prompt = request.kind === 'event' ? buildAlchemyEventPrompt({ chains, worldContext, storyPreference: preference }) : buildAlchemyMonsterPrompt({ chains, tier: request.tier as AlchemyTier, worldContext, historicalPreference: preference });
-      const result = await this.deps.generator.generate('alchemy', `${prompt.system}\n\n${prompt.user}`, { progressLabel: request.kind === 'event' ? '编织叙事症结' : '凝成历史怪物' }); assert();
-      const document = parseAlchemyDocument(parseJson(result));
-      if (document.kind !== request.kind || (document.kind === 'monster' && document.tier !== request.tier)) throw new Error('产物方向或层级与选择不符，未扣款');
-      const id = crypto.randomUUID();
-      if (document.kind === 'monster') {
-        // 落点必须是核对结果而不是创作自由：纪元与地点逐字取自本次材料。
-        assertMonsterAnchoring(document, worldContext, preference);
-        const target = buildMonsterEntryTarget({ namespace, artifactId: id, requestId: id, monster: document });
-        const reality = await this.deps.host.getRuinRuntimeSnapshot(); assert();
-        // Reuse the actual entry contract before saving/charging, rather than
-        // selling a structurally valid monster whose landing cannot be entered.
-        buildRuinTargetEntryContract(target, { time: reality.realityTime, location: reality.realityLocation });
-      }
-      const artifact: AlchemyArtifact = { id, key: recordKey(namespace, 'alchemy-artifact', id), namespace, requestId: id, collectionKey: collection.key, chainIds: ids, selectedChains: structuredClone(chains), provenance: material.provenance, document, ejs: document.kind === 'event' ? compileAlchemyEjs(document, id) : '', price, pricingRevision: JSON.stringify(prices), createdAt: Date.now() };
-      // A generated document is a quote only. No floor variable or FP write.
-      await this.deps.repository.saveArtifact(artifact); assert();
-      return artifact;
-    });
-  }
-  async removeArtifact(key: string): Promise<void> {
-    return this.exclusive('删除卷宗', async (assert, namespace) => {
-      const artifact = await this.artifact(key, namespace); assert();
-      this.armedStarts.delete(artifact.key);
-      await this.deps.repository.deleteArtifact(artifact.key); assert();
-      await this.refresh();
-    });
-  }
-  async pay(_key: string, _expectedPrice: number): Promise<void> {
-    throw new Error('工作台不再直接扣取FP，请启用卷宗或进入历史，由首次生效正文结算');
-  }
-  private async requireReady(key: string, namespace: WorkbenchNamespace) {
-    const artifact = await this.artifact(key, namespace);
-    const signals = this.payment.signals(); const names = alchemyEventSignals(artifact.id);
-    const paid = this.payment.isPaid(artifact);
-    if (!paid && signals.some(signal => signal.startsWith(names.prefix))) throw new Error('正文已出现进度但没有付款记录，请先核对原楼层；工作台不会补扣');
-    const start = alchemyStartState(artifact, this.deps.runtime);
-    if (!signals.includes(names.started) && (start === 'unverified' || (start === 'pending' && this.armedStarts.has(artifact.key)))) throw new Error('卷宗已请求启用，正在等待或核对首次正文结算，请勿重复启用');
-    if (!Number.isSafeInteger(artifact.price) || artifact.price < 1 || artifact.price > 1_000_000) throw new Error('卷宗报价无效，未启用');
-    if (!paid) {
-      const balance = this.payment.balance();
-      if (balance === null || balance < artifact.price) throw new Error(balance === null ? '命运点数尚未就绪，未启用卷宗' : `FP 不足：需要 ${artifact.price}，当前 ${balance}`);
-    }
-    const invalid = artifact.document.kind === 'event'
-      ? !inspectAlchemyEventState(artifact.document, artifact.id, signals).valid
-      : inspectMonsterState(artifact.id, signals) === 'invalid';
-    if (invalid) throw new Error('这份卷宗的事件信号前后不一致，请核对当前楼层；没有修改原信号');
-    if ([names.completed, names.failed, names.abandoned].some(value => signals.includes(value))) throw new Error('这份卷宗已结束，不可重复启用或领取奖励');
-    const active = (await this.deps.repository.artifacts(namespace)).find(other => other.id !== artifact.id && (signals.includes(alchemyEventSignals(other.id).started) || alchemyStartState(other, this.deps.runtime) === 'unverified' || (alchemyStartState(other, this.deps.runtime) === 'pending' && this.armedStarts.has(other.key))) && ![alchemyEventSignals(other.id).completed, alchemyEventSignals(other.id).failed, alchemyEventSignals(other.id).abandoned].some(value => signals.includes(value)));
-    if (active) throw new Error(`请先完成或收束「${active.document.title}」，首版同时追踪一份炼金卷宗`);
-    return artifact;
-  }
-  async activate(key: string) {
-    return this.exclusive('启用叙事症结', async (assert, namespace) => {
-      const authorize = this.payment.authorizeCurrentFloor();
-      const artifact = await this.requireReady(key, namespace); assert();
-      if (artifact.document.kind !== 'event') throw new Error('历史怪物请使用入史按钮');
-      authorize(); artifact.startIntent = captureAlchemyStart(this.deps.runtime);
-      await this.deps.repository.saveArtifact(artifact); assert(); this.armedStarts.add(artifact.key); await this.refresh();
-    });
-  }
-  async abandon(key: string) {
-    return this.exclusive('收束追踪', async (assert, namespace) => {
-      const artifact = await this.artifact(key, namespace); assert(); const names = alchemyEventSignals(artifact.id);
-      if ([names.completed, names.failed, names.abandoned].some(value => this.payment.signals().includes(value))) return;
-      if (!this.payment.signals().includes(names.started)) {
-        const state = alchemyStartState(artifact, this.deps.runtime);
-        if (state === 'unverified') throw new Error('已有正文但结算未确认，请先核对原楼层；未补扣或重新启用');
-        if (state === 'none') throw new Error('卷宗尚未启用，无需结束');
-        if (artifact.document.kind === 'monster') throw new Error('入境请求已提交，请用酒馆停止生成或回滚入境玩家楼；不能只清除本地卷宗而保留首楼入境指令');
-        delete artifact.startIntent; await this.deps.repository.saveArtifact(artifact); assert(); this.armedStarts.delete(artifact.key); await this.refresh(); return;
-      }
-      await this.payment.append(namespace, names.abandoned); assert(); await this.refresh();
-    });
-  }
-  async enterHistory(key: string) {
-    return this.exclusive('进入历史挑战', async (assert, namespace) => {
-      const authorize = this.payment.authorizeCurrentFloor();
-      const artifact = await this.requireReady(key, namespace); assert();
-      if (artifact.document.kind !== 'monster') throw new Error('只有历史怪物使用此入口');
-      const runtime = await this.deps.host.getRuinRuntimeSnapshot(); assert();
-      if (runtime.flowState !== 'idle') throw new Error('请先完成当前墟境并遣返，不能叠加入境');
-      const started = this.payment.signals().includes(alchemyEventSignals(artifact.id).started);
-      const target = buildMonsterEntryTarget({ namespace, artifactId: artifact.id, requestId: crypto.randomUUID(), recordKey: artifact.key, monster: artifact.document, signals: this.payment.signals(),
-        ...(!started ? { settlement: { price: artifact.price, paid: this.payment.isPaid(artifact) } } : {}),
-        causalOrigin: artifact.selectedChains?.length
-          ? `本次炼金取用「${artifact.selectedChains.map(chain => chain.title).join('」「')}」的关系作为新挑战的创作来源，不把原材料人物和事件自动改成这处历史的既成事实`
-          : undefined });
-      // Validate again at the actual visit boundary: the player's reality time
-      // may have changed since purchase. Failure must not append started.
-      buildRuinTargetEntryContract(target, { time: runtime.realityTime, location: runtime.realityLocation });
-      if (artifact.visitRunIds !== undefined && (!Array.isArray(artifact.visitRunIds)
-        || artifact.visitRunIds.some(id => typeof id !== 'string' || !id.trim()))) {
-        throw new Error('卷宗的历史访问记录格式异常，未覆盖原记录或进入历史');
-      }
-      const nextRunId = buildRuinRunId(target.source.requestId, target.nodeId);
-      artifact.visitRunIds = [...new Set([...(artifact.visitRunIds ?? []), ...(artifact.runId ? [artifact.runId] : []), nextRunId])];
-      artifact.runId = nextRunId;
-      authorize();
-      if (!started) artifact.startIntent = captureAlchemyStart(this.deps.runtime);
-      await this.deps.repository.saveArtifact(artifact); assert();
-      authorize();
-      if (!started) this.armedStarts.add(artifact.key);
-      await this.deps.enter(target); assert(); await this.refresh();
-    });
-  }
-  async updatePrices(prices: AlchemyPrices) { this.deps.assertEnabled(); const parsed = validateAlchemyPrices(prices); this.deps.savePrices(parsed); this.deps.changed(); return parsed; }
-  async updateEvent(key: string, source: string, expectedSource: string): Promise<AlchemyArtifact> {
-    return this.exclusive('保存事件文稿', async (assert, namespace) => {
-      const floor = this.deps.runtime.getLastMessageId();
-      const swipe = this.deps.runtime.getMessageSwipeId(floor);
-      const current = () => {
+      if (!created.length && !updated.length) return [];
+      if (floorCards.length) {
+        await this.deps.repository.deleteCards(namespace, floorCards.map(card => card.id));
         assert();
-        if (floor !== this.deps.runtime.getLastMessageId() || swipe !== this.deps.runtime.getMessageSwipeId(floor)) throw new Error('楼层或回复分支已变化，未保存旧编辑');
-        if (this.deps.runtime.isGenerating?.()) throw new Error('正文正在生成，请结束后再保存事件文稿');
-      };
-      current();
-      const artifact = await this.artifact(key, namespace); current();
-      if (artifact.document.kind !== 'event') throw new Error('只有事件链可以编辑 EJS 文稿');
-      if (artifact.ejs !== expectedSource) throw new Error('卷宗已有新修改，请先核对最新原稿；当前输入仍保留');
-      const document = parseEditedAlchemyEjs(source, artifact.document, artifact.id);
-      const state = inspectAlchemyEventState(artifact.document, artifact.id, this.payment.signals());
-      if (!state.valid || !['inactive', 'active'].includes(state.status)) throw new Error('已结束或进度异常的事件只供查阅，不再改写');
-      if (state.attainedNodeIds.some(id => JSON.stringify(document.nodes.find(node => node.id === id)) !== JSON.stringify(artifact.document.kind === 'event' && artifact.document.nodes.find(node => node.id === id)))) throw new Error('已经发生的关口不能改写，请只编辑尚未发生的内容');
-      const next = { ...artifact, document, ejs: compileAlchemyEjs(document, artifact.id) };
-      current(); await this.deps.repository.saveArtifact(next, expectedSource); assert();
-      // Never debit FP or change progress when editing a local document.
-      await this.refresh();
-      return next;
+      }
+      await this.deps.repository.saveCards(namespace, [...updated, ...created]);
+      return created;
     });
   }
-  private view(artifact: AlchemyArtifact, signals: string[], runId: string, inHistory: boolean, generationType?: string): AlchemyArtifactView {
-    const names = alchemyEventSignals(artifact.id);
-    const paid = signals.includes(alchemyPaidSignal(artifact));
-    let state: AlchemyArtifactView['state'] = 'ready';
-    let currentPrompt = '';
-    if (!paid && signals.some(signal => signal.startsWith(names.prefix))) return { ...artifact, state: 'pending', settlement: 'unverified', currentPrompt: '' };
-    if (!signals.includes(names.started)) {
-      const start = alchemyStartState(artifact, this.deps.runtime, generationType);
-      if (start !== 'none') {
-        const authorized = this.armedStarts.has(artifact.key) || (['regenerate','swipe'].includes(generationType ?? '') && this.payment.isPaid(artifact));
-        if (start === 'pending' && !authorized) return { ...artifact, state: 'ready', settlement: paid ? 'confirmed' : 'quoted', currentPrompt: '' };
-        const knownVisit = runId && (artifact.runId === runId || artifact.visitRunIds?.includes(runId));
-        if (start === 'pending' && artifact.document.kind === 'event') currentPrompt = buildPendingAlchemyEvent(artifact, paid);
-        else if (start === 'pending' && knownVisit && inHistory && artifact.document.kind === 'monster') currentPrompt = buildAlchemySettlementPrompt(artifact.id, artifact.price, paid, 'monster') + '\n' + buildMonsterChallengePrompt(artifact.document, artifact.id, [names.started]);
-        return { ...artifact, state: 'pending', settlement: start === 'pending' ? 'pending' : 'unverified', currentPrompt };
+  async deleteCard(cardId: string): Promise<void> {
+    return this.exclusive('删除因果卡', async (assert, namespace) => {
+      const cards = await this.deps.repository.cards(namespace);
+      assert();
+      if (!cards.some(card => card.id === cardId)) return;
+      await this.deps.repository.deleteCards(namespace, [cardId]);
+      assert();
+    });
+  }
+  private shixiang(): ShixiangService {
+    if (!this.deps.shixiangRepository) throw new Error('事相仓库未接入');
+    if (!this.shixiangServiceInstance) {
+      const readStats = () => {
+        const vars = this.deps.bindings.getCurrentVariables() as Record<string, unknown>;
+        const stat = (vars.stat_data ?? vars) as Record<string, any>;
+        const player = (stat.主角 ?? {}) as Record<string, unknown>;
+        const balanceValue = stat.命运点数 ?? player.命运点数;
+        const balance = typeof balanceValue === 'number' ? balanceValue : Number(String(balanceValue ?? '').replace(/[^\d.-]/gu, ''));
+        return { tier: player.生命层级 ?? stat.生命层级, balance: Number.isFinite(balance) ? balance : null };
+      };
+      this.shixiangServiceInstance = new ShixiangService({
+        namespace: () => this.deps.namespace(), generator: this.deps.generator, cards: this.deps.repository,
+        repository: this.deps.shixiangRepository,
+        readLifeTier: () => readStats().tier, readBalance: () => readStats().balance,
+        readWorldTime: async () => (await this.deps.host.getRuinRuntimeSnapshot()).realityTime,
+        readWorldBrief: (cards, form, draw, creativeDirection) => this.deps.context([], [
+          creativeDirection?.trim() ?? '',
+          ...cards.map(card => [card.name, card.effect, card.note, card.quote, ...(card.tags ?? [])].filter(Boolean).join(' ')),
+        ].filter(Boolean).join('\n'), form, draw ? {
+            characterTier: draw.characterTier,
+            quality: draw.quality,
+            faith: draw.faith,
+            organization: draw.organization,
+            nature: draw.nature,
+            custom: draw.custom,
+            chronology: draw.chronology,
+            stageDirection: creativeDirection?.trim() ?? '',
+            random: { form: draw.randomForm, quality: draw.randomQuality },
+          } : undefined),
+        readWorldContext: async (cards, form, draw, creativeDirection) => {
+          const preference = [
+            creativeDirection?.trim() ?? '',
+            ...cards.map(card => [card.name, card.effect, card.note, card.quote, ...(card.tags ?? [])].filter(Boolean).join(' ')),
+          ].filter(Boolean).join('\n');
+          const drawInput = draw ? {
+            characterTier: draw.characterTier,
+            quality: draw.quality,
+            faith: draw.faith,
+            organization: draw.organization,
+            nature: draw.nature,
+            custom: draw.custom,
+            chronology: draw.chronology,
+            stageDirection: creativeDirection?.trim() ?? '',
+            random: { form: draw.randomForm, quality: draw.randomQuality },
+          } : undefined;
+          const evidence = this.deps.contextEvidence
+            ? await this.deps.contextEvidence([], preference, form, drawInput)
+            : { text: await this.deps.context([], preference, form, drawInput), passages: [] };
+          const extraDependencies = await this.collectShixiangCardDependencies(cards, evidence.canonBranch);
+          return {
+            ...evidence,
+            ...(extraDependencies ? { extraDependencies } : {}),
+          };
+        },
+      });
+    }
+    return this.shixiangServiceInstance;
+  }
+  private async collectShixiangCardDependencies(
+    cards: readonly AlchemyCard[],
+    branch?: CanonBranch,
+  ) {
+    if (!branch) return undefined;
+    const ns = this.deps.namespace();
+    const collections = await this.deps.repository.collections(ns);
+    const sourceKeys = [...new Set(cards.map(card => card.sourceKey).filter((item): item is string => Boolean(item)))];
+    const factIds = new Set<string>();
+    const operationRefs: Array<{ deltaId: string; factKey: string }> = [];
+    const sourceRefs = new Set<string>();
+    for (const sourceKey of sourceKeys) {
+      const collection = collections.find(item => item.key === sourceKey);
+      if (!collection) continue;
+      if (collection.source.kind === 'chat') {
+        const msgId = collection.source.messageId;
+        const msgRef = `chat:${msgId}`;
+        sourceRefs.add(msgRef);
+        const actionIds = new Set(
+          branch.actions
+            .filter(action => action.assistantMessageId === msgId || action.userMessageId === msgId)
+            .map(action => action.actionId),
+        );
+        for (const delta of branch.deltas) {
+          if (!delta.verified || delta.revision > branch.headRevision) continue;
+          const rev = branch.revisions.find(item => item.deltaId === delta.deltaId);
+          if (rev && rev.status !== 'active') continue;
+          const matchedDelta = actionIds.has(delta.actionRef)
+            || (delta.causalSupportUnits ?? []).some(unit => unit.sourceRefs.includes(msgRef));
+          if (!matchedDelta) continue;
+          for (const op of delta.operations) {
+            factIds.add(op.current.factId);
+            operationRefs.push({ deltaId: delta.deltaId, factKey: op.factKey });
+          }
+        }
+      } else {
+        const bio = await this.deps.biographies.get(collection.source.key);
+        if (bio?.canonBindings?.length) {
+          for (const binding of bio.canonBindings) {
+            if (binding.branchId !== branch.branchId) continue;
+            for (const fid of binding.factIds) factIds.add(fid);
+            for (const opRef of binding.operationRefs) operationRefs.push(opRef);
+            for (const sRef of binding.sourceRefs) sourceRefs.add(sRef);
+          }
+        }
       }
     }
-    if (paid && artifact.document.kind === 'event') {
-      const event = inspectAlchemyEventState(artifact.document, artifact.id, signals);
-      if (!event.valid) return { ...artifact, state: 'invalid', currentPrompt: event.diagnostic };
-      if (event.status !== 'inactive') state = event.status;
-      currentPrompt = projectAlchemyEvent(artifact.document, artifact.id, signals);
-    } else if (paid) {
-      const monsterState = inspectMonsterState(artifact.id, signals);
-      if (monsterState !== 'inactive') state = monsterState;
-      if (state === 'active') {
-        const knownVisit = runId && (artifact.runId === runId || (Array.isArray(artifact.visitRunIds) && artifact.visitRunIds.includes(runId)));
-        if (!knownVisit || !inHistory) state = 'outside-history';
-        else currentPrompt = buildMonsterChallengePrompt(artifact.document as AlchemyMonsterDocument, artifact.id, signals);
+    if (!factIds.size && !operationRefs.length && !sourceRefs.size) return undefined;
+    return {
+      factIds: [...factIds],
+      operationRefs,
+      sourceRefs: [...sourceRefs],
+    };
+  }
+  async quoteShixiang(cardIds: string[]): Promise<ShixiangQuoteResult> { return this.shixiang().quote(cardIds); }
+  async forgeShixiang(input: ShixiangForgeInput): Promise<ShixiangForgeResult> {
+    return this.exclusive('炼成事相', async assert => this.shixiang().forge(input, assert));
+  }
+  async listShixiangExhibits() { return this.shixiang().exhibits(); }
+  private withSerializedReferences<T>(
+    namespace: WorkbenchNamespace,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    return this.deps.serializeReferences ? this.deps.serializeReferences(namespace, work) : work();
+  }
+  private async assertExhibitLampEditable(
+    namespace: WorkbenchNamespace,
+    exhibitId: string,
+    assert: () => void,
+  ): Promise<void> {
+    const exhibits = await this.shixiang().exhibits();
+    assert();
+    const exhibit = exhibits.find(item => item.id === exhibitId && (item.status === 'paid' || item.status === 'ready'));
+    if (!exhibit) {
+      throw new Error('当前聊天找不到这份事相藏品');
+    }
+    if (this.deps.readCanonBranch) {
+      const branch = await this.deps.readCanonBranch(namespace);
+      assert();
+      if (assessShixiangExhibitCanon(exhibit, branch) === 'stale') {
+        throw new Error('该事相已不属于当前历史分支，无法切换灯色');
       }
     }
-    return { ...artifact, state, settlement: paid ? 'confirmed' : 'quoted', currentPrompt };
+  }
+  async deleteShixiangExhibit(exhibitId: string): Promise<void> {
+    const { ns: namespace, assert } = this.identity();
+    await this.shixiang().deleteExhibit(exhibitId, assert);
+    const repo = this.deps.ruinReferences;
+    if (repo) {
+      // 删除已经落盘；即使此刻切换聊天，也在原存档完成对应参考与主世界设定的清理。
+      const changed = await this.withSerializedReferences(namespace, async () => {
+        const refs = await repo.readShixiang(namespace);
+        if (refs.some(item => item.exhibitId === exhibitId)) {
+          await repo.writeShixiang(namespace, refs.filter(item => item.exhibitId !== exhibitId));
+        }
+        const worldIds = await repo.readWorldSettingShixiangIds?.(namespace) ?? [];
+        let updated = false;
+        if (worldIds.includes(exhibitId)) {
+          await repo.writeWorldSettingShixiangIds?.(namespace, worldIds.filter(id => id !== exhibitId));
+          updated = true;
+        }
+        const mutedIds = await repo.readMutedShixiangIds?.(namespace) ?? [];
+        if (mutedIds.includes(exhibitId)) {
+          await repo.writeMutedShixiangIds?.(namespace, mutedIds.filter(id => id !== exhibitId));
+          updated = true;
+        }
+        const lampKey = `shixiang:${exhibitId}`;
+        const lampModes = await repo.readMemoryLampModes?.(namespace) ?? {};
+        if (Object.hasOwn(lampModes, lampKey)) {
+          const nextModes = { ...lampModes };
+          delete nextModes[lampKey];
+          await repo.writeMemoryLampModes?.(namespace, nextModes);
+          updated = true;
+        }
+        const keywordOverrides = await repo.readMemoryKeywordOverrides?.(namespace) ?? {};
+        if (Object.hasOwn(keywordOverrides, lampKey)) {
+          const nextOverrides = { ...keywordOverrides };
+          delete nextOverrides[lampKey];
+          await repo.writeMemoryKeywordOverrides?.(namespace, nextOverrides);
+          updated = true;
+        }
+        return updated;
+      });
+      if (changed) this.deps.onWorldSettingsChanged?.();
+    }
+  }
+  async listWorldSettingShixiangIds(): Promise<string[]> {
+    if (!this.deps.ruinReferences?.readWorldSettingShixiangIds) return [];
+    return this.deps.ruinReferences.readWorldSettingShixiangIds(this.deps.namespace());
+  }
+  async toggleWorldSettingShixiang(exhibitId: string): Promise<string[]> {
+    const repo = this.deps.ruinReferences;
+    if (!repo?.readWorldSettingShixiangIds || !repo.writeWorldSettingShixiangIds) {
+      throw new Error('当前环境未接入主世界设定储存');
+    }
+    const readWorldIds = repo.readWorldSettingShixiangIds.bind(repo);
+    const writeWorldIds = repo.writeWorldSettingShixiangIds.bind(repo);
+    const { ns: namespace, assert } = this.identity();
+    await this.assertExhibitLampEditable(namespace, exhibitId, assert);
+    const saved = await this.withSerializedReferences(namespace, async () => {
+      assert();
+      const [current, muted, lampModes] = await Promise.all([
+        readWorldIds(namespace),
+        repo.readMutedShixiangIds?.(namespace) ?? Promise.resolve([]),
+        repo.readMemoryLampModes?.(namespace) ?? Promise.resolve({} as Record<string, MemoryLampMode>),
+      ]);
+      assert();
+      const lampKey = `shixiang:${exhibitId}`;
+      const explicit = resolveExplicitLampMode(lampModes, lampKey);
+      const currentLamp: MemoryLampMode = explicit
+        ?? (muted.includes(exhibitId) ? 'red' : current.includes(exhibitId) ? 'blue' : 'red');
+      const adding = currentLamp === 'red';
+      const next = adding
+        ? (current.includes(exhibitId) ? current : [...current, exhibitId])
+        : current.filter(id => id !== exhibitId);
+      const written = await writeWorldIds(namespace, next);
+      if (muted.includes(exhibitId) && repo.writeMutedShixiangIds) {
+        await repo.writeMutedShixiangIds(namespace, muted.filter(id => id !== exhibitId));
+      }
+      if (repo.writeMemoryLampModes) {
+        const nextModes: Record<string, MemoryLampMode> = { ...lampModes };
+        if (adding) nextModes[lampKey] = 'green';
+        else delete nextModes[lampKey];
+        await repo.writeMemoryLampModes(namespace, nextModes);
+      }
+      return written;
+    });
+    this.deps.onWorldSettingsChanged?.();
+    return saved;
+  }
+  async listMutedShixiangIds(): Promise<string[]> {
+    if (!this.deps.ruinReferences?.readMutedShixiangIds) return [];
+    return this.deps.ruinReferences.readMutedShixiangIds(this.deps.namespace());
+  }
+  async toggleMutedShixiang(exhibitId: string): Promise<string[]> {
+    const repo = this.deps.ruinReferences;
+    if (!repo?.readMutedShixiangIds || !repo.writeMutedShixiangIds) {
+      throw new Error('当前环境未接入红灯禁令储存');
+    }
+    const readMutedIds = repo.readMutedShixiangIds.bind(repo);
+    const writeMutedIds = repo.writeMutedShixiangIds.bind(repo);
+    const { ns: namespace, assert } = this.identity();
+    await this.assertExhibitLampEditable(namespace, exhibitId, assert);
+    const saved = await this.withSerializedReferences(namespace, async () => {
+      assert();
+      const [current, worldIds, lampModes] = await Promise.all([
+        readMutedIds(namespace),
+        repo.readWorldSettingShixiangIds?.(namespace) ?? Promise.resolve([]),
+        repo.readMemoryLampModes?.(namespace) ?? Promise.resolve({} as Record<string, MemoryLampMode>),
+      ]);
+      assert();
+      const lampKey = `shixiang:${exhibitId}`;
+      const explicit = resolveExplicitLampMode(lampModes, lampKey);
+      const currentlyMuted = explicit !== null
+        ? explicit === 'red'
+        : (current.includes(exhibitId) || !worldIds.includes(exhibitId));
+      const muting = !currentlyMuted;
+      const next = muting
+        ? (current.includes(exhibitId) ? current : [...current, exhibitId])
+        : current.filter(id => id !== exhibitId);
+      const written = await writeMutedIds(namespace, next);
+      if (repo.writeWorldSettingShixiangIds) {
+        if (muting && worldIds.includes(exhibitId)) {
+          await repo.writeWorldSettingShixiangIds(namespace, worldIds.filter(id => id !== exhibitId));
+        } else if (!muting && !worldIds.includes(exhibitId)) {
+          await repo.writeWorldSettingShixiangIds(namespace, [...worldIds, exhibitId]);
+        }
+      }
+      if (repo.writeMemoryLampModes) {
+        await repo.writeMemoryLampModes(namespace, {
+          ...lampModes,
+          [lampKey]: muting ? 'red' : 'green',
+        });
+      }
+      return written;
+    });
+    this.deps.onWorldSettingsChanged?.();
+    return saved;
+  }
+  private shixiangReferenceForExhibit(
+    exhibit: ShixiangExhibit,
+    preferredNodeId?: string,
+  ): RuinShixiangReference {
+    const doc = exhibit.document;
+    const selectedNodeId = preferredNodeId || doc.hook.entryId || doc.annals[0]?.id;
+    const node = doc.annals.find(item => item.id === selectedNodeId) ?? doc.annals[0];
+    if (!node) throw new Error('藏品缺少可定位的年表节点');
+    const formatValue = (value: unknown, depth = 0): string => {
+      if (value === null || value === undefined) return '';
+      if (typeof value === 'string') return value.trim();
+      if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+      if (Array.isArray(value)) return value.map(item => formatValue(item, depth + 1)).filter(Boolean).join('、');
+      if (typeof value === 'object') {
+        if (depth >= 2) return JSON.stringify(value);
+        return Object.entries(value as Record<string, unknown>)
+          .map(([k, v]) => {
+            const text = formatValue(v, depth + 1);
+            return text ? `${k}：${text}` : '';
+          })
+          .filter(Boolean)
+          .join('；');
+      }
+      return '';
+    };
+    const dossierLines = Object.entries(doc.dossier ?? {})
+      .map(([key, val]) => {
+        const text = formatValue(val);
+        return text ? `- ${key}：${text}` : '';
+      })
+      .filter(Boolean);
+    const rawExtraSections = (doc as { extraSections?: unknown }).extraSections;
+    const extraSections = Array.isArray(rawExtraSections)
+      ? (rawExtraSections as Array<{ title?: string; content?: string }>)
+        .filter(sec => sec && typeof sec.content === 'string' && sec.content.trim())
+        .map(sec => `${sec.title?.trim() || '补充卷目'}：\n${sec.content!.trim()}`)
+      : [];
+    const worldClaims = Array.isArray(doc.worldClaims) && doc.worldClaims.length
+      ? `世界观声明：\n${doc.worldClaims.map(claim => `- ${typeof claim === 'string' ? claim : JSON.stringify(claim)}`).join('\n')}`
+      : '';
+    const uncertainties = Array.isArray(doc.uncertainties) && doc.uncertainties.length
+      ? `未解/待考：\n${doc.uncertainties.map(item => `- ${item}`).join('\n')}`
+      : '';
+    const summaryParts = [
+      dossierLines.length ? `完整档案细目：\n${dossierLines.join('\n')}` : '',
+      String(doc.history ?? '').trim() ? `完整记述：\n${String(doc.history).trim()}` : '',
+      ...extraSections,
+      worldClaims,
+      uncertainties,
+    ].filter(Boolean);
+    const intro = String(doc.intro ?? '').trim();
+    const summary = summaryParts.join('\n\n');
+    return {
+      referenceId: `${exhibit.id}:${node.id}`,
+      exhibitId: exhibit.id,
+      title: doc.title,
+      form: exhibit.control.form,
+      subtypes: doc.subtypes,
+      nodeId: node.id,
+      era: node.era ?? '',
+      ...(node.start ? { start: node.start } : {}),
+      place: node.place ?? '',
+      change: node.change,
+      action: doc.hook?.action ?? '',
+      hook: doc.hook?.clue ?? '',
+      ...(intro ? { intro } : {}),
+      ...(summary ? { summary } : {}),
+      annals: doc.annals.map(item => ({
+        id: item.id,
+        ...(item.stage ? { stage: item.stage } : {}),
+        era: item.era ?? '',
+        ...(item.start ? { start: item.start } : {}),
+        ...(item.end ? { end: item.end } : {}),
+        place: item.place ?? '',
+        ...(item.title ? { title: item.title } : {}),
+        change: item.change,
+        ...(item.people?.length ? { people: item.people } : {}),
+      })),
+    };
+  }
+  async listShixiangReferences(): Promise<RuinShixiangReference[]> {
+    if (!this.deps.ruinReferences) return [];
+    const { ns: namespace, assert } = this.identity();
+    const [refs, exhibits] = await Promise.all([this.deps.ruinReferences.readShixiang(namespace), this.shixiang().exhibits()]);
+    assert();
+    const valid = refs.filter(reference => {
+      const exhibit = exhibits.find(item => item.id === reference.exhibitId && (item.status === 'paid' || item.status === 'ready'));
+      return Boolean(exhibit && exhibit.document.annals.some(node => node.id === reference.nodeId));
+    });
+    const stored = valid.length !== refs.length
+      ? await this.deps.ruinReferences.writeShixiang(namespace, valid)
+      : valid;
+    // 始终从馆藏原件实时水合完整全文与完整年表，保证墟境参考与馆藏同步且不截断。
+    return stored.map(reference => {
+      const exhibit = exhibits.find(item => item.id === reference.exhibitId);
+      if (!exhibit) return reference;
+      return this.shixiangReferenceForExhibit(exhibit, reference.nodeId);
+    });
+  }
+  async selectShixiangReference(exhibitId: string, nodeId?: string): Promise<RuinShixiangReference[]> {
+    const repo = this.deps.ruinReferences;
+    if (!repo) throw new Error('墟境参考仓库未接入');
+    const { ns: namespace, assert } = this.identity();
+    const exhibits = await this.shixiang().exhibits();
+    assert();
+    const exhibit = exhibits.find(item => item.id === exhibitId && (item.status === 'paid' || item.status === 'ready'));
+    if (!exhibit) throw new Error('只能选择已付款并入馆的藏品');
+    const reference = this.shixiangReferenceForExhibit(exhibit, nodeId);
+    return this.withSerializedReferences(namespace, async () => {
+      assert();
+      const existing = await repo.readShixiang(namespace);
+      assert();
+      const next = [...existing.filter(item => item.exhibitId !== exhibit.id), reference];
+      return repo.writeShixiang(namespace, next);
+    });
+  }
+  async removeShixiangReference(exhibitId: string): Promise<RuinShixiangReference[]> {
+    const repo = this.deps.ruinReferences;
+    if (!repo) return [];
+    const { ns: namespace, assert } = this.identity();
+    return this.withSerializedReferences(namespace, async () => {
+      assert();
+      const existing = await repo.readShixiang(namespace);
+      assert();
+      return repo.writeShixiang(namespace, existing.filter(item => item.exhibitId !== exhibitId));
+    });
+  }
+  async deleteAllCards(): Promise<void> {
+    return this.exclusive('清空因果卡', async (assert, namespace) => {
+      const cards = await this.deps.repository.cards(namespace);
+      assert();
+      if (!cards.length) return;
+      await this.deps.repository.deleteCards(namespace, cards.map(card => card.id));
+      assert();
+    });
   }
   async snapshot(): Promise<AlchemySnapshot> {
     const identity = this.identity(); identity.assert();
-    const [collections, artifacts, runtime] = await Promise.all([this.deps.repository.collections(identity.ns), this.deps.repository.artifacts(identity.ns), this.deps.host.getRuinRuntimeSnapshot()]); identity.assert();
-    const signals = this.payment.signals();
+    const [collections, cards] = await Promise.all([
+      this.deps.repository.collections(identity.ns),
+      this.deps.repository.cards(identity.ns),
+    ]); identity.assert();
     const materials = await Promise.all(collections.map(collection => this.materialStatus(collection))); identity.assert();
-    return { balance: this.payment.balance(), prices: this.prices(), collections: materials, artifacts: artifacts.map(a => this.view(a, signals, runtime.runId, runtime.flowState !== 'idle')), busy: this.busy, canEnterHistory: runtime.flowState === 'idle', injectionStatus: this.injectionStatus };
+    const excluded = this.excludedCardNames();
+    const visibleCards = cards.filter(card => !excluded.has(card.canonical));
+    return { collections: materials, cards: visibleCards, busy: this.busy };
   }
-  async refresh(generationType?: string): Promise<void> {
-    const generation = generationType !== undefined;
-    // A background MVU/read refresh must not overwrite the awaited generation
-    // projection (especially regenerate/swipe, which reads the preceding floor).
-    if (!generation && this.preparingGeneration > 0) return;
-    if (!generation && this.deps.runtime.isGenerating?.() === true) {
-      this.deferIdleRefresh();
-      return;
-    }
-    this.clearIdleRefresh();
-    if (generation) { this.generationEpoch += 1; this.preparingGeneration += 1; }
-    try { await this.refreshProjection(generationType); }
-    finally { if (generation) this.preparingGeneration -= 1; }
+  async clearLegacyPrompt(): Promise<void> {
+    await this.deps.runtime.setExtensionPrompt(PROMPT_KEY, '', 1, 0, false, 0, null);
   }
-  private clearIdleRefresh() {
-    if (this.idleRefreshTimer !== undefined) clearTimeout(this.idleRefreshTimer);
-    this.idleRefreshTimer = undefined;
+  cancel(options?: { silent?: boolean }) {
+    const wasRunning = this.busy && this.runningEpoch === this.epoch;
+    this.epoch += 1;
+    this.runningEpoch = null;
+    this.deps.generator.cancel?.('alchemy');
+    if (!options?.silent && wasRunning) this.deps.status('cancelled', '炼金操作已停止');
   }
-  private deferIdleRefresh(attempt = 0) {
-    if (this.idleRefreshTimer !== undefined) return;
-    const epoch = this.epoch, generation = this.generationEpoch;
-    let namespace: string;
-    try { namespace = namespaceKey(this.deps.namespace()); } catch { return; }
-    // Render/MVU/end notifications can arrive before the host releases its
-    // generating flag. Bounded idle checks perform no model or variable writes.
-    this.idleRefreshTimer = setTimeout(() => {
-      this.idleRefreshTimer = undefined;
-      if (epoch !== this.epoch || generation !== this.generationEpoch || this.preparingGeneration > 0) return;
-      try { if (namespace !== namespaceKey(this.deps.namespace())) return; } catch { return; }
-      if (this.deps.runtime.isGenerating?.() === true) {
-        if (attempt < 119) this.deferIdleRefresh(attempt + 1);
-        else { this.injectionStatus = 'unverified'; this.deps.changed(); }
-        return;
-      }
-      void this.refresh().then(() => this.deps.changed()).catch(() => {
-        // writePrompt already records the failed write; do not expose chat data.
-        this.deps.changed();
-      });
-    }, 500);
-  }
-  private async refreshProjection(generationType?: string): Promise<void> {
-    const ticket = ++this.promptEpoch;
-    let text = '';
-    let readFailed = false;
-    try {
-      const identity = this.identity();
-      identity.assert();
-      const [artifacts, runtime] = await Promise.all([this.deps.repository.artifacts(identity.ns), this.deps.host.getRuinRuntimeSnapshot()]);
-      identity.assert();
-      if (artifacts.length) {
-        const { signals, runId, inHistory } = resolveAlchemyProjection(this.deps.runtime, this.deps.bindings, runtime, generationType);
-        text = artifacts.map(a => this.view(a, signals, runId, inHistory, generationType)).filter(a => ['active','pending'].includes(a.state) && a.currentPrompt).map(a => a.currentPrompt).join('\n\n');
-      }
-    } catch { text = ''; readFailed = true; }
-    if (ticket !== this.promptEpoch) return;
-    await this.writePrompt(text, ticket);
-    if (readFailed && ticket === this.promptEpoch) this.injectionStatus = 'unverified';
-  }
-  private async writePrompt(text: string, ticket: number) {
-    const writing = this.writes.catch(() => undefined).then(async () => {
-      if (ticket !== this.promptEpoch) return;
-      await this.deps.runtime.setExtensionPrompt(PROMPT_KEY, text, 1, 0, false, 0, null);
-      if (ticket === this.promptEpoch) this.injectionStatus = text ? 'active' : 'clear';
-    });
-    this.writes = writing;
-    try { await writing; } catch (error) { this.injectionStatus = 'unverified'; throw error; }
-  }
-  cancel() { this.epoch += 1; this.armedStarts.clear(); this.clearIdleRefresh(); this.payment.invalidate(); this.deps.generator.cancel?.('alchemy'); this.deps.status('cancelled', '炼金操作已停止，已保存的卷宗保留'); }
-  async contextChanged() { this.cancel(); await this.writePrompt('', ++this.promptEpoch); }
+  async contextChanged() { this.cancel(); await this.clearLegacyPrompt(); }
 }
 
-function inspectMonsterState(id: string, signals: string[]): 'inactive' | 'active' | 'completed' | 'failed' | 'abandoned' | 'invalid' {
-  const names = alchemyEventSignals(id);
-  const own = signals.filter(signal => signal.startsWith(names.prefix));
-  if (!own.length) return 'inactive';
-  if (own[0] !== names.started) return 'invalid';
-  let encountered = false;
-  let state: ReturnType<typeof inspectMonsterState> = 'active';
-  for (const signal of own.slice(1)) {
-    if (state !== 'active') return 'invalid';
-    if (signal === `${names.prefix}encountered` && !encountered) encountered = true;
-    else if (signal === names.abandoned) state = 'abandoned';
-    else if (signal === names.completed && encountered) state = 'completed';
-    else if (signal === names.failed && encountered) state = 'failed';
-    else return 'invalid';
-  }
-  return state;
-}
+
+
 

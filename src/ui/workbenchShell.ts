@@ -182,12 +182,19 @@ export function mountWorkbenchShell(
     root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button => {
       button.addEventListener('click', () => {
         const view = normalizeWorkbenchView(button.dataset.view ?? '');
-        if (view === 'ruin') ruinMenuExpanded = active !== 'ruin' || !ruinMenuExpanded;
+        if (view === active) {
+          if (view === 'ruin') {
+            ruinMenuExpanded = !ruinMenuExpanded;
+            updateChrome();
+          }
+          return;
+        }
+        if (view === 'ruin') ruinMenuExpanded = true;
         navigate(view);
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-ruin-child]').forEach(button => button.addEventListener('click', () => {
-      navigate('ruin');
+      if (active !== 'ruin') navigate('ruin');
       (handles.get('ruin') as RuinWorkbenchHandle | undefined)?.selectPanel(button.dataset.ruinChild as RuinPanelId);
     }));
     root.querySelector<HTMLButtonElement>('[data-action="refresh"]')?.addEventListener('click', () => void refresh());
@@ -234,7 +241,10 @@ export function mountWorkbenchShell(
       } else if (view.id === 'alchemy') {
         handle = mountAlchemyWorkbench(target, client, {
           theme: appearance.mode, embedded: true, onAppearanceChange: applyWorkbenchAppearance,
-          onEnterHistory: () => navigate('ruin'),
+          onExploreInRuin: seed => {
+            navigate('ruin');
+            (handles.get('ruin') as RuinWorkbenchHandle | undefined)?.applyExplorationSeed(seed);
+          },
         });
       } else {
         handle = mountSettingsWorkbench(target, client, {

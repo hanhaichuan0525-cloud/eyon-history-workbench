@@ -413,6 +413,35 @@ export const RuinMaterialSchema = z.strictObject({
   trigger: z.string().min(1),
 });
 
+export const RuinShixiangAnnalSchema = z.strictObject({
+  id: z.string().trim().min(1),
+  stage: z.string().trim().max(80).optional(),
+  era: z.string().trim().max(120),
+  start: z.string().trim().max(120).optional(),
+  end: z.string().trim().max(120).optional(),
+  place: z.string().trim().max(240),
+  title: z.string().trim().max(200).optional(),
+  change: z.string().trim().min(1),
+  people: z.array(z.string().trim().min(1)).optional(),
+});
+
+export const RuinShixiangReferenceSchema = z.strictObject({
+  referenceId: z.string().trim().min(1),
+  exhibitId: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  form: z.string().trim().min(1),
+  subtypes: z.array(z.string().trim().min(1)),
+  nodeId: z.string().trim().min(1),
+  era: z.string().trim().max(120),
+  start: z.string().trim().max(120).optional(),
+  place: z.string().trim().max(240),
+  change: z.string().trim().optional(),
+  action: z.string().trim().optional(),
+  hook: z.string().trim(),
+  intro: z.string().trim().optional(),
+  summary: z.string().trim().optional(),
+  annals: z.array(RuinShixiangAnnalSchema).optional(),
+});
 export const RuinGenerationInputSchema = z.strictObject({
   creativeReferences: RuinCreativeReferencesSchema.optional(),
   era: EyonEraSchema,
@@ -421,6 +450,7 @@ export const RuinGenerationInputSchema = z.strictObject({
   location: z.string().trim().min(1),
   supplementaryDirection: z.string(),
   selectedCharacters: z.array(RuinSelectedCharacterSchema),
+  selectedShixiang: z.array(RuinShixiangReferenceSchema).max(3).optional(),
   /** 旧草稿缺省时不自动拉入亲属；手选和明确方向不受开关限制。 */
   autoGenealogy: z.boolean().optional(),
   wave: z.strictObject({

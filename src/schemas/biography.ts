@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BIOGRAPHY_CONTRACT } from '../core/biographyContract.ts';
 
 z.config({ jitless: true });
 
@@ -33,6 +34,17 @@ const BiographyUsageSchema = z.object({
 const BiographyPresentationSchema = z.object({
   title: z.string().optional(),
   subtitle: z.string().optional(),
+});
+
+export const ExplorationClueSchema = z.object({
+  title: z.string().min(1),
+  era: z.string().optional(),
+  timeLabel: z.string().optional(),
+  place: z.string().optional(),
+  targetLabel: z.string().optional(),
+  gap: z.string().min(1),
+  steps: z.array(z.string().min(1)).max(4).optional(),
+  stake: z.string().optional(),
 });
 
 /**
@@ -119,6 +131,7 @@ export const BiographySchema = z.object({
     themes: z.array(z.string().min(1)),
     potentialRuinLinks: z.array(z.string().min(1)),
   }),
+  explorationClues: z.array(ExplorationClueSchema).max(3).optional(),
   rootTrace: z.string().min(1),
   qualityChecks: z.object({
     playerDirectionFulfilled: z.boolean(),
@@ -232,6 +245,7 @@ export const BiographyPlanSchema = z.object({
     existingBiographiesUsedResponsibly: z.boolean(),
   }),
   sourceRefs: SourceRefs,
+  explorationClues: z.array(ExplorationClueSchema).max(3).optional(),
 });
 
 /**
@@ -263,13 +277,29 @@ export const BiographyPassageResponseSchema = z.object({
   }),
 });
 
-/** 小批量扩写响应：一次请求生成 2 块正文（块间各自独立，仅时间与对象连续） */
+/** 批量扩写响应：一次请求生成多块正文（上限与 BIOGRAPHY_CONTRACT.batchSize 同步） */
 export const BiographyPassageBatchSchema = z.object({
   schema: z.literal('eyon.biography.passage.batch.v1'),
   requestId: z.string().min(1),
-  passages: z.array(BiographyPassageResponseSchema).min(1).max(3),
+  passages: z.array(BiographyPassageResponseSchema).min(1).max(BIOGRAPHY_CONTRACT.batchSize),
+});
+
+export const BiographyContinuityPatchSchema = z.object({
+  schema: z.literal('eyon.biography.continuity-patch.v1'),
+  requestId: z.string().min(1),
+  patches: z.array(z.object({
+    passageId: z.string().min(1),
+    replacements: z.array(z.object({ from: z.string().min(1), to: z.string() })).min(1),
+    indexes: BiographyPassageResponseSchema.pick({
+      people: true, factions: true, objects: true, locations: true, sourceRefs: true, biographyUsage: true,
+    }).partial().optional(),
+  })),
+  unresolved: z.array(z.object({
+    passageId: z.string().min(1), quote: z.string().trim().min(1), reason: z.string().trim().min(1),
+  })).default([]),
 });
 
 export type BiographyPlan = z.infer<typeof BiographyPlanSchema>;
 export type BiographyPassageResponse = z.infer<typeof BiographyPassageResponseSchema>;
 export type BiographyPassageBatch = z.infer<typeof BiographyPassageBatchSchema>;
+export type BiographyContinuityIssue = z.infer<typeof BiographyContinuityPatchSchema>['unresolved'][number];

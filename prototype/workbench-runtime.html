@@ -263,24 +263,43 @@
         expandedCandidateIds: [], candidateStates: Object.fromEntries(candidates.map(c => [c.id, { status: 'pending', attempt: 1, generationEpoch: 1, updatedAt: Date.now() }])), createdAt: Date.now() };
       previewRuinRecords.splice(0, previewRuinRecords.length, record);
       previewRuinStatus({ status: 'ruin_outlines_ready', detail: '预览模拟：候选大纲已保存', recordKey: key, progress: { current: 0, total: candidates.length } });
-      for (let index = 0; index < candidates.length; index++) {
-        const candidate = candidates[index];
-        record.candidateStates[candidate.id].status = 'generating';
-        previewRuinStatus({ status: 'generating_candidate', detail: '预览模拟：正在撰写史稿', recordKey: key, progress: { current: index, total: candidates.length, item: index + 1 }, request: { startedAt: Date.now(), label: '正在撰写史稿' } });
-        await pausePreview(3500);
-        candidate.historyProse = '寝殿只剩下一盏灯。维奥莱塔读到《勇者丝特拉》断剑脱困的段落，停了一会儿，伸手拿起桌上的裁纸刀。她不是第一次练剑，却仍想知道书中那招能不能成立。刀锋刚划过灯罩，烛火便偏向一侧。门外传来侍女轻轻的问候，她迅速收刀，答说只是在看书。待脚步远去，她望着桌角新添的蜡痕，忍不住笑了。第二天，灯罩被换成了稳当的一只；没有人提起缘由，书也依旧摆在她伸手可及的地方。';
-        record.candidateStates[candidate.id].status = 'ready'; record.expandedCandidateIds.push(candidate.id);
-        previewRuinStatus({ status: 'candidate_ready', detail: '预览模拟：一份史稿已保存', recordKey: key, progress: { current: index + 1, total: candidates.length } });
+      if (settings.ruinPreferences.autoExpandCandidates) {
+        for (const candidate of candidates) await expandPreviewRuin(key, candidate.id);
       }
-      previewRuinStatus({ status: 'ready', phase: 'success', detail: '预览模拟完成，不是模型生成结果', recordKey: key, progress: { current: candidates.length, total: candidates.length } });
+      previewRuinStatus({ status: 'ready', phase: 'success', detail: '预览模拟完成，不是模型生成结果', recordKey: key, progress: { current: record.expandedCandidateIds.length, total: candidates.length } });
+      return structuredClone(record);
+    }
+    async function expandPreviewRuin(recordKey, candidateId) {
+      const record = previewRuinRecords.find(item => item.key === recordKey);
+      const index = record?.result.candidates.findIndex(item => item.id === candidateId) ?? -1;
+      if (!record || index < 0) throw new Error('候选大纲不存在');
+      const state = record.candidateStates[candidateId];
+      if (state.status === 'ready') return structuredClone(record);
+      const total = record.result.candidates.length;
+      state.status = 'generating';
+      previewRuinStatus({ status: 'generating_candidate', detail: '预览模拟：正在撰写史稿', recordKey, progress: { current: record.expandedCandidateIds.length, total, item: index + 1 } });
+      await pausePreview(1500);
+      record.result.candidates[index].historyProse = '寝殿只剩下一盏灯。维奥莱塔读到《勇者丝特拉》断剑脱困的段落，停了一会儿，伸手拿起桌上的裁纸刀。她不是第一次练剑，却仍想知道书中那招能不能成立。刀锋刚划过灯罩，烛火便偏向一侧。门外传来侍女轻轻的问候，她迅速收刀，答说只是在看书。待脚步远去，她望着桌角新添的蜡痕，忍不住笑了。第二天，灯罩被换成了稳当的一只；没有人提起缘由，书也依旧摆在她伸手可及的地方。';
+      state.status = 'ready';
+      record.expandedCandidateIds.push(candidateId);
+      previewRuinStatus({ status: 'candidate_ready', phase: 'success', detail: '预览模拟：一份史稿已保存', recordKey, progress: { current: record.expandedCandidateIds.length, total } });
       return structuredClone(record);
     }
     const facade = {
-      version: '0.14.50',
+      version: '0.16.0',
       getSettings: () => structuredClone(settings),
-      updateSettings: patch => {
+      updateSettings: ({ proseTranslation, ...patch }) => {
         Object.assign(settings, patch);
         if (patch.generation) Object.assign(settings.generation, patch.generation);
+        if (proseTranslation) {
+          const previous = settings.proseTranslation;
+          settings.proseTranslation = {
+            enabled: true,
+            ...previous,
+            ...proseTranslation,
+            modules: { ...previous?.modules, ...proseTranslation.modules },
+          };
+        }
         return structuredClone(settings);
       },
       setGenerationSettings: (task, next) => {
@@ -325,6 +344,8 @@
       toggleBiographyRuinReference: async () => [],
       removeRuinBiographyReference: async () => [],
       generateRuin: generatePreviewRuin,
+      expandRuinCandidate: expandPreviewRuin,
+      retryRuinCandidate: expandPreviewRuin,
       listRuins: async () => structuredClone(previewRuinRecords),
       listBiographies: async () => structuredClone(previewBiographyRecords),
       deleteBiography: async () => true,
@@ -349,7 +370,7 @@
       exportCurrentData: async () => ({
         format: 'eyon-history-workbench-backup',
         schemaVersion: 1,
-        workbenchVersion: '0.14.50',
+        workbenchVersion: '0.16.0',
         exportedAt: new Date().toISOString(),
         namespace: { characterKey: 'preview', chatId: 'preview-chat' },
         settings: structuredClone(settings),
@@ -391,7 +412,7 @@
       () => { document.querySelector('[data-eyon-workbench-reopen]').style.display = 'none'; },
     );
   </script>
-  <script type="module" src="../dist/workbench.js?v=0.14.50"></script>
+  <script type="module" src="../dist/workbench.js?v=0.16.0"></script>
   <script type="module">
     // The preview must announce its mock facade after the production bundle has
     // installed its listeners. Keeping this page on the real bundle prevents a

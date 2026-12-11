@@ -205,7 +205,10 @@ export class BiographyController {
     lock.triggerSwipeId = this.runtime.getMessageSwipeId(messageId);
   }
 
-  async commitRendered(assistantMessageId: number): Promise<BiographyWorkflowResult | null> {
+  async commitRendered(
+    assistantMessageId: number,
+    options?: { trustGenerationEnded?: boolean },
+  ): Promise<BiographyWorkflowResult | null> {
     const epoch = this.epoch;
     const lock = this.pending;
     if (!lock) return null;
@@ -242,7 +245,7 @@ export class BiographyController {
       });
       return null;
     }
-    if (this.runtime.isGenerating?.() === true) {
+    if (!options?.trustGenerationEnded && this.runtime.isGenerating?.() === true) {
       // 流式尚未结束：court 可能已经出现，但正文还在继续流出——此时提交
       // 会把「court 之后尚未流出的正文」吞掉。保留锁，等流式结束后的
       // 渲染事件再次进入；同时启动兜底轮询（部分宿主在流式结束时
@@ -304,12 +307,30 @@ export class BiographyController {
         });
         return;
       }
-      if (checks >= 120) {
-        // 60 秒仍生成中：放弃轮询，等下一次渲染事件再评估。
+      if (checks >= 600) {
+        // 5 分钟仍生成中：停止轮询并上报超时，避免长期静默滞留。
         this.stopSettlePoll();
+        this.hooks.onStatus?.('failed', '等待本轮传记正文结束超时，请刷新后核对楼层状态');
       }
     }, 500);
+    (timer as { unref?: () => void }).unref?.();
     this.settlePoll = { lock, messageId: assistantMessageId, timer };
+  }
+
+  async onGenerationFinished(stopped = false): Promise<BiographyWorkflowResult | null> {
+    if (!this.pending) return null;
+    if (stopped) {
+      await this.clearPending();
+      this.hooks.onStatus?.('failed', '本次传记正文已停止');
+      return null;
+    }
+    const targetId = this.settlePoll?.messageId ?? this.runtime.getLastMessageId();
+    if (!Number.isInteger(targetId) || targetId < 0) return null;
+    const target = this.runtime
+      .getChatMessages(targetId, { include_swipes: false })
+      .find(item => item.message_id === targetId);
+    if (!target || target.role !== 'assistant' || target.is_hidden) return null;
+    return this.commitRendered(targetId, { trustGenerationEnded: true });
   }
 
   private stopSettlePoll(): void {

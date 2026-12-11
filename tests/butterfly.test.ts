@@ -3229,3 +3229,31 @@ test('正文仍在生成时拒绝准备遣返，不冻结也不签发授权', as
   (h.runtime as unknown as { isGenerating?: () => boolean }).isGenerating = () => true;
   await assert.rejects(h.controller.prepareBeforeUserTurn('遣返', 9), /正文仍在生成/u);
 });
+
+test('蝴蝶效应校验自动补齐模型省略的空数组与机械 qualityChecks，同时保留显式 false', () => {
+  const base = result();
+  const omitted = {
+    ...base,
+    causalStages: base.causalStages.map(({ sourceIds: _stageSources, ...rest }) => rest),
+  } as Record<string, unknown>;
+  delete omitted.warnings;
+  delete omitted.inferences;
+  delete omitted.sourceIds;
+  delete omitted.qualityChecks;
+
+  const validated = parseAndValidateButterfly(JSON.stringify(omitted), request());
+  assert.deepEqual(validated.warnings, []);
+  assert.deepEqual(validated.inferences, []);
+  assert.equal(validated.qualityChecks.anchorsUntouched, true);
+  assert.equal(validated.qualityChecks.canonConflictsResolved, true);
+  assert.ok(validated.causalStages.every(stage => Array.isArray(stage.sourceIds)));
+
+  const failedQuality = {
+    ...omitted,
+    qualityChecks: { anchorsUntouched: false },
+  };
+  assert.throws(
+    () => parseAndValidateButterfly(JSON.stringify(failedQuality), request()),
+    /Butterfly quality checks report a defect/u,
+  );
+});

@@ -530,7 +530,7 @@ function entitySeed(
  * 与「年龄: N岁」。行级解析覆盖不到的场景（MVU 源 JSON.stringify 后的单行条目、
  * 非行首的年龄字段）由这里兜底。显式生卒优先，年龄其次（与行级口径一致）。
  */
-function extractLifespanAnywhere(content: string): KnowledgeEntity['lifespan'] | undefined {
+export function extractLifespanAnywhere(content: string): KnowledgeEntity['lifespan'] | undefined {
   content = templateIndependentText(content);
   // 只在明确的人物生卒字段中解释日期；正文中的历史事件日期绝不能冒充出生年。
   const explicitWindow = content.match(

@@ -297,6 +297,34 @@ test('Qualified Evidence：公开回执保留资格详情但不泄露 passage �
   assert.equal('content' in detail, false);
 });
 
+test('Qualified Evidence：外地/未定地点 chat 段落不授予 actor 资格，并保留 background/reference 不报错', () => {
+  const chatPerson = entity('entity:floor-npc', '楼层角色甲', ['person'], ['snapshot:chat11']);
+  const chatPassage = passage(
+    'passage:chat11',
+    'snapshot:chat11',
+    'chat:11',
+    'assistant floor 11',
+    '楼层角色甲在王都说起了银帆城的旧事。',
+    ['复兴纪元'],
+    'chat',
+  );
+  const view = buildQualifiedEvidenceView({
+    taskType: 'ruin',
+    frame: { ...frame, directEntityIds: [], temporalTerms: ['复兴纪元'] },
+    passages: [chatPassage],
+    claims: [],
+    catalog: {
+      ...catalog,
+      entities: [...catalog.entities, chatPerson],
+    },
+    requestedLocations: ['银帆城'],
+  });
+  assert.equal(view.passages[0].geographic.fit, 'unknown');
+  assert.ok(!view.passages[0].allowedUses.includes('actor'));
+  assert.ok(view.passages[0].allowedUses.includes('reference'));
+  assert.match(view.passages[0].forbiddenUses.join('\n'), /不得将近期聊天楼层中的在场人物/u);
+});
+
 function entity(
   entityId: string,
   canonicalName: string,

@@ -22,7 +22,7 @@ export function resolveWorkbenchDisplayText(
   }
 }
 
-function readCurrentPlayerName(globalObject: GlobalRecord): string {
+export function readCurrentPlayerName(globalObject: GlobalRecord): string {
   for (const candidate of collectGlobalCandidates(globalObject)) {
     const sillyTavern = asRecord(candidate.SillyTavern);
     const getContext = sillyTavern && typeof sillyTavern.getContext === 'function'

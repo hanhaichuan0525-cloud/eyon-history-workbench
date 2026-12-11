@@ -55,14 +55,24 @@ export function readRuinGeography(raw: unknown, fallbackPaths: readonly string[]
   return result.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'));
 }
 
-export function geographyPathsFromText(text: string): string[] {
+export function geographyPathsFromText(text: string, verified?: { roots: ReadonlySet<string>; geographicalEntry: boolean }): string[] {
   // 只识别明确连字符路径；不把条目作者、角色题名或自然段猜成行政层级。
   const paths: string[] = [];
   for (const line of text.split(/\r?\n/u)) {
     if (/^\s*(?:import\b|export\b|const\b|let\b|function\b|<\/?|\/\/)/u.test(line)) continue;
-    for (const match of line.matchAll(/[\p{Script=Han}A-Za-z0-9·]{2,40}(?:-[\p{Script=Han}A-Za-z0-9·]{1,40}){2,7}/gu)) {
+    for (const match of line.matchAll(/[\p{Script=Han}A-Za-z0-9·]{2,40}(?:-[\p{Script=Han}A-Za-z0-9·]{1,40}){1,7}/gu)) {
       const before = line[(match.index ?? 0) - 1];
       if (before === '/' || before === '_' || before === '<') continue;
+      if (verified) {
+        const prefix = line.slice(0, match.index).trim();
+        const field = /(?:^|[\s"'【\[-])(?:地点|位置|所在地|活动地点|地理位置|地理路径|地点路径|路径|location|place|region)["']?\s*[:：=]\s*["']?$/iu.test(prefix);
+        const parts = match[0].split('-');
+        const standalone = verified.geographicalEntry && /^[-*]?$/u.test(prefix)
+          && !line.slice(match.index + match[0].length).trim()
+          && parts.some(part => /[国省郡邦城镇村街区港湾岛海洲原谷林山岭湖河堡宫院寺塔都境陆]$/u.test(part));
+        if (!field && !verified.roots.has(parts[0]!) && !standalone) continue;
+        if (parts.some(part => /^\d+$/u.test(part) || /纪元\d+年|^\d+[年月日]|^星期[一二三四五六日天]$/u.test(part))) continue;
+      } else if (match[0].split('-').length < 3) continue;
       if (/\p{Script=Han}/u.test(match[0]) || /地点|位置|地理|location|place|region/iu.test(line)) paths.push(match[0]);
     }
   }

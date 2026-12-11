@@ -173,3 +173,30 @@ test('编造 sourceId 报 PASSAGE_SOURCE_NOT_FOUND', () => {
     /unknown source reference/u,
   );
 });
+
+test('事件用途与阶段类型支持中文/大小写归一化', () => {
+  for (const [input, expected] of [
+    ['发生', 'occurs'], ['余波', 'aftermath'], ['回忆', 'recollection'], ['证据', 'evidence'], ['背景', 'background'],
+    ['AFTERMATH', 'aftermath'],
+  ] as const) {
+    const raw = { ...makePassage('stage'), eventUsage: input };
+    const passage = parseAndValidateBiographyPassage(JSON.stringify(raw), {
+      requestId, passageId: 'stage-1', kind: 'stage', eventId: raw.eventId, eventUsage: expected, knownSources,
+    });
+    assert.equal(passage.eventUsage, expected, `usage「${input}」应归一化为 ${expected}`);
+  }
+});
+
+test('elementChecklist 缺失或非对象时兜底为全 false', () => {
+  for (const checklist of [undefined, 'yes', 42, null]) {
+    const raw = { ...makePassage('stage'), elementChecklist: checklist };
+    const passage = parseAndValidateBiographyPassage(JSON.stringify(raw), {
+      requestId, passageId: 'stage-1', kind: 'stage', eventId: raw.eventId, eventUsage: raw.eventUsage, knownSources,
+    });
+    assert.deepEqual(passage.elementChecklist, {
+      sceneGrounded: false,
+      figureVivid: false,
+      decisiveMoment: false,
+    });
+  }
+});

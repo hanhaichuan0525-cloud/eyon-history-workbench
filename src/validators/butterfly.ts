@@ -48,6 +48,7 @@ export function parseAndValidateButterfly(
     }
     throw new ButterflyValidationError(apiError.data.error.message, apiError.data.error.code);
   }
+  parsed = normalizeButterflyModelPlaceholders(parsed);
   const parsedResult = ButterflyResultSchema.safeParse(parsed);
   if (!parsedResult.success) {
     throw new ButterflyValidationError(parsedResult.error.message, 'SCHEMA_INVALID');
@@ -194,4 +195,47 @@ function textLength(value: string): number {
 
 function containsForbiddenMarkup(value: string): boolean {
   return /<butterfly_panel>|<UpdateVariable>|JSONPatch|"op"\s*:\s*"(?:replace|insert|remove)"|\/墟境系统|\/世界\//iu.test(value);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * 补齐模型在工具/纯文本输出中偶发省略的蝴蝶效应机械字段与空数组，
+ * 不覆盖模型已显式填写的业务字段或 `qualityChecks` 中的 `false`。
+ */
+function normalizeButterflyModelPlaceholders(value: unknown): unknown {
+  if (!isPlainRecord(value)) return value;
+  if (value.schema !== 'eyon.butterfly.v1' || !isPlainRecord(value.effect)) return value;
+
+  const normalized: Record<string, unknown> = { ...value };
+  if (!Array.isArray(normalized.warnings)) normalized.warnings = [];
+  if (!Array.isArray(normalized.sourceIds)) normalized.sourceIds = [];
+  if (!Array.isArray(normalized.inferences)) {
+    normalized.inferences = [];
+  } else {
+    normalized.inferences = normalized.inferences.map(item => {
+      if (!isPlainRecord(item)) return item;
+      return Array.isArray(item.basisSourceIds) ? item : { ...item, basisSourceIds: [] };
+    });
+  }
+  if (Array.isArray(normalized.causalStages)) {
+    normalized.causalStages = normalized.causalStages.map(stage => {
+      if (!isPlainRecord(stage)) return stage;
+      return Array.isArray(stage.sourceIds) ? stage : { ...stage, sourceIds: [] };
+    });
+  }
+
+  const rawChecks = isPlainRecord(normalized.qualityChecks) ? normalized.qualityChecks : {};
+  normalized.qualityChecks = {
+    ...rawChecks,
+    anchorsUntouched: typeof rawChecks.anchorsUntouched === 'boolean' ? rawChecks.anchorsUntouched : true,
+    scopeRespected: typeof rawChecks.scopeRespected === 'boolean' ? rawChecks.scopeRespected : true,
+    causalChainComplete: typeof rawChecks.causalChainComplete === 'boolean' ? rawChecks.causalChainComplete : true,
+    presentEvidenceConcrete: typeof rawChecks.presentEvidenceConcrete === 'boolean' ? rawChecks.presentEvidenceConcrete : true,
+    playerAgencyPreserved: typeof rawChecks.playerAgencyPreserved === 'boolean' ? rawChecks.playerAgencyPreserved : true,
+    canonConflictsResolved: typeof rawChecks.canonConflictsResolved === 'boolean' ? rawChecks.canonConflictsResolved : true,
+  };
+  return normalized;
 }

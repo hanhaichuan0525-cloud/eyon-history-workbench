@@ -4,9 +4,12 @@ import test from 'node:test';
 import {
   carryPlayerFloor,
   normalizeRuinVariables,
+  readPendingNaturalExit,
   registerRuinTimeKernel,
   strengthenEntryCommands,
+  type RuinNaturalExitEvent,
 } from '../src/runtime/ruinTimeKernel.ts';
+import { compareWorldTimes } from '../src/retrieval/temporal.ts';
 import type { RuntimeChatMessage, TavernRuntime } from '../src/runtime/contracts.ts';
 import type { TavernDataBindings } from '../src/runtime/tavernHost.ts';
 import { markWorkbenchReturn } from '../src/runtime/butterflyReturnAuthorization.ts';
@@ -636,4 +639,206 @@ test('COMMAND_PARSED 只对完整 entering 契约补强，不接受单独 explor
     && command.args[0] === '墟境系统.运行状态.墟境流程状态'
     && command.reason === 'eyon_time_kernel_entry_contract'
   )));
+});
+
+test('compareWorldTimes 支持中间星期、同日时间段终点、已知跨纪元与精度不足判定', () => {
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-12日-星期一-14:56', '复兴纪元488年-4月-12日-14:56'),
+    0,
+  );
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-12日-星期一-14:55→14:56', '复兴纪元488年-04月-12日-14:56'),
+    0,
+  );
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-12日-星期一-14:57', '复兴纪元488年-04月-12日-14:56'),
+    1,
+  );
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-12日-星期一-14:55', '复兴纪元488年-04月-12日-14:56'),
+    -1,
+  );
+  assert.equal(compareWorldTimes('复兴纪元1年', '英雄纪元999年'), 1);
+  assert.equal(compareWorldTimes('新历100年', '复兴纪元488年'), null);
+  assert.equal(compareWorldTimes('复兴纪元488年-04月-12日', '复兴纪元488年-04月-12日-14:56'), null);
+  assert.equal(compareWorldTimes('复兴纪元488年-13月-01日', '复兴纪元488年-04月-01日'), null);
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-12日-23:50→13日-00:10', '复兴纪元488年-04月-13日-00:10'),
+    0,
+  );
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-30日-23:00→05月-01日-01:00', '复兴纪元488年-05月-01日-00:30'),
+    1,
+  );
+  assert.equal(
+    compareWorldTimes('复兴纪元488年-04月-30日-23:00→次日01:00', '复兴纪元488年-04月-30日-23:30'),
+    null,
+  );
+});
+
+test('墟境时间追平现实锚点时自动并回现实，保留遭遇并将未完成墟境任务标为已结束', () => {
+  const previous: Record<string, any> = activeVariables({
+    墟境轮次: 'RUN-2',
+    归档轮次: 'RUN-1',
+    本轮现实时间: '复兴纪元488年-04月-12日-星期一-14:56',
+    墟境进入前时间: '复兴纪元488年-04月-12日-星期一-14:56',
+    本轮现实地点: '索伦蒂斯-银帆城-源泉温床',
+    墟境进入前地点: '索伦蒂斯-银帆城-源泉温床',
+    墟境当前时间: '复兴纪元488年-04月-12日-星期一-14:20',
+    墟境当前地点: '白橡领-灰岩镇-南街',
+  });
+  previous.stat_data.任务列表 = {
+    '[墟境任务·个人]追回账册': { 状态: '进行中', 进展: '已找到密室' },
+    '[墟境任务·团队]旧案核验': { 状态: '已完成', 进展: '已提交证词' },
+    '[普通任务·个人]买面包': { 状态: '进行中', 进展: '尚未出发' },
+  };
+  const variables = structuredClone(previous);
+  // 追平当楼模型仍停在场内：世界地点随墟境当前地点写入，只有时间被推到锚点。
+  variables.stat_data.世界.地点 = '白橡领-灰岩镇-南街';
+  variables.stat_data.背包 = { 旧怀表: 1 };
+  const text = patch([
+    { op: 'replace', path: '/墟境系统/运行状态/墟境当前时间', value: '复兴纪元488年-04月-12日-星期一-14:55→14:56' },
+    { op: 'replace', path: '/世界/时间', value: '复兴纪元488年-04月-12日-星期一-14:55→14:56' },
+  ]);
+
+  assert.equal(normalizeRuinVariables(variables, previous, text, false), true);
+  assert.equal(variables.stat_data.墟境系统.运行状态.墟境流程状态, 'idle');
+  assert.equal(variables.stat_data.墟境系统.运行状态.墟境任务规则锁定, 0);
+  assert.equal(variables.stat_data.墟境系统.运行状态.墟境轮次, '');
+  assert.equal(variables.stat_data.墟境系统.运行状态.归档轮次, 'RUN-2');
+  assert.equal(variables.stat_data.墟境系统.虚嗣指南快照.archiveExitMode, 'timeline_catchup');
+  assert.equal(variables.stat_data.世界.时间, '复兴纪元488年-04月-12日-星期一-14:55→14:56');
+  assert.equal(variables.stat_data.世界.地点, '白橡领-灰岩镇-南街');
+  assert.deepEqual(variables.stat_data.背包, { 旧怀表: 1 });
+  assert.equal(variables.stat_data.任务列表['[墟境任务·个人]追回账册'].状态, '已结束');
+  assert.match(variables.stat_data.任务列表['[墟境任务·个人]追回账册'].进展, /自动并回现实/u);
+  assert.equal(variables.stat_data.任务列表['[墟境任务·团队]旧案核验'].状态, '已完成');
+  assert.equal(variables.stat_data.任务列表['[普通任务·个人]买面包'].状态, '进行中');
+
+  // 含原 patch 与无 patch 重复回放均保持幂等，不重新锁回墟境也不重复标记变更。
+  assert.equal(normalizeRuinVariables(variables, previous, text, false), false);
+  assert.equal(normalizeRuinVariables(variables, previous, '无补丁纯回放', false), false);
+  assert.equal(variables.stat_data.墟境系统.运行状态.墟境流程状态, 'idle');
+  assert.equal(variables.stat_data.世界.地点, '白橡领-灰岩镇-南街');
+});
+
+test('仅推进世界时间且未切回现实地点或擅自改 idle 时也能自然越界退出', () => {
+  const previous = activeVariables({
+    墟境当前时间: '复兴纪元488年-5月-10日-14:00',
+    墟境当前地点: '地下教堂',
+  });
+  const variables = structuredClone(previous);
+  variables.stat_data.世界 = {
+    时间: '复兴纪元488年-5月-10日-14:35',
+    地点: '钟楼顶层',
+  };
+
+  assert.equal(normalizeRuinVariables(variables, previous, '自然度过了半小时。', false), true);
+  assert.equal((variables.stat_data as any).墟境系统.运行状态.墟境流程状态, 'idle');
+  assert.deepEqual(variables.stat_data.世界, {
+    时间: '复兴纪元488年-5月-10日-14:35',
+    地点: '钟楼顶层',
+  });
+});
+
+test('疑似假遣返（瞬移回现实地点或擅自写 idle）不会触发自然退出，且拉回污染时地', () => {
+  const previous = activeVariables({
+    本轮现实地点: '索伦蒂斯-银帆城-源泉温床',
+    墟境进入前地点: '索伦蒂斯-银帆城-源泉温床',
+    墟境当前地点: '白橡领-灰岩镇-南街',
+  });
+
+  const snapped = structuredClone(previous);
+  const snappedText = patch([
+    { op: 'replace', path: '/墟境系统/运行状态/墟境当前时间', value: '复兴纪元488年-5月-10日-14:30' },
+    { op: 'replace', path: '/世界/时间', value: '复兴纪元488年-5月-10日-14:30' },
+    { op: 'replace', path: '/世界/地点', value: '源泉温床' },
+  ]);
+  normalizeRuinVariables(snapped, previous, snappedText, false);
+  assert.equal(snapped.stat_data.墟境系统.运行状态.墟境流程状态, 'exploring');
+  assert.equal(snapped.stat_data.墟境系统.运行状态.墟境当前时间, '复兴纪元145年-5月-20日-23:15');
+  assert.equal(snapped.stat_data.世界.地点, '白橡领-灰岩镇-南街');
+
+  const forcedIdle = structuredClone(previous);
+  const forcedIdleText = patch([
+    { op: 'replace', path: '/墟境系统/运行状态/墟境流程状态', value: 'idle' },
+    { op: 'replace', path: '/墟境系统/运行状态/墟境任务规则锁定', value: 0 },
+    { op: 'replace', path: '/墟境系统/运行状态/墟境当前时间', value: '复兴纪元488年-5月-10日-14:28' },
+  ]);
+  normalizeRuinVariables(forcedIdle, previous, forcedIdleText, false);
+  assert.equal(forcedIdle.stat_data.墟境系统.运行状态.墟境流程状态, 'exploring');
+  assert.equal(forcedIdle.stat_data.墟境系统.运行状态.墟境当前时间, '复兴纪元145年-5月-20日-23:15');
+
+  // 上一楼本就身处同地点且未擅自改 idle 时，时间自然追平仍允许退出。
+  const samePlacePrev = activeVariables({
+    墟境当前时间: '复兴纪元488年-5月-10日-14:10',
+    墟境当前地点: '源泉温床',
+  });
+  const samePlaceNext = structuredClone(samePlacePrev);
+  samePlaceNext.stat_data.墟境系统.运行状态.墟境当前时间 = '复兴纪元488年-5月-10日-14:28';
+  normalizeRuinVariables(samePlaceNext, samePlacePrev, '在原地静候片刻。', false);
+  assert.equal(samePlaceNext.stat_data.墟境系统.运行状态.墟境流程状态, 'idle');
+});
+
+test('授权遣返优先于时间越界，仍恢复冻结现实锚点而非走自然归并', () => {
+  const previous = activeVariables({
+    墟境当前时间: '复兴纪元488年-5月-10日-14:20',
+    墟境当前地点: '地下教堂',
+  });
+  const variables = structuredClone(previous);
+  variables.stat_data.墟境系统.运行状态.墟境当前时间 = '复兴纪元488年-5月-10日-15:00';
+  variables.stat_data.世界 = { 时间: '复兴纪元488年-5月-10日-15:00', 地点: '地下教堂' };
+
+  normalizeRuinVariables(variables, previous, '按钮授权返程', true);
+  assert.equal(variables.stat_data.墟境系统.运行状态.墟境流程状态, 'idle');
+  assert.equal(variables.stat_data.世界.时间, '复兴纪元488年-5月-10日-14:28');
+  assert.equal(variables.stat_data.世界.地点, '源泉温床');
+  assert.equal((variables.stat_data.墟境系统 as any).虚嗣指南快照.archiveExitMode, undefined);
+});
+
+test('registerRuinTimeKernel 对自然越界只通知一次，readPendingNaturalExit 仅覆盖紧邻下一轮', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const host = kernelHost();
+  const prev: Record<string, any> = activeVariables({
+    墟境轮次: 'RUN-A',
+    墟境当前时间: '复兴纪元488年-5月-10日-14:00',
+    墟境当前地点: '地下教堂',
+  });
+  prev.stat_data.任务列表 = {
+    '[墟境任务·个人]守灯': { 状态: '进行中', 进展: '等待黎明' },
+  };
+  const next = structuredClone(prev);
+  next.stat_data.墟境系统.运行状态.墟境当前时间 = '复兴纪元488年-5月-10日-14:40';
+  next.stat_data.世界 = { 时间: '复兴纪元488年-5月-10日-14:40', 地点: '地下教堂' };
+  host.variables['chat-A'][0] = prev;
+  host.messages['chat-A'][2].message = '时间悄然越过了锚点。';
+  host.variables['chat-A'][2] = next;
+
+  const events: RuinNaturalExitEvent[] = [];
+  const kernel = registerRuinTimeKernel(host.runtime, host.bindings, host.globals, {
+    onNaturalExit: event => events.push(event),
+  });
+  t.after(() => kernel.dispose());
+
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].runId, 'RUN-A');
+  assert.equal(events[0].relation, 'surpassed');
+  assert.deepEqual(events[0].endedTasks, ['[墟境任务·个人]守灯']);
+
+  // 紧邻玩家楼（含重抽 N+1）可读到待说明的自然并回过渡。
+  host.messages['chat-A'].push({ message_id: 3, role: 'user', message: '继续', swipe_id: 0 });
+  const pending = readPendingNaturalExit(host.runtime, host.bindings.getMessageVariables!, 3);
+  assert.equal(pending?.runId, 'RUN-A');
+  assert.deepEqual(pending?.endedTasks, ['[墟境任务·个人]守灯']);
+
+  // N+1 完成后，N+2 不再重复提示。
+  host.messages['chat-A'].push(
+    { message_id: 4, role: 'assistant', message: '伊雍已说明情况。', swipe_id: 0 },
+    { message_id: 5, role: 'user', message: '走吧', swipe_id: 0 },
+  );
+  host.variables['chat-A'][4] = structuredClone(host.variables['chat-A'][2]);
+  assert.equal(readPendingNaturalExit(host.runtime, host.bindings.getMessageVariables!, 5), null);
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-test('墟境大纲后自动扩写全部候选，界面只为失败项保留手动重试', async () => {
+test('墟境大纲可免费浏览，明确点击才扩写，设置可开启自动全扩', async () => {
   const [workflow, workbench, css] = await Promise.all([
     readFile(new URL('../src/workflows/ruin.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/ui/ruinWorkbench.ts', import.meta.url), 'utf8'),
@@ -10,11 +10,16 @@ test('墟境大纲后自动扩写全部候选，界面只为失败项保留手�
   ]);
 
   assert.match(workflow, /for \(const candidate of result\.candidates\)[\s\S]*await this\.expandCandidate/u);
+  assert.match(workflow, /if \(!autoExpand\) return record;/u);
   assert.match(workbench, /status === 'generating'/u);
-  assert.match(workbench, /正在自动扩写这份墟境史稿/u);
+  assert.match(workbench, /正在扩写这份墟境史稿/u);
   assert.match(workbench, /class="dossier-spinner"/u);
-  assert.match(workbench, /aria-busy="true"/u);
-  assert.doesNotMatch(workbench, />生成此墟境史稿</u);
+  assert.match(workbench, /const expanding = selectedState\.status === 'generating' && state\.busy/u);
+  assert.match(workbench, /aria-busy="\$\{expanding\}"/u);
+  assert.match(workbench, /data-expand-candidate[\s\S]*?展开这份史稿/u);
+  const tabs = workbench.match(/querySelectorAll<HTMLButtonElement>\('\[data-candidate-tab-id\]'\)[\s\S]*?(?=root\.querySelector)/u)?.[0];
+  assert.ok(tabs);
+  assert.doesNotMatch(tabs, /expandCandidate|client\.facade|generateRuin/u);
   assert.match(workbench, />重新生成此墟境</u);
   assert.match(css, /\.dossier-spinner[\s\S]*animation: turn/u);
   assert.match(workbench, /data-record-selector/u);

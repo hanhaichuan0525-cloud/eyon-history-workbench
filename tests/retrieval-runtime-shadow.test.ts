@@ -687,3 +687,71 @@ test('生产旁路复用快照与索引，并把异常记录为显式失败而�
     console.warn = originalWarn;
   }
 });
+
+test('探索外地且未填写方向时，近楼层聊天角色不会经 contextQuery 或 chat 候选串入墟境', async () => {
+  const stageWorldbook = {
+    ...worldbookSource(),
+    sourceId: 'worldbook:silver:2',
+    title: '[本体][地点]银帆城',
+    content: '索伦蒂斯王国-银帆城是一座海港抄纸镇。',
+    keywords: ['银帆城', '索伦蒂斯王国'],
+    worldbook: {
+      ...worldbookSource().worldbook,
+      logicalId: 'worldbook:silver:2',
+      uid: 2,
+      strategy: { ...worldbookSource().worldbook.strategy, primaryKeys: ['银帆城', '索伦蒂斯王国'] },
+    },
+  };
+  class ChatShadowRuntime extends ShadowRuntime {
+    override getChatMessages() {
+      return [
+        { message_id: 11, role: 'assistant' as const, message: '楼层角色甲在王城提起了索伦蒂斯王国-银帆城的纸价。', is_hidden: false },
+      ];
+    }
+  }
+  const chatRuntime = new ChatShadowRuntime();
+  const context = await new TavernRuinContextAssembler(
+    chatRuntime,
+    {
+      ...sources,
+      async getWorldbookCorpus() {
+        return {
+          sources: [stageWorldbook],
+          receipt: {
+            schema: 'eyon.retrieval.worldbook-corpus.v1',
+            complete: true,
+            bindings: [{ worldbookName: '命定之诗与黄昏之歌', scopes: ['character-primary'] }],
+            entries: [{
+              logicalId: stageWorldbook.worldbook.logicalId,
+              sourceId: stageWorldbook.sourceId,
+              worldbookName: stageWorldbook.worldbook.worldbookName,
+              uid: stageWorldbook.worldbook.uid,
+              title: stageWorldbook.title,
+              bindingScopes: ['character-primary'],
+              enabled: true,
+              status: 'retrievable',
+            }],
+            counts: { total: 1, enabled: 1, retrievable: 1, disabled: 0, empty: 0, 'user-excluded': 0, 'routed-generated': 0 },
+          },
+        };
+      },
+      async getWorldbookSources() { return [stageWorldbook]; },
+      async getCharacterSources() { return []; },
+      async getGenealogySources() { return []; },
+      async getBiographySources() { return []; },
+      async getButterflySources() { return []; },
+    },
+    async () => new Set(),
+    new RuntimeShadowRetrievalObserver(),
+  ).assemble({
+    ...contextInput,
+    requestId: 'off-scene-no-chat-leak',
+    directive: '索伦蒂斯王国-银帆城',
+    territorialReferences: ['索伦蒂斯王国', '银帆城'],
+    actorSelection: { autoGenealogy: false, location: '索伦蒂斯王国-银帆城', selectedCharacters: [], supplementaryDirection: '' },
+  });
+
+  assert.equal(context.currentSceneSnapshot, undefined);
+  assert.equal(context.recentContext.length, 0);
+  assert.ok(!context.sourceIndex.some(source => source.sourceType === 'chat'));
+});

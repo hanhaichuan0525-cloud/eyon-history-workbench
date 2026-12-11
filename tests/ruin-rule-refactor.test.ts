@@ -99,6 +99,7 @@ test('恢复保留完整作者方法与来源，去重仅作用于相同块', ()
   assert.match(recovery, /<CHARACTER_CARDS_FULL>\s*区外角色资料完整尾。\s*<\/CHARACTER_CARDS_FULL>/u);
   assert.ok(recovery.includes(nestedSource), '不同版本的完整来源都保留');
   assert.equal(recovery.split(style).length - 1, 1, '嵌入完整区的相同释义去重');
+  assert.doesNotMatch(recovery, /<TRANSLATION_DRAFT_PROTOCOL>/u);
   assert.match(recovery, /candidate contains exactly one field: historyProse/u);
 });
 

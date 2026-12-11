@@ -258,3 +258,455 @@ test('中转站返回空错误对象时归为可重试的 transport 错误', asy
       && /placeholder error/u.test(error.message),
   );
 });
+
+test('独立 API 默认启用 stream:true 并支持 SSE 流解析、流闭环报错与 stream:false 切换', async () => {
+  const sentBodies: Array<Record<string, unknown>> = [];
+  const sseBody = [
+    ': keepalive ping',
+    'data: {"choices":[{"delta":{"reasoning_content":"先分析..."}}]}',
+    'data: {"choices":[{"delta":{"content":"{\\"ok\\":"}}]}',
+    'data: {"choices":[{"delta":{"content":"true}"}}]}',
+    'data: {"id":"tail","usage":{"total_tokens":42}}',
+    'data: [DONE]',
+  ].join('\n\n');
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(sseBody));
+      controller.close();
+    },
+  });
+  const payload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_input: string | URL | Request, init?: RequestInit) => {
+      sentBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    },
+  }, {
+    messages: [{ role: 'user', content: 'prompt' }],
+    custom_api: {
+      apiurl: 'https://relay.example.com',
+      key: 'relay-key',
+      model: 'gemini-4-hydrogen',
+      max_tokens: 4096,
+      temperature: 0.7,
+    },
+  });
+  assert.equal(sentBodies[0]?.stream, true);
+  assert.ok(Array.isArray(payload));
+  assert.equal(payload.length, 4);
+
+  await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_input: string | URL | Request, init?: RequestInit) => {
+      sentBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 });
+    },
+  }, {
+    messages: [{ role: 'user', content: 'prompt' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm', max_tokens: 1024, temperature: 0.5 },
+    stream: false,
+  });
+  assert.equal(sentBodies[1]?.stream, false);
+
+  await assert.rejects(
+    () => requestCustomChatCompletion({
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      fetch: async () => new Response('data: {"choices":[{"delta":{}}]}\n\ndata: {"error":{"message":"<none>"}}\n\ndata: [DONE]\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    }, {
+      messages: [{ role: 'user', content: 'prompt' }],
+      custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm', max_tokens: 1024, temperature: 0.5 },
+    }),
+    error => error instanceof CustomApiRequestError && error.kind === 'transport' && /placeholder error/u.test(error.message),
+  );
+
+  await assert.rejects(
+    () => requestCustomChatCompletion({
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      fetch: async () => new Response(': ping\n\ndata: [DONE]\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    }, {
+      messages: [{ role: 'user', content: 'prompt' }],
+      custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm', max_tokens: 1024, temperature: 0.5 },
+    }),
+    error => error instanceof CustomApiRequestError && error.kind === 'empty_response',
+  );
+});
+
+test('上游返回 blockReason 纯文本或安全拦截载荷时归类为 content_blocked 而不当 JSON 透传', async () => {
+  await assert.rejects(
+    () => requestCustomChatCompletion({
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      fetch: async () => new Response('blockReason: PROHIBITED_CONTENT', { status: 200 }),
+    }, {
+      messages: [{ role: 'user', content: 'prompt' }],
+      custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'gemini', max_tokens: 1024, temperature: 0.5 },
+      stream: false,
+    }),
+    error => error instanceof CustomApiRequestError
+      && error.kind === 'content_blocked'
+      && /内容安全拦截/u.test(error.message)
+      && /blockReason/u.test(error.message),
+  );
+
+  await assert.rejects(
+    () => requestCustomChatCompletion({
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      fetch: async () => new Response(JSON.stringify({
+        promptFeedback: { blockReason: 'SAFETY' },
+        candidates: [{ finishReason: 'SAFETY' }],
+      }), { status: 200 }),
+    }, {
+      messages: [{ role: 'user', content: 'prompt' }],
+      custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'gemini', max_tokens: 1024, temperature: 0.5 },
+      stream: false,
+    }),
+    error => error instanceof CustomApiRequestError
+      && error.kind === 'content_blocked'
+      && /SAFETY/u.test(error.message),
+  );
+});
+
+test('ToolCall 结构化开关注入工具参数、读取 tool_calls 并在 400/422 不兼容时自动降级回普通 JSON', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  let attempt = 0;
+  const fallbackPayload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_input: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      attempt += 1;
+      if (attempt === 1) {
+        return new Response(JSON.stringify({ error: { message: 'tools not supported' } }), { status: 400 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
+      }), { status: 200 });
+    },
+  }, {
+    messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm', response_format: { type: 'json_object' } },
+    stream: false,
+    toolCallStructured: true,
+  });
+
+  assert.equal(attempt, 2);
+  assert.match(String(bodies[0]!.custom_include_body), /submit_workbench_json/u);
+  assert.match(String(bodies[0]!.custom_include_body), /json_payload/u);
+  assert.doesNotMatch(String(bodies[0]!.custom_include_body), /additionalProperties/u);
+  assert.equal('response_format' in bodies[0]!, false);
+  assert.equal('custom_include_body' in bodies[1]!, false);
+  assert.deepEqual(bodies[1]!.response_format, { type: 'json_object' });
+  assert.deepEqual(fallbackPayload, {
+    choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
+  });
+
+  const toolPayload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async () => new Response(JSON.stringify({
+      choices: [{
+        message: { content: null, tool_calls: [{ index: 0, function: { name: 'submit_workbench_json', arguments: '{"title":"星盘","_audit":"自检完成"}' } }] },
+        finish_reason: 'tool_calls',
+      }],
+    }), { status: 200 }),
+  }, {
+    messages: [{ role: 'user', content: 'usr' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: false,
+    toolCallStructured: true,
+  });
+  assert.ok(toolPayload && typeof toolPayload === 'object');
+});
+
+test('上下文档案阶梯：档案 → 仅工具 → 纯 JSON，逐级在 400 时降级', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const statuses = [400, 400, 200];
+  const archiveMessages = [
+    { role: 'system' as const, content: 'sys' },
+    { role: 'user' as const, content: '读档案' },
+    {
+      role: 'assistant' as const,
+      content: null,
+      tool_calls: [{ id: 'eyon_archive_1', type: 'function' as const, function: { name: 'read_context_archive', arguments: '{}' } }],
+    },
+    { role: 'tool' as const, tool_call_id: 'eyon_archive_1', content: '{"schema":"eyon_context_archive_v1","sections":[]}' },
+    { role: 'user' as const, content: '按规则输出' },
+  ];
+  const payload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      const status = statuses[bodies.length - 1] ?? 200;
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }] }), { status });
+    },
+  }, {
+    messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: false,
+    toolCallStructured: true,
+  });
+
+  assert.equal(bodies.length, 3, '三次尝试：档案 → 仅工具 → 纯 JSON');
+  const messagesOf = (index: number) => bodies[index]!.messages as Array<Record<string, unknown>>;
+
+  // 第一次：档案布局带 tool 角色与两个工具定义。
+  assert.ok(messagesOf(0).some(message => message.role === 'tool'));
+  const archiveTools = String(bodies[0]!.custom_include_body ?? '');
+  assert.match(archiveTools, /read_context_archive/u);
+  assert.match(archiveTools, /submit_workbench_json/u);
+
+  // 第二次：退回普通布局，没有 tool 角色，仍带输出工具。
+  assert.ok(!messagesOf(1).some(message => message.role === 'tool'));
+  const toolOnly = String(bodies[1]!.custom_include_body ?? '');
+  assert.doesNotMatch(toolOnly, /read_context_archive/u);
+  assert.match(toolOnly, /submit_workbench_json/u);
+
+  // 第三次：纯 JSON，不再注入工具载荷。
+  assert.equal('custom_include_body' in bodies[2]!, false);
+  assert.ok(payload && typeof payload === 'object');
+});
+
+test('模块 ToolCall Schema 返回 HTTP 200 空响应时，先降级到通用对象 ToolCall 而非直接丢弃工具模式', async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const payload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      if (bodies.length === 1) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: '' }, finish_reason: 'MALFORMED_FUNCTION_CALL' }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: null,
+            tool_calls: [{
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'submit_workbench_json', arguments: '{"document":{"ok":true}}' },
+            }],
+          },
+          finish_reason: 'tool_calls',
+        }],
+      }), { status: 200 });
+    },
+  }, {
+    messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'usr' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: {
+      type: 'object',
+      properties: { schema: { type: 'string' } },
+      required: ['schema'],
+    },
+  });
+
+  assert.equal(bodies.length, 2, '模块 Schema 空回后应自动降级到通用对象 ToolCall');
+  assert.match(String(bodies[0]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+  assert.doesNotMatch(String(bodies[1]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+  assert.match(String(bodies[1]!.custom_include_body ?? ''), /submit_workbench_json/u);
+  const choices = (payload as { choices: Array<{ finish_reason: string }> }).choices;
+  assert.equal(choices[0]!.finish_reason, 'stop');
+});
+
+test('SSE 收到 data: [DONE] 后主动收口不死等连接关闭，且空参数/纯 reasoning 降级结果在同一宿主会话内复用', async () => {
+  const encoder = new TextEncoder();
+  let streamCancelled = false;
+  const openEndedSse = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{\\"ok\\":true}"}}]}\n\ndata: [DONE]\n\n'));
+      // 故意不调用 controller.close()，模拟中转不断开 keep-alive 连接。
+    },
+    cancel() {
+      streamCancelled = true;
+    },
+  });
+  const ssePayload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async () => new Response(openEndedSse, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    }),
+  }, {
+    messages: [{ role: 'user', content: 'translate' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: true,
+    timeoutMs: 2_000,
+  });
+  assert.equal(streamCancelled, true, '收到 data: [DONE] 后应主动取消底层流');
+  assert.ok(Array.isArray(ssePayload) && ssePayload.length === 1);
+
+  const bodies: Array<Record<string, unknown>> = [];
+  const sharedHost = {
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      if (bodies.length === 1) {
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              content: null,
+              tool_calls: [{ id: 'c1', type: 'function', function: { name: 'submit_workbench_json', arguments: '{"reasoning":"自检"}' } }],
+            },
+            finish_reason: 'tool_calls',
+          }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: null,
+            tool_calls: [{ id: 'c2', type: 'function', function: { name: 'submit_workbench_json', arguments: '{"document":{"ok":true}}' } }],
+          },
+          finish_reason: 'tool_calls',
+        }],
+      }), { status: 200 });
+    },
+  };
+  const schema = {
+    type: 'object' as const,
+    description: 'Complete eyon.genealogy.v2 JSON object.',
+    properties: { schema: { type: 'string' as const } },
+    required: ['schema'],
+  };
+  await requestCustomChatCompletion(sharedHost, {
+    messages: [{ role: 'user', content: 'first' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodies.length, 2, '首次仅返回 reasoning 空壳时应降级到通用对象 ToolCall');
+
+  await requestCustomChatCompletion(sharedHost, {
+    messages: [{ role: 'user', content: 'second' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'relay-key', model: 'm' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodies.length, 3, '同会话第二次请求应直接命中缓存的通用对象 ToolCall，不再空回一次');
+  assert.doesNotMatch(String(bodies[2]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+});
+
+test('档案布局遇空回时优先降级为 archive-generic 并缓存，网关拒绝档案时记住 no-archive', async () => {
+  const archiveMessages = [
+    { role: 'system' as const, content: 'sys' },
+    { role: 'user' as const, content: 'read archive' },
+    {
+      role: 'assistant' as const,
+      content: '',
+      tool_calls: [{ id: 'eyon_archive_1', type: 'function' as const, function: { name: 'read_context_archive', arguments: '{}' } }],
+    },
+    { role: 'tool' as const, tool_call_id: 'eyon_archive_1', name: 'read_context_archive', content: '{"sections":[]}' },
+    { role: 'user' as const, content: 'task' },
+  ];
+  const schema = {
+    type: 'object' as const,
+    description: 'Complete eyon.genealogy.v2 JSON object.',
+    properties: { schema: { type: 'string' as const } },
+    required: ['schema'],
+  };
+
+  // 场景 1：archive（带模块 Schema）空回 → 降级到 archive-generic（保留档案布局）→ 同会话第二次直达 archive-generic。
+  const bodiesA: Array<Record<string, unknown>> = [];
+  const hostA = {
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string }) => {
+      bodiesA.push(JSON.parse(init.body) as Record<string, unknown>);
+      if (bodiesA.length === 1) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: null, tool_calls: [] }, finish_reason: 'stop' }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: null,
+            tool_calls: [{ id: 'c2', type: 'function', function: { name: 'submit_workbench_json', arguments: '{"document":{"ok":true}}' } }],
+          },
+          finish_reason: 'tool_calls',
+        }],
+      }), { status: 200 });
+    },
+  };
+  await requestCustomChatCompletion(hostA, {
+    messages: [{ role: 'user', content: 'fallback' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'k', model: 'gemini-pro' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodiesA.length, 2, 'archive 空回后应降级到 archive-generic');
+  assert.equal(bodiesA[1]!.custom_prompt_post_processing, 'none', 'archive-generic 仍保持档案布局');
+  assert.match(String(bodiesA[1]!.custom_include_body ?? ''), /read_context_archive/u);
+  assert.doesNotMatch(String(bodiesA[1]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+
+  await requestCustomChatCompletion(hostA, {
+    messages: [{ role: 'user', content: 'fallback' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'k', model: 'gemini-pro' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodiesA.length, 3, '同会话第二次请求应直接命中缓存的 archive-generic');
+  assert.equal(bodiesA[2]!.custom_prompt_post_processing, 'none');
+
+  // 场景 2：网关返回 400 拒绝 archive 与 archive-generic，但接受带模块 Schema 的 tools → 记住 no-archive 且不误降级模块 Schema。
+  const bodiesB: Array<Record<string, unknown>> = [];
+  const hostB = {
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string }) => {
+      const parsed = JSON.parse(init.body) as Record<string, unknown>;
+      bodiesB.push(parsed);
+      if (parsed.custom_prompt_post_processing === 'none') {
+        return new Response('archive unsupported', { status: 400 });
+      }
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: null,
+            tool_calls: [{ id: 'c3', type: 'function', function: { name: 'submit_workbench_json', arguments: '{"document":{"ok":true}}' } }],
+          },
+          finish_reason: 'tool_calls',
+        }],
+      }), { status: 200 });
+    },
+  };
+  await requestCustomChatCompletion(hostB, {
+    messages: [{ role: 'user', content: 'fallback' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'k', model: 'strict-gw' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodiesB.length, 3, '应依次尝试 archive、archive-generic 后降级到 tools');
+  assert.equal(bodiesB[2]!.custom_prompt_post_processing, 'strict');
+  assert.match(String(bodiesB[2]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+
+  await requestCustomChatCompletion(hostB, {
+    messages: [{ role: 'user', content: 'fallback' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'k', model: 'strict-gw' },
+    stream: false,
+    toolCallStructured: true,
+    toolDocumentSchema: schema,
+  });
+  assert.equal(bodiesB.length, 4, '第二次请求应直接跳过 archive，命中带模块 Schema 的 tools');
+  assert.equal(bodiesB[3]!.custom_prompt_post_processing, 'strict');
+  assert.match(String(bodiesB[3]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
+});

@@ -254,7 +254,8 @@ test('关键关口与生活中的现世后果优先，软篇幅增至600字且�
   assert.doesNotMatch(prompt, /300至500字/u);
   assert.match(rules, /不因超长拒收或裁剪全文/u);
   const narrative = buildButterflyNarrativeInstruction(undefined, request as never);
-  assert.doesNotMatch(narrative, /BUTTERFLY_REVISION|成稿审阅与修正|300至600/u);
+  assert.doesNotMatch(narrative, /BUTTERFLY_REVISION|成稿审阅与修正|300至600|TRANSLATION_DRAFT_PROTOCOL/u);
+  assert.doesNotMatch(prompt, /<TRANSLATION_DRAFT_PROTOCOL>/u);
 });
 
 test('审阅在完整请求和已选参考之后仅装配一次，替换旧核对且不改冻结资料', () => {

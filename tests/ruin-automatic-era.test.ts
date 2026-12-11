@@ -16,7 +16,7 @@ test('自动纪元请求保留人物出身和现世区别，使用相关史料�
   const data = JSON.parse(prompt.split('本次材料:\n')[1]!);
   assert.equal(data.direction, '二叶的童年'); assert.equal(data.sources[0].sourceId, 'ERA1');
   assert.equal(data.sources[0].content, context.sourceIndex[0]!.content);
-  assert.ok(prompt.includes('人物被带回现世后仍年轻')); assert.ok(prompt.includes('不把复兴纪元或任意时代当默认兜底'));
+  assert.ok(prompt.includes('人物被带回现世后仍年轻')); assert.ok(prompt.includes('不把复兴纪元或任意时代当无依据默认兜底'));
   assert.ok(!prompt.includes('<tag>')); assert.ok(!prompt.includes('{{not-an-instruction}}'));
 });
 test('识别为神明纪元并映射回真实史料ID，不把占位符存作历史纪元', () => {
@@ -46,4 +46,29 @@ test('新草稿默认自动、原有手选与自定义仍保留；侧栏移除�
   assert.doesNotMatch(css, /nav-count|nav-disclosure/u);
   assert.match(shell, /aria-expanded="false" aria-controls="ruin-nav-children"/u);
   assert.match(shell, /data-ruin-child/u);
+});
+
+test('未指向当前现场时自动纪元过滤近楼层聊天，仅在无其他史料时才兜底保留', () => {
+  const mixedCtx = {
+    ...context,
+    sourceIndex: [
+      { sourceId: 'chat:11', sourceType: 'chat', title: 'assistant floor 11', content: '复兴纪元488年，现世人物甲在王都说话。', authority: 80 },
+      ...context.sourceIndex,
+    ],
+  } as unknown as RuinContextBundle;
+  const prompt = buildAutomaticRuinEraPrompt(input, mixedCtx);
+  const data = JSON.parse(prompt.split('本次材料:\n')[1]!);
+  assert.equal(data.sources.length, 1);
+  assert.ok(!JSON.stringify(data.sources).includes('现世人物甲'));
+  assert.match(prompt, /不得只因 present 处于复兴纪元就把该地点历史默认定为复兴纪元/u);
+
+  const chatOnlyCtx = {
+    ...context,
+    sourceIndex: [
+      { sourceId: 'chat:11', sourceType: 'chat', title: 'assistant floor 11', content: '仅有这段近期楼层', authority: 80 },
+    ],
+  } as unknown as RuinContextBundle;
+  const fallbackData = JSON.parse(buildAutomaticRuinEraPrompt(input, chatOnlyCtx).split('本次材料:\n')[1]!);
+  assert.equal(fallbackData.sources.length, 1);
+  assert.equal(fallbackData.sources[0].content, '仅有这段近期楼层');
 });

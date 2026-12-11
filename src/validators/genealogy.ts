@@ -22,6 +22,7 @@ import {
   resolveRosterPerson,
   type GenealogyEvidenceRoster,
 } from '../core/genealogyEvidence.ts';
+import { normalizeRawExplorationClues } from '../core/explorationClues.ts';
 
 export class GenealogyValidationError extends Error {
   readonly code: string;
@@ -55,14 +56,14 @@ export function parseAndValidateGenealogy(
       'JSON_PARSE_FAILED',
     );
   }
-  parsed = normalizeGenealogyModelPlaceholders(parsed);
+  parsed = normalizeGenealogyModelPlaceholders(parsed, expected.input);
   if (isGenealogyContextEcho(parsed)) {
     throw new GenealogyValidationError(
       '宗族生成模型回显了只读资料包，而不是 eyon.genealogy.v2 结果',
       'CONTEXT_ECHO',
     );
   }
-  ensureRawProfiles(parsed);
+  parsed = ensureRawProfiles(parsed, expected.onWarning);
 
   const apiError = GenealogyErrorSchema.safeParse(parsed);
   if (apiError.success) {
@@ -598,19 +599,113 @@ function uniqueStrings(values: string[]): string[] {
   return [...new Set(values.map(value => value.trim()).filter(Boolean))];
 }
 
-function normalizeGenealogyModelPlaceholders(value: unknown): unknown {
+function normalizeGenealogyModelPlaceholders(
+  value: unknown,
+  input?: GenealogyGenerationInput,
+): unknown {
   if (!isRecord(value) || !Array.isArray(value.nodes)) return value;
+  const explorationClues = normalizeRawExplorationClues(value.explorationClues);
+  const { explorationClues: _rawClues, ...rest } = value;
+  const focusMvuId = input?.focusCharacter.mvuId ?? (typeof value.focusCharacterId === 'string' ? value.focusCharacterId : '');
+  const focusName = input?.focusCharacter.name ?? (typeof value.focusCharacterName === 'string' ? value.focusCharacterName : '');
+  const rawQualityChecks = isRecord(value.qualityChecks) ? value.qualityChecks : {};
+  const qualityChecks = {
+    focusIsMvuCharacter: typeof rawQualityChecks.focusIsMvuCharacter === 'boolean' ? rawQualityChecks.focusIsMvuCharacter : true,
+    generatedNodesHaveProvenance: typeof rawQualityChecks.generatedNodesHaveProvenance === 'boolean' ? rawQualityChecks.generatedNodesHaveProvenance : true,
+    allNodesHaveLifeDates: typeof rawQualityChecks.allNodesHaveLifeDates === 'boolean' ? rawQualityChecks.allNodesHaveLifeDates : true,
+    allNodesHaveBasicProfiles: typeof rawQualityChecks.allNodesHaveBasicProfiles === 'boolean' ? rawQualityChecks.allNodesHaveBasicProfiles : true,
+    onlyMvuNodesCanInjectToRuin: typeof rawQualityChecks.onlyMvuNodesCanInjectToRuin === 'boolean' ? rawQualityChecks.onlyMvuNodesCanInjectToRuin : true,
+    noConflictNarrative: typeof rawQualityChecks.noConflictNarrative === 'boolean' ? rawQualityChecks.noConflictNarrative : true,
+  };
+  const referenceSummary = isRecord(value.referenceSummary)
+    ? {
+      ...value.referenceSummary,
+      familyNames: Array.isArray(value.referenceSummary.familyNames) ? value.referenceSummary.familyNames : [],
+      knownResidences: Array.isArray(value.referenceSummary.knownResidences) ? value.referenceSummary.knownResidences : [],
+      knownOrganizations: Array.isArray(value.referenceSummary.knownOrganizations) ? value.referenceSummary.knownOrganizations : [],
+    }
+    : value.referenceSummary;
+  const edges = Array.isArray(value.edges)
+    ? value.edges.map(edge => (
+      isRecord(edge)
+        ? {
+          ...edge,
+          sourceRefs: Array.isArray(edge.sourceRefs) ? edge.sourceRefs : [],
+        }
+        : edge
+    ))
+    : value.edges;
   return {
-    ...value,
+    ...rest,
+    ...(explorationClues ? { explorationClues } : {}),
+    referenceSummary,
+    qualityChecks,
+    edges,
     nodes: value.nodes.map(node => {
       if (!isRecord(node)) return node;
+      const {
+        personality: flatPersonality,
+        character: flatCharacter,
+        traits: flatTraits,
+        lifeExperience: flatLifeExperience,
+        life_experience: flatLifeExperienceSnake,
+        experience: flatExperience,
+        biography: flatBiography,
+        bio: flatBio,
+        ...cleanNode
+      } = node;
+      const inferredFocus = typeof node.isFocus === 'boolean'
+        ? node.isFocus
+        : Boolean(
+          (focusMvuId && typeof node.mvuId === 'string' && node.mvuId.trim() === focusMvuId)
+          || (node.generation === 0 && focusName && typeof node.name === 'string' && normalize(node.name) === normalize(focusName)),
+        );
+      const mvuId = typeof node.mvuId === 'string'
+        ? node.mvuId
+        : inferredFocus && focusMvuId
+          ? focusMvuId
+          : '';
+      const isMvuCharacter = typeof node.isMvuCharacter === 'boolean'
+        ? node.isMvuCharacter
+        : Boolean(inferredFocus || mvuId.trim().length > 0);
+      const viewable = node.viewable === undefined || node.viewable === null
+        ? true
+        : node.viewable;
+      const canInjectToRuin = typeof node.canInjectToRuin === 'boolean'
+        ? node.canInjectToRuin
+        : isMvuCharacter;
+      const provenance = node.provenance === 'explicit' || node.provenance === 'inferred' || node.provenance === 'generated'
+        ? node.provenance
+        : inferredFocus
+          ? 'explicit'
+          : 'generated';
       return {
-        ...node,
+        ...cleanNode,
+        mvuId,
+        aliases: Array.isArray(node.aliases) ? node.aliases : [],
+        isFocus: inferredFocus,
+        isMvuCharacter,
+        viewable,
+        canInjectToRuin,
+        provenance,
+        identities: Array.isArray(node.identities) ? node.identities : [],
+        lifeLevel: typeof node.lifeLevel === 'string' ? node.lifeLevel : '',
+        sourceRefs: Array.isArray(node.sourceRefs) ? node.sourceRefs : [],
         birth: normalizeBirthDatePlaceholders(node.birth),
         death: normalizeDeathDatePlaceholders(node.death),
         professions: Array.isArray(node.professions) && node.professions.length === 0
           ? ['职业不详']
           : node.professions,
+        profile: normalizeProfilePlaceholders(node.profile, {
+          personality: firstNonEmptyString(flatPersonality, flatCharacter, flatTraits),
+          lifeExperience: firstNonEmptyString(
+            flatLifeExperience,
+            flatLifeExperienceSnake,
+            flatExperience,
+            flatBiography,
+            flatBio,
+          ),
+        }),
       };
     }),
   };
@@ -696,21 +791,137 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function ensureRawProfiles(value: unknown): void {
-  if (!isRecord(value) || !Array.isArray(value.nodes)) return;
-  const invalid = value.nodes.some(node => {
-    if (!isRecord(node) || !isRecord(node.profile)) return true;
-    return typeof node.profile.personality !== 'string'
-      || !node.profile.personality.trim()
-      || typeof node.profile.lifeExperience !== 'string'
-      || !node.profile.lifeExperience.trim();
+function firstNonEmptyString(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+function normalizeProfilePlaceholders(
+  rawProfile: unknown,
+  flattened: { personality: string; lifeExperience: string },
+): { personality: string; lifeExperience: string } {
+  if (typeof rawProfile === 'string' && rawProfile.trim()) {
+    return {
+      personality: flattened.personality,
+      lifeExperience: flattened.lifeExperience || rawProfile.trim(),
+    };
+  }
+  const profile = isRecord(rawProfile) ? rawProfile : {};
+  return {
+    personality: firstNonEmptyString(
+      profile.personality,
+      profile.character,
+      profile.traits,
+      profile['性格'],
+      flattened.personality,
+    ),
+    lifeExperience: firstNonEmptyString(
+      profile.lifeExperience,
+      profile.life_experience,
+      profile.experience,
+      profile.biography,
+      profile.bio,
+      profile['经历'],
+      profile['生平'],
+      flattened.lifeExperience,
+    ),
+  };
+}
+
+function ensureRawProfiles(
+  value: unknown,
+  onWarning?: (warning: string) => void,
+): unknown {
+  if (!isRecord(value) || !Array.isArray(value.nodes) || value.nodes.length === 0) return value;
+  const missingItems: Array<{
+    index: number;
+    id: string;
+    name: string;
+    isFocus: boolean;
+    missingFields: string[];
+    bothMissing: boolean;
+  }> = [];
+
+  value.nodes.forEach((node, index) => {
+    if (!isRecord(node)) {
+      missingItems.push({
+        index,
+        id: '',
+        name: '',
+        isFocus: false,
+        missingFields: ['profile.personality', 'profile.lifeExperience'],
+        bothMissing: true,
+      });
+      return;
+    }
+    const profile = isRecord(node.profile) ? node.profile : null;
+    const hasFlat = (keys: readonly string[]) => keys.some(key =>
+      typeof node[key] === 'string' && (node[key] as string).trim());
+    const hasPersonality = Boolean(
+      (profile && typeof profile.personality === 'string' && profile.personality.trim())
+      || hasFlat(['personality', 'character', 'traits', '性格']),
+    );
+    const hasExperience = Boolean(
+      (profile && typeof profile.lifeExperience === 'string' && profile.lifeExperience.trim())
+      || hasFlat(['lifeExperience', 'life_experience', 'experience', 'biography', 'bio', '经历', '生平']),
+    );
+    if (!hasPersonality || !hasExperience) {
+      const missingFields: string[] = [];
+      if (!hasPersonality) missingFields.push('profile.personality');
+      if (!hasExperience) missingFields.push('profile.lifeExperience');
+      missingItems.push({
+        index,
+        id: typeof node.id === 'string' ? node.id.trim() : '',
+        name: typeof node.name === 'string' ? node.name.trim() : '',
+        isFocus: node.isFocus === true,
+        missingFields,
+        bothMissing: !hasPersonality && !hasExperience,
+      });
+    }
   });
-  if (invalid) {
+
+  if (missingItems.length === 0) return value;
+
+  const focusCompletelyMissing = missingItems.some(item => item.isFocus && item.bothMissing);
+  const widespreadMissing = missingItems.length * 2 >= value.nodes.length;
+  if (focusCompletelyMissing || widespreadMissing) {
+    const detail = missingItems
+      .slice(0, 6)
+      .map(item => `${item.name || item.id || `nodes[${item.index}]`}[${item.missingFields.join(', ')}]`)
+      .join('；');
+    const suffix = missingItems.length > 6 ? ` 等共 ${missingItems.length} 人` : '';
     throw new GenealogyValidationError(
-      '每个谱系人物都必须提供非空的性格侧写和经历短传',
+      `每个谱系人物都必须提供非空的性格侧写和经历短传（缺失：${detail}${suffix}）`,
       'PROFILE_REQUIRED',
     );
   }
+
+  return {
+    ...value,
+    nodes: value.nodes.map((node, index) => {
+      if (!isRecord(node)) return node;
+      const profile = isRecord(node.profile) ? node.profile : {};
+      const personality = typeof profile.personality === 'string' && profile.personality.trim()
+        ? profile.personality.trim()
+        : '';
+      const lifeExperience = typeof profile.lifeExperience === 'string' && profile.lifeExperience.trim()
+        ? profile.lifeExperience.trim()
+        : '';
+      if (personality && lifeExperience) return node;
+      const summary = typeof node.summary === 'string' ? node.summary.trim() : '';
+      const nodeId = typeof node.id === 'string' && node.id.trim() ? node.id.trim() : `nodes[${index}]`;
+      onWarning?.(`profile-fallback-filled:${nodeId}`);
+      return {
+        ...node,
+        profile: {
+          personality: personality || '性格侧写待考',
+          lifeExperience: lifeExperience || summary || '生平经历待考',
+        },
+      };
+    }),
+  };
 }
 
 function isGenealogyContextEcho(value: unknown): boolean {

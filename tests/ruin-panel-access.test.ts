@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { assertRuinGenerationAvailable, availableRuinPanel, canOpenRuinPanel, type RuinPanel } from '../src/core/ruinPanelAccess.ts';
+import { assessShixiangExhibitCanon } from '../src/alchemy/shixiangRepository.ts';
 import { GenerationCancelledError } from '../src/runtime/tavernGeneration.ts';
 import { WORKBENCH_VIEWS, normalizeWorkbenchView } from '../src/ui/workbenchNavigation.ts';
 
@@ -32,51 +33,62 @@ function generationHarness() {
   const source = readFileSync(new URL('../src/entry.ts', import.meta.url), 'utf8');
   const tree = ts.createSourceFile('entry.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const entries = new Map<string, string>();
+  let expansion = '';
   const walk = (node: ts.Node) => {
-    if (ts.isPropertyAssignment(node) && ['generateRuin', 'retryRuinCandidate', 'enterRuin'].includes(node.name.getText(tree))) entries.set(node.name.getText(tree), node.initializer.getText(tree));
+    if (ts.isPropertyAssignment(node) && ['generateRuin', 'expandRuinCandidate', 'retryRuinCandidate', 'enterRuin'].includes(node.name.getText(tree))) entries.set(node.name.getText(tree), node.initializer.getText(tree));
+    if (ts.isVariableDeclaration(node) && node.name.getText(tree) === 'expandRuinCandidate') expansion = node.initializer?.getText(tree) ?? '';
     ts.forEachChild(node, walk);
   };
-  walk(tree); assert.equal(entries.size, 3);
+  walk(tree); assert.equal(entries.size, 4); assert.ok(expansion);
   const calls: string[] = [];
+  const generatedInputs: any[] = [];
   const context: any = {
     exports: {}, assertRuinGenerationAvailable,
     assertWorkbenchEnabled() {},
     runTask: (_: string, task: Function) => task(() => { if (context.changed) throw new GenerationCancelledError('ruin'); }),
     host: { getRuinRuntimeSnapshot: async () => context.runtime },
     runtime: { flowState: 'idle', runId: '' }, changed: false,
-    ruinController: { generateFromPanel: async () => { calls.push('generate'); return {}; }, retryCandidate: async () => { calls.push('retry'); return {}; } },
+    ruinReferences: { readShixiang: async () => [{ referenceId: 'sx:e1:a1', exhibitId: 'e1', title: '封槽旧剑', form: '物品', subtypes: ['武器'], nodeId: 'a1', era: '英雄纪元', place: '金谷城', hook: '找一把没有封槽的剑' }] },
+    scopeReader: { getNamespace: () => ({ characterKey: 'card', chatId: 'chat-a' }) },
+    ruinController: { generateFromPanel: async (input: any) => { calls.push('generate'); generatedInputs.push(input); return {}; },
+      expandCandidate: async () => { calls.push('expand'); return {}; }, retryCandidate: async () => { calls.push('retry'); return {}; } },
     generator: { cancel: () => calls.push('cancel-butterfly') }, lifecycle: { resetReturnPreparation() {} },
+    alchemy: null,
+    shixiangRepository: { exhibits: async () => [{ id: 'e1', status: 'ready' }] },
+    canon: { getBranch: async () => undefined },
+    assessShixiangExhibitCanon,
     butterflyController: { onRuinEntered: async () => {} },
     ruinEntry: { enter: async () => { calls.push('enter'); return {}; } },
     publishDataChanged: () => calls.push('publish'), globalObject: {},
     readTavernComposerText: () => '', clearTavernComposerText() {},
   };
-  runInNewContext(ts.transpileModule([...entries].map(([name, text]) => `export const ${name} = ${text};`).join('\n'), {
+  runInNewContext(ts.transpileModule([`const expandRuinCandidate = ${expansion};`, ...[...entries].map(([name, text]) => `exports.${name} = ${text};`)].join('\n'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context);
-  return { context, calls, ...context.exports };
+  return { context, calls, generatedInputs, ...context.exports };
 }
 
 test('实际运行入口在入境时拒绝新生成、补稿和再次进入，不调用模型或取消旧结算', async () => {
   const h = generationHarness();
   for (const flowState of ['exploring', 'anchored', 'returning']) {
     h.context.runtime = { flowState, runId: '本轮' };
-    for (const action of [h.generateRuin, h.retryRuinCandidate, h.enterRuin]) await assert.rejects(action({}), /生成已锁定/u);
+    for (const action of [h.generateRuin, h.expandRuinCandidate, h.retryRuinCandidate, h.enterRuin]) await assert.rejects(action({}), /生成已锁定/u);
   }
   assert.deepEqual(h.calls, []);
   h.context.runtime = { flowState: 'idle', runId: '' };
-  await h.generateRuin({}); await h.retryRuinCandidate('记录', '候选'); await h.enterRuin('记录', '候选', '节点');
-  assert.ok(h.calls.includes('generate') && h.calls.includes('retry') && h.calls.includes('enter'));
+  await h.generateRuin({}); await h.expandRuinCandidate('记录', '候选'); await h.retryRuinCandidate('记录', '候选'); await h.enterRuin('记录', '候选', '节点');
+  assert.equal(h.generatedInputs[0]?.selectedShixiang?.[0]?.title, '封槽旧剑');
+  assert.ok(['generate', 'expand', 'retry', 'enter'].every(call => h.calls.includes(call)));
 });
 
 test('实际运行入口读取状态时切聊天，迟到的idle不放行新操作', async () => {
   const h = generationHarness();
   h.context.host.getRuinRuntimeSnapshot = async () => { h.context.changed = true; return { flowState: 'idle', runId: '' }; };
-  for (const action of [h.generateRuin, h.retryRuinCandidate, h.enterRuin]) await assert.rejects(action({}), GenerationCancelledError);
+  for (const action of [h.generateRuin, h.expandRuinCandidate, h.retryRuinCandidate, h.enterRuin]) await assert.rejects(action({}), GenerationCancelledError);
   assert.deepEqual(h.calls, []);
 });
 
-test('实际正文归档回调提交后通知入境状态刷新；切聊天或退役不发旧通知', async () => {
+test('实际正文归档回调提交后通知入境状态与记忆刷新；切聊天或退役不发旧通知', async () => {
   const source = readFileSync(new URL('../src/entry.ts', import.meta.url), 'utf8');
   const tree = ts.createSourceFile('entry.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   let callback = '';
@@ -96,7 +108,7 @@ test('实际正文归档回调提交后通知入境状态刷新；切聊天或�
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context);
   await context.exports.rendered(8);
-  assert.deepEqual(events,['ruin-presence-refreshed','memory','alchemy']);
+  assert.deepEqual(events,['ruin-presence-refreshed','memory']);
   events.length = 0;
   context.lifecycle.onAssistantRendered = async () => { context.contextRevision++; };
   await context.exports.rendered(9); assert.deepEqual(events,[]);

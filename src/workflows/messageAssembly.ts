@@ -10,6 +10,23 @@ const RUIN_TRACE_BLOCK = /\[(?:RuinTrace|RuinTeance)\][\s\S]*?\[\/(?:RuinTrace|R
 const MVU_PANEL = '<UpdateVariable>';
 
 /**
+ * 清理模型可能自发输出的 [RuinTrace]/[RuinTeance] 块（穿越楼层不再插入墟境美化面板）。
+ */
+export function stripRuinTrace(message: string): string {
+  if (!RUIN_TRACE_BLOCK.test(message)) {
+    RUIN_TRACE_BLOCK.lastIndex = 0;
+    return message;
+  }
+  RUIN_TRACE_BLOCK.lastIndex = 0;
+  const cleaned = message
+    .replace(RUIN_TRACE_BLOCK, '')
+    .replace(/\n{3,}/gu, '\n\n')
+    .trim();
+  RUIN_TRACE_BLOCK.lastIndex = 0;
+  return cleaned;
+}
+
+/**
  * 把权威 [RuinTrace] 块组装进穿越助手楼(与 insertRootTrace 同款模式):
  * - 主路径:替换模型自发输出的 [RuinTrace]/[RuinTeance] 块(容错拼写);
  *   多个自发块只保留第一个(替换为权威块),其余删除。

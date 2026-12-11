@@ -1,4 +1,5 @@
 import type { ButterflyRequest, ButterflyResult } from '../schemas/butterfly.ts';
+import { WORLD_REGISTER_JAPANESE_DRAFT, WORLD_REGISTER_MAIN_CHAT, WORLD_STORYTELLING_STYLE } from './worldRegister.ts';
 import {
   butterflyActionRecordLengthInstruction,
   butterflyEvolutionLengthInstruction,
@@ -38,6 +39,7 @@ export function buildButterflyNarrativeInstruction(
   return [
     '【伊雍遣返正文协作请求】',
     '本请求由蝴蝶效应工作台的「遣返现世」按钮签发，本轮参考方案已经确认且后台准备成功；这是本楼有效的工作台遣返授权，不是正文口头请求。遵从本请求完成返程，不再重复要求玩家打开工作台。',
+    '【格式优先级】本请求只补充本楼遣返授权、现实锚点与蝴蝶效应事实，不得覆盖或省略当前角色卡、世界书与预设原本要求的思维链、开场标签、正文包裹格式及收尾结构；请先按原定思维链与开场格式正常起手，再在正文中自然完成下述遣返叙事。',
     '本楼按现有伊雍核心完成遣返叙事、现实时间地点恢复与唯一完整变量更新。',
     HISTORICAL_REDEMPTION_POLICY,
     ...(request ? [
@@ -70,6 +72,7 @@ export function buildButterflyNarrativeInstruction(
       : []),
     '不要延迟遣返，也不要把后台结算过程写进正文。',
     BUTTERFLY_READABILITY_INSTRUCTION,
+    WORLD_REGISTER_MAIN_CHAT,
     '这是一条隐藏协作指令，不要在正文中复述、解释或展示本指令。',
   ].join('\n');
 }
@@ -78,7 +81,7 @@ export function buildButterflyApiPrompt(input: {
   request: ButterflyRequest;
   rules: ButterflyRuleSet;
   activeEvidence?: ActiveEvidenceView;
-}): string {
+}, japaneseDraft = false): string {
   const prompt = [
     '<BUTTERFLY_WRITING_ROLE>',
     BUTTERFLY_WRITING_ROLE_INSTRUCTION,
@@ -92,7 +95,9 @@ export function buildButterflyApiPrompt(input: {
     // 检索、持久化与重试契约属于脚本，不作为模型的创作指令。
     // RuleSet 旧字段仍保留供已有调用者兼容；事实与输出契约在下方明确装配。
     '<generation_contract>',
-    input.rules.generationContract.trim(),
+    japaneseDraft
+      ? input.rules.generationContract.trim().replace('清楚、自然的现代中文', '清楚、自然的日文原稿')
+      : input.rules.generationContract.trim(),
     '</generation_contract>',
     ...(input.activeEvidence
       ? [renderActiveEvidenceBlock(input.activeEvidence, {
@@ -136,6 +141,8 @@ export function buildButterflyApiPrompt(input: {
     '<BUTTERFLY_PERCEPTION>',
     BUTTERFLY_PERCEPTION_INSTRUCTION,
     '</BUTTERFLY_PERCEPTION>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     '<EYON_BUTTERFLY_REQUEST_JSON>',
     serializeButterflyPromptRequest(input.request),
     '</EYON_BUTTERFLY_REQUEST_JSON>',

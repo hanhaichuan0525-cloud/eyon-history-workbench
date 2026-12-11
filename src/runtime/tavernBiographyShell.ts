@@ -10,7 +10,8 @@ import { isLatestVisibleTurnPair } from './visibleTurns.ts';
 const REQUEST_DATA_KEY = 'eyonHistoryRequest';
 const IN_CHAT = 1;
 const ROLE_SYSTEM = 0;
-const INJECTION_DEPTH = 0;
+// 退到 depth 1，与墟境/任务/蝴蝶交接壳对齐，避免占住 depth 0 压掉角色卡或预设的思维链指令。
+const INJECTION_DEPTH = 1;
 
 export interface BiographyFloorLock {
   preparation: BiographyPreparation;
@@ -143,8 +144,10 @@ export class TavernBiographyShellAdapter implements BiographyShellAdapter {
     return message.message;
   }
 
-  async writeAssistantMessage(messageId: number, content: string): Promise<void> {
-    await this.readAssistantMessage(messageId);
+  async writeAssistantMessage(messageId: number, content: string, expectedSource: string): Promise<void> {
+    if (await this.readAssistantMessage(messageId) !== expectedSource) {
+      throw new Error('传记正文已变化，请重新核对当前楼层');
+    }
     await this.runtime.setChatMessages(
       [{ message_id: messageId, message: content }],
       { refresh: 'none' },

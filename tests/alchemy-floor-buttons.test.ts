@@ -32,13 +32,8 @@ test('floor binder uses native floor headers, freezes raw source and cleans only
   assert.match(entry, /floorButtons\?\.dispose\(\)/u);
   assert.match(entry, /notice:.*emitStatus.*taskType: 'system'/u);
 });
-test('event text has an explicit reveal action and escaped EJS, while provenance and source browsing are folded', async () => {
+test('旧事件正文渲染已移除，原文收藏与来源浏览仍保持折叠', async () => {
   const ui = await readFile(new URL('../src/ui/alchemyWorkbench.ts', import.meta.url), 'utf8');
-  assert.match(ui, /data-action="view-event-text" aria-expanded="\$\{eventTextOpen\}"/u);
-  assert.match(ui, /<textarea[^\n]*class="event-source"[^\n]*\$\{e\(value\.text\)\}/u);
+  assert.doesNotMatch(ui, /view-event-text|event-source/u);
   assert.match(ui, /<details class="source-browser".*sourceBrowserOpen/u);
-  assert.match(ui, /<details class="material-audit".*materialAuditOpen/u);
-  assert.match(ui, /renderAlchemyTree\(collection, draft\.chainIds, chainDetailsOpen, locked\(\)\)/u);
-  const tree = await readFile(new URL('../src/ui/shadowTree.ts', import.meta.url), 'utf8');
-  assert.match(tree, /<details class="chain-detail".*opened\.has/u);
 });

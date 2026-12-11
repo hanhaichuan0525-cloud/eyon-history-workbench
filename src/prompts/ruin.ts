@@ -4,8 +4,10 @@ import {
   maskTaskCitationIdentifiers,
   taskCitationRegistry,
 } from '../retrieval/citations.ts';
-import { activeTemporalEligibilityRules, assessStagePerson } from '../retrieval/temporal.ts';
+import { activeTemporalEligibilityRules, assessStagePerson, type StagePersonAssessment } from '../retrieval/temporal.ts';
 import { ruinProseLengthInstruction, RUIN_WRITING_GUIDANCE, RUIN_REVISION } from '../core/ruinProseContract.ts';
+import { WORLD_REGISTER_JAPANESE_DRAFT, WORLD_REGISTER_MAIN_CHAT, WORLD_STORYTELLING_STYLE } from './worldRegister.ts';
+import { japaneseProseContract } from './proseDraft.ts';
 import {
   buildActiveEvidenceView,
   renderActiveEvidenceBlock,
@@ -318,6 +320,14 @@ export function buildRuinTaskSpine(input: RuinPromptInput) {
       location: input.generationInput.location,
     },
     selectedCharacters: input.generationInput.selectedCharacters.map(character => character.name),
+    selectedShixiang: (input.generationInput.selectedShixiang ?? []).map(item => ({
+      title: item.title, form: item.form, subtypes: item.subtypes,
+      intro: item.intro || null,
+      annals: item.annals?.length
+        ? item.annals.map(node => ({ id: node.id, stage: node.stage ?? null, era: node.era, start: node.start ?? null, end: node.end ?? null, place: node.place, title: node.title ?? null, change: node.change }))
+        : [{ id: item.nodeId, era: item.era || null, start: item.start || null, place: item.place || null, change: item.change || null }],
+      hook: item.hook,
+    })),
     subjectBoundary: {
       focusText: primaryRequest,
       stageLocation: input.generationInput.location,
@@ -334,6 +344,32 @@ export function buildRuinTaskSpine(input: RuinPromptInput) {
     ],
     priority: ['hardScope', 'sourceText', 'qualifiedCanon', 'creativeMaterials'],
   };
+}
+
+function selectedShixiangBlock(input: RuinPromptInput): string[] {
+  const refs = input.generationInput.selectedShixiang ?? [];
+  if (!refs.length) return [];
+  return [
+    '<SELECTED_SHIXIANG_REFERENCE>',
+    '以下参考是完整事相藏品本身（并非强制绑死于某单一阶段），只在本轮使用；不是世界书事实，也不是已发生的新剧情。',
+    ...refs.map(item => JSON.stringify({
+      title: item.title,
+      form: item.form,
+      subtypes: item.subtypes,
+      intro: item.intro || null,
+      summary: item.summary || null,
+      annals: item.annals?.length
+        ? item.annals
+        : [{ id: item.nodeId, era: item.era || null, start: item.start || null, place: item.place || null, change: item.change || null }],
+      hook: item.hook,
+      action: item.action || null,
+    })),
+    '自动判定次序：先对比玩家本次探索设定的纪元、起止年份、目标地点与该事相的完整 annals 与本体属性，再按以下两种情况分别写入：',
+    '1) 时地相吻（命中或紧邻事相在世/存续期及其路径区域）：可自然写出藏品自身当时所处的形态、正在经历的因由或周边相关观察与伏笔，绝不将未发生的未来阶段或已失效状态倒灌提前。',
+    '2) 时间错位或地点未入年表（玩家输入的时间或地点在事相 annals 中不存在——如早于起源、晚于遗失沉毁或身处异地）：严禁把未诞生/已消逝/不在本地的事相本体硬搬到场；改为在玩家指定的真实时地里，自动生成与该事相在材质、原料、行当工艺、时代压力、物性特征或题材气息上“相近却不直接隶属/不强制发生因果交接”的相关内容——早于起源则写同类局部前身、同源原料矿脉或工坊试探；同代异地则写平行同类造物、相似战备/经济风潮下的地方变体或模糊风声；晚于终结则写受相近规律影响的当地改型、简化仿品、民间余波或平行困境。',
+    '无论哪种情况，玩家探索的时地与方向永远是故事主体；不得自动给予藏品、属性、收益或契约，不得把玩家未做之事写成完成。',
+    '</SELECTED_SHIXIANG_REFERENCE>',
+  ];
 }
 
 export interface RuinEvidenceLedger {
@@ -391,7 +427,7 @@ export interface RuinEvidenceLedger {
   };
 }
 
-export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
+export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput, japaneseDraft = false): string {
   const fixedHeader = {
     schema: 'eyon.ruin.outlines.v1',
     requestId: input.requestId,
@@ -410,7 +446,7 @@ export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
     'PLAYER_TASK_SPINE_READ_ONLY is the task-completion contract. Analyze its sourceText as a whole before selecting actors: identify the requested historical subject, event anchor, relationships, collective scale and narrative focus. Do not reduce it to isolated keywords.',
     'TASK_SUBJECT_BOUNDARY is shared with biography generation. Keep stage, subject and requested direction distinct: the form location is where events happen; sourceText says what history is being explored; period and style references guide how it is told, not what event must happen. Decide in natural language whether the subject is an individual, a collection, an industry, a group, a place or another phenomenon, and what keeps it the same subject through time. Do not output or validate a fixed type enum.',
     'A current MVU object is attested in the present, not automatically throughout the requested past. If a requested period predates its earliest evidence, write the site, lineage, predecessor or conditions that later produce it, unless dated evidence or the player explicitly establishes that the object itself already existed.',
-    'Choose people and organizations because their period, place, allegiance, abilities, motives and contribution fit the interpreted task. Known entities are optional unless directly required; invented local historical actors are valid when the evidence has no suitable named actor.',
+    'Choose people and organizations because their period, place, allegiance, abilities, motives and contribution fit the interpreted task. Known entities are optional unless directly required; when evidence for this place and era has no suitable named actor, invent credible local historical actors instead of borrowing unrelated names from recent chat floors or present-day MVU character cards.',
     'A selected biography is continuity evidence, not an actor quota. Preserve its established states when the requested history touches them, but do not pull every named person into the ruin. A known person may appear only when the whole player request needs them and their identity, profession, period and route to the location can naturally fit; otherwise create a local actor. Travel is allowed when plausibly established, not banned by distance alone.',
     'UI-selected characters are focus references, not mandatory actors. They raise retrieval priority and may guide relationships, identity or historical leads. Put one in sharedCast, candidate.cast and node participants only when this candidate truly makes that person act, speak, decide, suffer or otherwise participate. Merely being selected, related to an actor, or useful as background is never enough. A name in candidate.cast is a claim of actual participation, not a reference list.',
     'A person known in the present may also have a source-backed past. Judge participation by the requested date, lifespan, life stage, identity and route to this place—not by presence in the current MVU list. When the requested canonical person existed then, use that person under the established name with the appropriate age and role, not an invented substitute. Present-only evidence does not prove past participation; do not automatically invent ancestors or predecessors to force a contemporary reference into an unrelated event. An explicitly requested, source-supported family history remains valid.',
@@ -422,6 +458,8 @@ export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
     'Keep the answer short. Do not write a 500-character history yet.',
     '</RUIN_OUTLINE_BATCH_TASK>',
     RUIN_WRITING_GUIDANCE,
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     '<PROTAGONIST_ANCHOR>',
     `当前玩家扮演的主角是「${input.context.scope.characterKey}」，是活着的当代人。`,
     '主角可以出现在墟境历史中——但工作台勾选只表示重点参考；只有玩家在补充方向明确要求其进入、或候选因果确实需要其作为穿越者行动时，才以当代人的身份合理出场。',
@@ -436,9 +474,17 @@ export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
       currentLocation: input.context.currentWorld.location,
     }),
     ...renderCurrentSceneSemanticSnapshot(input.context.currentSceneSnapshot),
+    ...(!input.context.currentSceneSnapshot
+      ? [
+          '<LOCAL_CAST_FALLBACK>',
+          '本次探索未指向当前剧情现场：若目标地点与时代在世界书中没有明确当地历史人物，请优先自创符合该时代与地域风貌的本土演员（local actors），严禁顺手挪用最近聊天楼层或无关现世角色卡的人物名称凑数。',
+          '</LOCAL_CAST_FALLBACK>',
+        ]
+      : []),
     '<PLAYER_TASK_SPINE_READ_ONLY>',
     JSON.stringify(buildRuinTaskSpine(input)),
     '</PLAYER_TASK_SPINE_READ_ONLY>',
+    ...selectedShixiangBlock(input),
     buildReferenceDataSection(input),
     '<MANDATORY_FINAL_OUTPUT_CONTRACT>',
     'Return exactly one JSON object. No Markdown, analysis, comments, or additional JSON objects.',
@@ -453,7 +499,7 @@ export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
     'Every candidate.cast must include sharedCast unchanged and in the same order. A candidate normally adds 1 to 2 event-local actors, but may add enough local actors to satisfy an ensemble minimum up to five. Prefer source-backed actors when the sources support them. Local actors should differ across branches when their causal roles differ.',
     'Before using any established person, compare the candidate date with the person lifespan, age or dated deeds in the sources. Never place a person before birth or after death. Match authority, occupation, independence and action to the person\'s age in that exact year: do not back-project a later adult office into childhood or adolescence unless the evidence explicitly establishes exceptional physiology or a special social custom. If age is not explicit, infer one plausible age once and keep that identity and chronology consistent across all candidates.',
     'Before using any known entity, audit its CAST_MANIFEST capsule after drafting: kind, identities, affiliations and temporal scopes remain binding. Never relabel an organization as another polity\'s institution. If a known entity is unsuitable, omit it and invent a local actor instead of rewriting its allegiance or era.',
-    'Do not invent a substitute for a relevant source-backed person, family or organization. A new local actor is allowed only when no supplied source names anyone who can perform that necessary role; keep that actor local to the event and do not grant unsupported world-scale status.',
+    'Do not invent a substitute for a relevant source-backed person, family or organization. A new local actor is required when no supplied worldbook/historical source names anyone who can perform that necessary role at the requested place and era; never pull an unrelated character from recent chat logs or present-day MVU cards merely to reuse a familiar name. Keep invented local actors grounded in the local event without unsupported world-scale status.',
     'The player may give a short place name. Keep every node inside that requested location hierarchy, but write each node.location as the rolecard MVU full path with 4 to 8 levels from large to small, joined by ASCII hyphens: 大陆名+方位-势力/区域-子级势力-聚落/地标-区位-详细位置. Reconstruct established parent levels from qualified evidence; a more specific room, street or site is allowed. Never jump to an unrelated city, province or realm, never use unknown/placeholder levels, and never repeat one short name merely to reach the count.',
     'When the complete player request calls for a collective or group portrait, make several suitable people, units or organizations perform consequential actions across different functions. Do not replace the requested collective with one mysterious savior or one scenic landmark.',
     'candidates must follow generationRequest.materials one-to-one and in the same order.',
@@ -466,16 +512,20 @@ export function buildRuinOutlineBatchApiPrompt(input: RuinPromptInput): string {
     input.automaticTimeRange
       ? 'span contains start, end and label. Dates contain year, month and day. generationRequest.start/end is an automatically computed feasible envelope, not a demand to start at a person’s birth or spread nodes across the envelope. Choose the event’s exact span from the original evidence and life stage. Alternative interpretations of the same known incident may share the same span and central date; never redate it to distinguish candidates. Keep the chronology consistent across the whole candidate.'
       : 'span contains start, end and label. Dates contain year, month and day. generationRequest contains the player’s binding concrete range; copy explicit calendar dates inside it.',
-    'shift contains from, to and explanation. from and to describe the local start/end states (stable/transition/turbulent). They may be equal and may equal periodType. Do not invent a transition or irreversible catastrophe merely for this field. Explain what changed or persisted in 20-45 Chinese characters.',
+    japaneseDraft
+      ? 'shift contains from, to and explanation. from and to describe the local start/end states (stable/transition/turbulent). They may be equal and may equal periodType. Do not invent a transition or irreversible catastrophe merely for this field. Write shift.explanation in natural Japanese aiming for 20-45 characters in the final Chinese translation.'
+      : 'shift contains from, to and explanation. from and to describe the local start/end states (stable/transition/turbulent). They may be equal and may equal periodType. Do not invent a transition or irreversible catastrophe merely for this field. Explain what changed or persisted in 20-45 Chinese characters.',
     'cast is the actual cast, not a reference list. It contains only shared actors and indispensable local actors who visibly participate in this candidate as {name, kind, identity, role}. Every listed member must appear in at least one node and genuinely act in the final prose. kind must be person, family, organization, faction or community; keep the total at five or fewer.',
     'nodes contains exactly 4 chronological items, one each in this order: origin, process, anomaly, result. The anomaly machine key is the player-visible 高潮 stage and remains for old-record compatibility. Each item contains only id, kind, time, location, title, summary, visibleTrace and participants. participants is a short array using names copied from this candidate.cast.',
     'All four stages are playable entry points: origin explores or changes the cause, process affects accumulation, anomaly is the causal climax, and result explores evidence, rescue and downstream consequences. Keep motives, branches, texture and secondary actors for the later expansion stage.',
     'time contains year, month, day, hour, minute and label. Keep every node inside the player time range when one was supplied. Never place any node or span at or after the current story time shown in currentWorld.time — time travel reaches the past only; the latest allowed instant is the current story time, and everything must stay before it.',
     'Node timestamps must be explicit and chronologically ordered inside generationRequest.start/end. Several nodes may occur on the same calendar day at successive hours/minutes; an evening incident need not become a multi-day or multi-year event. Never use relative chronology, null calendar parts, “未详”, or 0 as a date placeholder. Include hour and minute for every node.',
-    'Keep premise, summary and historicalResult within 20-50 Chinese characters each; each node summary within 20-45; each visibleTrace within 10-30. The entire response must remain compact.',
+    japaneseDraft
+      ? 'Write candidates[].title, premise, summary, historicalResult, shift.explanation, and nodes[].title, summary, visibleTrace directly in natural Western-fantasy Japanese (to be translated into natural Simplified Chinese). Keep cast[].name, participants, node.location, span.label, time.label, all established worldbook proper names, and all machine/schema fields verbatim in their original Chinese/canonical form. Aim for 20-50 characters each in premise, summary and historicalResult, 20-45 per node summary, and 10-30 per visibleTrace in the final text. Keep the entire response compact.'
+      : 'Keep premise, summary and historicalResult within 20-50 Chinese characters each; each node summary within 20-45; each visibleTrace within 10-30. The entire response must remain compact.',
     '<PRE_SUBMISSION_CHECK>',
     'First re-read the exact known-incident sentences in CHARACTER_CARDS_FULL, including supplementary habit/background entries. Compute a birthday incident from the explicit birth date plus the stated incident age, not from the automatic window or a different relative’s event. Preserve that one central date, time, age and outcome across every interpretation. Cast identity, summaries and node times must agree, not just the final prose. Do not transplant the origin of another habit or broaden an “当晚” request into later case closure; later aftermath may be described briefly without stretching the playable incident.',
-    'Before responding, silently read any selected biography as a chronology rather than an actor quota. For each candidate date, distinguish what already exists from what is only established in a later biography stage. Do not move a later named person, unique object, ritual, institution, construction or final closure into an earlier period, and do not permanently end something that the later biography still records as active. An earlier local precursor remains allowed when historically plausible, but give it its own local identity instead of borrowing the later proper name or claiming the later event has already happened. For every known person retained in cast, calculate that event-year age from CHARACTER_TIME_ANCHORS and make the role and agency fit that life stage.',
+    'Before responding, silently read any selected biography as a chronology rather than an actor quota. For each candidate date, distinguish what already exists from what is only established in a later biography stage. Do not move a later named person, unique object, ritual, institution, construction or final closure into an earlier period, and do not permanently end something that the later biography still records as active. An earlier local precursor remains allowed when historically plausible, but give it its own local identity instead of borrowing the later proper name or claiming the later event has already happened. For every known person retained in cast, calculate that event-year age from CHARACTER_TIME_ANCHORS and make the role and agency fit that life stage. Likewise, read any selected shixiang exhibit as a whole dossier (never a single-node prop quota): compare the candidate time and place against its full annals, never force an unborn, vanished or distant exhibit physically onto the stage, and when the requested time or place lies outside its annals, generate period- and place-authentic local phenomena (such as an unnamed precursor, shared material sourcing, cognate craft/trade pressures or a parallel echo) related in character without fabricating direct causal binding to the exhibit itself.',
     'If a draft conflicts with an earlier or later biography state, correct the outline itself before sending. Keep uncertain gaps open to plausible invention; do not add fields, explanations or a printed checklist.',
     '</PRE_SUBMISSION_CHECK>',
     renderRuinStyleReminder(input.generationInput),
@@ -508,6 +558,7 @@ export function buildRuinExpansionApiPrompt(
   input: RuinPromptInput,
   material: RuinMaterial,
   outline: RuinCandidate,
+  japaneseDraft = false,
 ): string {
   const fixedHeader = {
     schema: 'eyon.ruin.expansion.v1',
@@ -544,16 +595,19 @@ export function buildRuinExpansionApiPrompt(
     'EVIDENCE_LEDGER_READ_ONLY remains binding during expansion. Added texture may explain a gap, but may never alter a canonical name, identity, lifespan, allegiance, dated deed or location hierarchy.',
     'Preserve every node id, node kind, structured time and full 4–8 level MVU location exactly. Add detail; do not move, replace or reorder the four playable stages.',
     'The selected outline cast is a read-only canonical ledger. Keep every name, kind, identity and role exactly; do not add, remove, rename, merge or replace actors. Only desire, constraint and inference may be enriched. Preserve the lifespan and age logic already implied by the outline.',
-    'Selected biographies remain continuity evidence rather than an actor quota. When this event overlaps a biography stage, keep its already-established survival, profession, ownership and later continuation intact. Do not declare a person, craft line, institution or object totally ended in an earlier event when the supplied later biography still records it, unless the prose naturally explains a remnant, revival, succession or narrowed meaning.',
+    'Selected biographies and selected shixiang exhibits remain whole-life/whole-history continuity references rather than an actor or prop quota. When this event overlaps an exhibit or biography stage, keep its already-established survival, profession, material state and later continuation intact. When the selected outline sits outside the exhibit annals in time or place, preserve the locally generated parallel, precursor or indirectly related craft/environment without dragging the absent exhibit itself onto stage.',
     'The player task remains the narrative center during expansion. Use period and style references to tell this event with a distinctive voice; scenes, discoveries, relationships and actions should develop the selected outline rather than manufacture pressure for an old material slot.',
     'Keep the whole subject reading from TASK_SUBJECT_BOUNDARY: a collection must not collapse into one decorative object, an industry must not become an object inventory, and an individual organism must not appear before its own life begins. A predecessor, habitat, lineage or site history may be written, but must not masquerade as the subject itself.',
     'Write one continuous history from the outline and complete evidence, using the selected period as main tone and styles as adaptable preferences. Let concrete people, actions and circumstances carry the event; do not fabricate a crisis merely for the legacy fusion field names.',
     'Historical blanks may be filled generously, including durable family customs or institutions when they grow naturally from the local causes and do not contradict supplied evidence. Do not turn a local connective invention into an unrelated continent-wide law, divine treaty or civilizational rewrite.',
     'Never mention dice labels, seed stages, backstage terms or how materials were combined.',
     ruinProseLengthInstruction(),
+    ...(japaneseDraft ? ['Write only historyProse in Japanese. Write the title, premise, summary, node titles and summaries, and all other readable fields directly in natural Simplified Chinese. Preserve canonical names and all fixed fields.'] : []),
     'Keep every other string compact: usually 10-45 Chinese characters. Each list should normally contain one item, and never more than two unless the selected outline makes a second item indispensable.',
     '</RUIN_SELECTED_CANDIDATE_EXPANSION>',
     RUIN_WRITING_GUIDANCE,
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     ...PERIOD_ANCHORING_BLOCK,
     ...renderTaskSubjectBoundary({
       taskType: 'ruin',
@@ -566,6 +620,7 @@ export function buildRuinExpansionApiPrompt(
     '<PLAYER_TASK_SPINE_READ_ONLY>',
     JSON.stringify(buildRuinTaskSpine(input)),
     '</PLAYER_TASK_SPINE_READ_ONLY>',
+    ...selectedShixiangBlock(input),
     '<RUIN_RULES>',
     input.rules.generationContract.trim(),
     '</RUIN_RULES>',
@@ -640,19 +695,21 @@ export function buildRuinExpansionRepairPrompt(
  * 已通过结构校验的史稿，只在脚本发现明确人物岁数与已知时间窗冲突时做一次窄修订。
  * 这是可选质量复核，不改变大纲、演员、节点或引用契约。
  */
-export function buildRuinKnownPersonReviewPrompt(
-  originalPrompt: string,
-  conflictNames: readonly string[],
-): string {
+export function buildRuinKnownPersonReviewPrompt(input: {
+  requestId: string;
+  candidateKey: string;
+  historyProse: string;
+  conflicts: readonly StagePersonAssessment[];
+}): string {
+  const { requestId, candidateKey, historyProse, conflicts } = input;
   return [
     '<RUIN_KNOWN_PERSON_LOCAL_REVIEW>',
-    'The first answer already passed structural validation. Perform one narrow natural-language correction only.',
-    `Known people whose explicit written age conflicts with their supplied time window: ${[...new Set(conflictNames)].join('、')}`,
-    'Keep the selected outline, cast, identities, dates, locations, nodes, causal direction and player subject unchanged.',
-    'Correct the conflicting explicit age in historyProse from the original evidence and the exact birthday when available. Never erase a known incident age to conceal a chronological conflict or replace it with a different relative’s event. Do not add new fields, new actors or new history.',
-    'Return only the same single JSON object required below. Do not explain the correction.',
+    '这份中文史稿已经通过结构与史实校验。仅核对列出人物的明确岁数，按年龄范围修正与史料冲突的年龄。其余正文逐字沿用。保留姓名、纪年、时地、叙事口吻与事件结果。不得通过删掉岁数来掩盖冲突。',
+    '只返回一个 JSON 对象，照录 schema、requestId 和 candidateKey，并交付完整修订后 historyProse。',
+    JSON.stringify({ schema: 'eyon.ruin.age-review.v1', requestId, candidateKey }),
     '</RUIN_KNOWN_PERSON_LOCAL_REVIEW>',
-    originalPrompt,
+    WORLD_REGISTER_MAIN_CHAT,
+    JSON.stringify({ historyProse, conflicts: conflicts.map(({ name, ageRange, guidance }) => ({ name, ageRange, guidance })) }),
   ].join('\n\n');
 }
 
@@ -682,8 +739,9 @@ export function buildRuinEarlierWindowCutoffReviewPrompt(input: {
     'If any sentence confirms something after the cutoff as already completed, later proven, eventually finalized, officially archived, publicly recognized or historically remembered, rewrite it into an in-period plan, condition, fear, pending procedure, unresolved clue or uncertain possibility.',
     'Do not merely replace a few trigger words. Judge the meaning of the complete sentence and its causal role. A sentence still fails if it indirectly guarantees the later record while avoiding words such as later, next year or finally.',
     'Preserve all facts and consequences that occur on or before the cutoff. Preserve the selected outline cast, identities, dates, locations, node order, player subject and causal direction. Do not choose which conflicting history is true, add a new explanation, or introduce new actors and events.',
-    'Return the corrected candidate once. Do not explain the review and do not add review fields.',
+    'Return the corrected candidate once, directly in Simplified Chinese. Keep unchanged sentences verbatim. Do not explain the review or add review fields.',
     '</RUIN_EARLIER_WINDOW_CUTOFF_REVIEW>',
+    WORLD_REGISTER_MAIN_CHAT,
     '<SELECTED_OUTLINE_READ_ONLY>',
     JSON.stringify(compactRuinOutlineForReview(input.outline)),
     '</SELECTED_OUTLINE_READ_ONLY>',
@@ -802,6 +860,7 @@ function formatRuinCutoff(era: string, date: RuinCandidate['span']['end']): stri
  */
 export function buildCompactRuinExpansionRecoveryPrompt(
   originalPrompt: string,
+  japaneseDraftPaths?: readonly string[],
 ): string | null {
   if (!originalPrompt.includes('<RUIN_SELECTED_CANDIDATE_EXPANSION>')) return null;
 
@@ -844,11 +903,14 @@ export function buildCompactRuinExpansionRecoveryPrompt(
     '<RUIN_COMPACT_EXPANSION_RECOVERY>',
     'The full expansion transport closed twice. Complete only the indispensable prose for the already selected outline.',
     'Treat the selected outline as immutable: preserve all names, identities, dates, locations, node order and causal direction exactly.',
-    'Write one continuous in-world history, normally 320-650 Chinese characters, without cutting a complete passage to fit. Let concrete actions, relationships, discoveries and choices develop this event; institutions, resources or pressures belong only when relevant, not as mandatory story ingredients.',
+    japaneseDraftPaths
+      ? 'Write one complete continuous in-world history directly in Japanese. Include the concrete actions, relationships and turning points needed for a final Chinese account of ordinarily 320-650 characters. Do not truncate the story to satisfy a character count.'
+      : 'Write one continuous in-world history, normally 320-650 Chinese characters, without cutting a complete passage to fit. Let concrete actions, relationships, discoveries and choices develop this event; institutions, resources or pressures belong only when relevant, not as mandatory story ingredients.',
     'Begin at the exact date of the origin node, make the opening month or season agree with that date, then carry time forward through process, climax and result with visible transitions. Never borrow a later node\'s season for the opening. If the era uses a custom calendar, keep the environment neutral unless the supplied evidence explicitly maps its months to seasons.',
     'Include the outline cast naturally and make the four outline nodes read as one causal sequence. Do not mention prompts, dice, seed labels, stages or recovery.',
     '</RUIN_COMPACT_EXPANSION_RECOVERY>',
     ...(writingGuidance ? ['<RUIN_WRITING_GUIDANCE>', writingGuidance, '</RUIN_WRITING_GUIDANCE>'] : []),
+    japaneseDraftPaths ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
     ...(evidenceLedger
       ? [
           '<EVIDENCE_LEDGER_READ_ONLY>',
@@ -889,6 +951,7 @@ export function buildCompactRuinExpansionRecoveryPrompt(
     ...(styleReminder ? ['<RUIN_STYLE_REMINDER>', styleReminder, '</RUIN_STYLE_REMINDER>'] : []),
     ...(revision ? ['<RUIN_REVISION>', revision, '</RUIN_REVISION>'] : []),
     '</MANDATORY_FINAL_OUTPUT_CONTRACT>',
+    ...(japaneseDraftPaths ? [japaneseProseContract(['candidate.historyProse'])] : []),
   ].join('\n\n');
 }
 
@@ -1040,8 +1103,8 @@ function buildReferenceDataSection(
         `[${passage.passageId}][${passage.sourceType}][${passage.title}]`,
         `allowedUses=${JSON.stringify(qualification?.allowedUses ?? ['background', 'reference'])}`,
         `forbiddenUses=${JSON.stringify(qualification?.forbiddenUses ?? [])}`,
-        // 异地历史也是因果证据；不能在检索完整保留后又裁掉行动与演变。
-        `factExcerpt=${passage.sourceType === 'butterfly' ? passage.content : referenceFactExcerpt(passage.content, scopeTerms)}`,
+        // 异地历史、传记与谱系也是因果/连续性参考；不能在检索完整保留后又裁掉原文。
+        `factExcerpt=${(passage.sourceType === 'butterfly' || passage.sourceType === 'biography' || passage.sourceType === 'genealogy') ? passage.content : referenceFactExcerpt(passage.content, scopeTerms)}`,
         ...(contemporaryReferenceTag(passage, selectedCharacterNames(input)) ? [contemporaryReferenceTag(passage, selectedCharacterNames(input))] : []),
       ].join('\n');
     }),
@@ -1078,6 +1141,9 @@ function contemporaryReferenceTag(
   passage: { sourceType?: string; title?: string },
   selectedNames: Set<string>,
 ): string {
+  if (passage.sourceType === 'chat') {
+    return '[近期聊天正文·仅作当下背景参考·严禁将其中在场角色直接挪用为异地或过往历史演员]';
+  }
   if (passage.sourceType !== 'mvu') return '';
   const isSelected = Array.from(selectedNames).some(name =>
     (passage.title ?? '').includes(name) || name.includes(passage.title ?? ''));
@@ -1589,6 +1655,7 @@ function sourceScore(
     mvu: 950,
     genealogy: 850,
     biography: 800,
+    shixiang: 800,
     chat: 300,
     butterfly: 200,
   };

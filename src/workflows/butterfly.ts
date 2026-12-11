@@ -21,6 +21,7 @@ import {
 import { parseAndValidateButterfly } from '../validators/butterfly.ts';
 import { linkCarrier, type EntityLinkCandidate } from '../retrieval/entityLinking.ts';
 import type { ActiveEvidenceView } from '../prompts/activeEvidence.ts';
+import { extractProtectedProperTerms } from '../prompts/proseDraft.ts';
 import type { CanonFact, InterventionDeltaOperation } from '../retrieval/contracts.ts';
 import type { CanonRepository } from '../storage/canon.ts';
 import {
@@ -37,6 +38,7 @@ type CanonStateEvidence = Pick<
   ActiveEvidenceView,
   'personCanonViews' | 'activeCanonStateFacts'
 >;
+
 
 export class ButterflyWorkflow {
   private readonly generator: GenerationAdapter;
@@ -144,12 +146,26 @@ export class ButterflyWorkflow {
     if (existing && (existing.canonStatus === 'orphaned'
       || (existing.canonStatus !== 'reverted' && existing.sourceHash === pending.sourceHash))) return existing;
 
-    const prompt = buildButterflyApiPrompt({
+    const promptInput = {
       request: pending.request,
       rules: this.rules,
       activeEvidence: pending.activeEvidence,
+    };
+    const prompt = buildButterflyApiPrompt(promptInput);
+    const raw = await this.generator.generate('butterfly', prompt, {
+      progressLabel: '正在撰写现世落点与历史演变',
+      prosePaths: ['effect.ruinActionRecord', 'effect.presentLanding', 'effect.perceptibleEvidence.*', 'effect.historicalEvolution'],
+      proseNamePaths: ['effect.title', 'effect.historicalKeywords.*'],
+      proseProtectedTerms: extractProtectedProperTerms({
+        sources: [...pending.request.sourceIndex, ...pending.request.involvedEntities],
+        locations: pending.request.ruinHistory.locationChain,
+      }),
+      responseSelector: {
+        schema: 'eyon.butterfly.v1',
+        discriminators: { requestId: pending.request.requestId, runId: pending.request.runId },
+      },
+      buildJapanesePrompt: () => buildButterflyApiPrompt(promptInput, true),
     });
-    const raw = await this.generator.generate('butterfly', prompt, { progressLabel: '正在撰写现世落点与历史演变' });
     assertActive();
     const result = parseAndValidateButterfly(
       raw,

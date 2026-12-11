@@ -1,5 +1,6 @@
 import type { GenerationAdapter } from '../adapters/host.ts';
 import { projectCanonCausalRebase } from '../core/causalRebase.ts';
+import { stripTranslationDraftCommentsFromValue } from '../core/json.ts';
 import type { ActiveEvidenceView } from '../prompts/activeEvidence.ts';
 import type {
   CanonBranch,
@@ -275,7 +276,7 @@ function parseEnvelope(raw: string, task: ReconcileTask): {
 } {
   let value: unknown;
   try {
-    value = JSON.parse(stripCodeFence(raw));
+    value = stripTranslationDraftCommentsFromValue(JSON.parse(stripCodeFence(raw)));
   } catch {
     return invalidEnvelope('response-is-not-json');
   }

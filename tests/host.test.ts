@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TavernRuntime } from '../src/runtime/contracts.ts';
+import { TavernBiographyShellAdapter } from '../src/runtime/tavernBiographyShell.ts';
 import {
   SerializedTavernUserTurnAdapter,
   TavernButterflyMirrorRetirement,
@@ -198,6 +199,7 @@ test('宿主快照只读取墟境系统根变量，并在探索时保留现实�
     ruinTime: '墟境时间',
     ruinLocation: '墟境地点',
     ruinTasks: [],
+    destiny: { fp: null, relations: [] },
   });
 });
 
@@ -238,6 +240,7 @@ test('新玩家楼尚未复制 MVU 时，宿主快照回看上一可见 AI 楼�
     ruinTime: '历史时间',
     ruinLocation: '历史地点',
     ruinTasks: [],
+    destiny: { fp: null, relations: [] },
   });
 });
 
@@ -459,6 +462,40 @@ test('蝴蝶面板发现多份旧面板时拒绝猜测替换目标', async () =>
     ),
     /包含多份/u,
   );
+});
+
+test('提交墟境任务面板只替换对应占位符，原正文与变量块逐字保留', async () => {
+  const slot = '[EYON_RUINTASK_SLOT::req]';
+  const messages = [{
+    message_id: 10,
+    role: 'assistant' as const,
+    message: `<gametxt>他接下差事。</gametxt>${slot}<UpdateVariable>变量</UpdateVariable>`,
+  }];
+  const updates: string[] = [];
+  const host = new TavernWorkbenchHost({
+    ...runtime(messages),
+    async setChatMessages(changes) { updates.push(changes[0].message!); },
+  }, bindings());
+  await host.replaceAssistantSlot(10, slot, '<task_panel>委托</task_panel>');
+  assert.deepEqual(updates, ['<gametxt>他接下差事。</gametxt><task_panel>委托</task_panel><UpdateVariable>变量</UpdateVariable>']);
+  await assert.rejects(host.replaceAssistantSlot(10, '[missing]', '新任务'), /正文楼或占位符已经变化/u);
+  assert.equal(updates.length, 1);
+});
+
+test('写入传记附录前发现正文已编辑时保留玩家的新版本', async () => {
+  const message = { message_id: 10, role: 'assistant' as const, message: '<gametxt>改过的正文。</gametxt>' };
+  const writes: string[] = [];
+  const shell = new TavernBiographyShellAdapter({
+    ...runtime([message]),
+    async setChatMessages(changes) { writes.push(changes[0].message!); },
+  });
+  await assert.rejects(
+    shell.writeAssistantMessage(10, '旧正文和传记', '<gametxt>原正文。</gametxt>'),
+    /传记正文已变化/u,
+  );
+  assert.deepEqual(writes, []);
+  await shell.writeAssistantMessage(10, message.message + '[RootTrace]传记[/RootTrace]', message.message);
+  assert.deepEqual(writes, ['<gametxt>改过的正文。</gametxt>[RootTrace]传记[/RootTrace]']);
 });
 
 test('蝴蝶面板插入正文之后、MVU 变量面板之前（internal.81 v20）', async () => {

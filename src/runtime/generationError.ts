@@ -38,6 +38,7 @@ export const GENERATION_ERROR_CODES = {
   // —— 永不可重试（permanent）——
   AUTH_FAILED: 'AUTH_FAILED',
   QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
+  CONTENT_BLOCKED: 'CONTENT_BLOCKED',
   API_ERROR: 'API_ERROR',
   // —— 未归类的透传错误（默认按内容尽力分类，最坏 permanent 直接报）——
   UNKNOWN: 'UNKNOWN',
@@ -61,7 +62,8 @@ interface CustomApiErrorLike {
   retryAfterMs?: number | null;
 }
 
-const RETRYABLE_HTTP_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
+// 中转站渠道池切换或上游节点临时掉线时常返回瞬时 404，纳入可重试状态码（仍受 maxRetries 封顶）。
+const RETRYABLE_HTTP_STATUS = new Set([404, 408, 409, 425, 429, 500, 502, 503, 504]);
 
 function codeForHttpStatus(status: number): GenerationErrorCode {
   switch (status) {
@@ -139,6 +141,8 @@ export function toGenerationFailureEnvelope(
       code = GENERATION_ERROR_CODES.NETWORK_FAILED;
     } else if (kind === 'empty_response' || /response is empty/iu.test(message) || isRelayPlaceholderMessage(message)) {
       code = GENERATION_ERROR_CODES.EMPTY_RESPONSE;
+    } else if (kind === 'content_blocked') {
+      code = GENERATION_ERROR_CODES.CONTENT_BLOCKED;
     } else if (kind === 'provider_http') {
       code = codeFromErrorMessage(message);
     } else {
@@ -192,6 +196,7 @@ export function generationKind(code: string): GenerationFailureKind {
       return 'retryable';
     case GENERATION_ERROR_CODES.AUTH_FAILED:
     case GENERATION_ERROR_CODES.QUOTA_EXCEEDED:
+    case GENERATION_ERROR_CODES.CONTENT_BLOCKED:
     case GENERATION_ERROR_CODES.API_ERROR:
       return 'permanent';
     case GENERATION_ERROR_CODES.VALIDATION:
@@ -208,6 +213,7 @@ const MESSAGE_PATTERNS: Array<[RegExp, GenerationErrorCode]> = [
   [/service unavailable|\b503\b/iu, GENERATION_ERROR_CODES.UPSTREAM_SERVICE_UNAVAILABLE],
   [/too many requests|\b429\b/iu, GENERATION_ERROR_CODES.UPSTREAM_TOO_MANY_REQUESTS],
   [/internal server error|\b500\b/iu, GENERATION_ERROR_CODES.UPSTREAM_INTERNAL_ERROR],
+  [/\b404\b/iu, GENERATION_ERROR_CODES.UPSTREAM_SERVICE_UNAVAILABLE],
   [/closed prematurely|premature close|err_stream_premature_close|stream (?:was )?closed prematurely/iu, GENERATION_ERROR_CODES.PREMATURE_CLOSE],
   [/ECONNRESET|ECONNREFUSED|socket hang up/iu, GENERATION_ERROR_CODES.NETWORK_RESET],
   [/network|fetch failed/iu, GENERATION_ERROR_CODES.NETWORK_FAILED],
@@ -215,6 +221,7 @@ const MESSAGE_PATTERNS: Array<[RegExp, GenerationErrorCode]> = [
   [/response is empty|empty.*response/iu, GENERATION_ERROR_CODES.EMPTY_RESPONSE],
   [/\b401\b|unauthori[sz]ed|invalid (?:api )?key|authentication (?:failed|error)|鉴权失败|未授权/iu, GENERATION_ERROR_CODES.AUTH_FAILED],
   [/insufficient_quota|\b429\b.*quota|quota/iu, GENERATION_ERROR_CODES.QUOTA_EXCEEDED],
+  [/内容安全拦截|blocked by (?:upstream )?safety filter|blockReason/iu, GENERATION_ERROR_CODES.CONTENT_BLOCKED],
 ];
 
 function codeFromErrorMessage(message: string): GenerationErrorCode {

@@ -1,15 +1,17 @@
 import { namespaceKey, type WorkbenchNamespace } from '../core/namespace.ts';
 import { ALCHEMY_STORE, historyDatabase, requestResult, transactionComplete } from '../storage/database.ts';
-import type { AlchemyCollection, AlchemyArtifact } from './contracts.ts';
+import type { AlchemyCollection } from './contracts.ts';
+import type { AlchemyCard } from './cards.ts';
 
 export interface AlchemyRepository {
   collections(namespace: WorkbenchNamespace): Promise<AlchemyCollection[]>;
-  artifacts(namespace: WorkbenchNamespace): Promise<AlchemyArtifact[]>;
+  cards(namespace: WorkbenchNamespace): Promise<AlchemyCard[]>;
   saveCollection(value: AlchemyCollection): Promise<void>;
-  saveArtifact(value: AlchemyArtifact, expectedEjs?: string): Promise<void>;
-  deleteArtifact(key: string): Promise<void>;
+  saveCards(namespace: WorkbenchNamespace, values: AlchemyCard[]): Promise<void>;
+  deleteCards(namespace: WorkbenchNamespace, ids: string[]): Promise<void>;
+  clear(namespace: WorkbenchNamespace): Promise<{ collectionsCleared: number; cardsCleared: number }>;
 }
-type Stored = { key: string; namespaceKey: string; kind: 'collection' | 'artifact'; value: AlchemyCollection | AlchemyArtifact };
+type Stored = { key: string; namespaceKey: string; kind: 'collection' | 'card'; value: AlchemyCollection | AlchemyCard };
 export class IndexedDbAlchemyRepository implements AlchemyRepository {
   private async list(namespace: WorkbenchNamespace, kind: Stored['kind']): Promise<Stored[]> {
     const db = await historyDatabase();
@@ -20,51 +22,71 @@ export class IndexedDbAlchemyRepository implements AlchemyRepository {
     return records.filter(item => item.kind === kind);
   }
   async collections(namespace: WorkbenchNamespace) { return (await this.list(namespace, 'collection')).map(item => item.value as AlchemyCollection); }
-  async artifacts(namespace: WorkbenchNamespace) { return (await this.list(namespace, 'artifact')).map(item => item.value as AlchemyArtifact); }
-  private async save(value: AlchemyCollection | AlchemyArtifact, kind: Stored['kind']) {
-    const db = await historyDatabase();
-    const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
-    const done = transactionComplete(tx);
-    tx.objectStore(ALCHEMY_STORE).put({ key: value.key, namespaceKey: namespaceKey(value.namespace), kind, value: structuredClone(value) });
-    await done;
-  }
-  saveCollection(value: AlchemyCollection) { return this.save(value, 'collection'); }
-  async deleteArtifact(key: string) {
+  async cards(namespace: WorkbenchNamespace) { return (await this.list(namespace, 'card')).map(item => item.value as AlchemyCard); }
+  async saveCards(namespace: WorkbenchNamespace, values: AlchemyCard[]) {
+    if (!values.length) return;
     const db = await historyDatabase();
     const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
     const done = transactionComplete(tx);
     const store = tx.objectStore(ALCHEMY_STORE);
-    const stored = await requestResult<Stored | undefined>(store.get(key));
-    if (stored?.kind === 'artifact') store.delete(key);
-    await done;
-  }
-  async saveArtifact(value: AlchemyArtifact, expectedEjs?: string) {
-    if (expectedEjs === undefined) return this.save(value, 'artifact');
-    const db = await historyDatabase();
-    const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
-    const done = transactionComplete(tx);
-    const store = tx.objectStore(ALCHEMY_STORE);
-    const stored = await requestResult<Stored | undefined>(store.get(value.key));
-    if (!stored || stored.kind !== 'artifact' || stored.namespaceKey !== namespaceKey(value.namespace) || (stored.value as AlchemyArtifact).ejs !== expectedEjs) {
-      await done; throw new Error('卷宗已有新修改，未覆盖；请核对最新原稿，当前输入仍保留');
+    for (const value of values) {
+      store.put({ key: `${namespaceKey(namespace)}::card::${value.id}`, namespaceKey: namespaceKey(namespace), kind: 'card' as const, value: structuredClone(value) });
     }
-    // Keep payment caches and any unrelated/forward-compatible fields from the
-    // latest record, not a snapshot read before this transaction.
-    store.put({ ...stored, value: { ...stored.value, document: value.document, ejs: value.ejs } });
     await done;
+  }
+  async deleteCards(namespace: WorkbenchNamespace, ids: string[]) {
+    if (!ids.length) return;
+    const db = await historyDatabase();
+    const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
+    const done = transactionComplete(tx);
+    const store = tx.objectStore(ALCHEMY_STORE);
+    for (const id of ids) store.delete(`${namespaceKey(namespace)}::card::${id}`);
+    await done;
+  }
+  async saveCollection(value: AlchemyCollection) {
+    const db = await historyDatabase();
+    const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
+    const done = transactionComplete(tx);
+    tx.objectStore(ALCHEMY_STORE).put({ key: value.key, namespaceKey: namespaceKey(value.namespace), kind: 'collection' as const, value: structuredClone(value) });
+    await done;
+  }
+  async clear(namespace: WorkbenchNamespace): Promise<{ collectionsCleared: number; cardsCleared: number }> {
+    const db = await historyDatabase();
+    const tx = db.transaction(ALCHEMY_STORE, 'readwrite');
+    const done = transactionComplete(tx);
+    const store = tx.objectStore(ALCHEMY_STORE);
+    const records = await requestResult<Stored[]>(store.index('namespace').getAll(namespaceKey(namespace)));
+    let collectionsCleared = 0;
+    let cardsCleared = 0;
+    for (const record of records) {
+      if (record.kind === 'collection') {
+        store.delete(record.key);
+        collectionsCleared += 1;
+      } else if (record.kind === 'card') {
+        store.delete(record.key);
+        cardsCleared += 1;
+      }
+    }
+    await done;
+    return { collectionsCleared, cardsCleared };
   }
 }
 export class MemoryAlchemyRepository implements AlchemyRepository {
   private materials = new Map<string, AlchemyCollection>();
-  private results = new Map<string, AlchemyArtifact>();
+  private cardRecords = new Map<string, AlchemyCard>();
   async collections(namespace: WorkbenchNamespace) { return [...this.materials.values()].filter(v => namespaceKey(v.namespace) === namespaceKey(namespace)).map(v => structuredClone(v)); }
-  async artifacts(namespace: WorkbenchNamespace) { return [...this.results.values()].filter(v => namespaceKey(v.namespace) === namespaceKey(namespace)).map(v => structuredClone(v)); }
+  async cards(namespace: WorkbenchNamespace) { return [...this.cardRecords.entries()].filter(([key]) => key.startsWith(`${namespaceKey(namespace)}::`)).map(([, v]) => structuredClone(v)); }
+  async saveCards(namespace: WorkbenchNamespace, values: AlchemyCard[]) { for (const value of values) this.cardRecords.set(`${namespaceKey(namespace)}::${value.id}`, structuredClone(value)); }
+  async deleteCards(namespace: WorkbenchNamespace, ids: string[]) { for (const id of ids) this.cardRecords.delete(`${namespaceKey(namespace)}::${id}`); }
   async saveCollection(value: AlchemyCollection) { this.materials.set(value.key, structuredClone(value)); }
-  async deleteArtifact(key: string) { this.results.delete(key); }
-  async saveArtifact(value: AlchemyArtifact, expectedEjs?: string) {
-    if (expectedEjs === undefined) { this.results.set(value.key, structuredClone(value)); return; }
-    const current = this.results.get(value.key);
-    if (!current || current.ejs !== expectedEjs || namespaceKey(current.namespace) !== namespaceKey(value.namespace)) throw new Error('卷宗已有新修改，未覆盖；请核对最新原稿，当前输入仍保留');
-    this.results.set(value.key, structuredClone({ ...current, document: value.document, ejs: value.ejs }));
+  async clear(namespace: WorkbenchNamespace): Promise<{ collectionsCleared: number; cardsCleared: number }> {
+    const nsKey = namespaceKey(namespace);
+    const collectionKeys = [...this.materials.entries()]
+      .filter(([, value]) => namespaceKey(value.namespace) === nsKey)
+      .map(([key]) => key);
+    collectionKeys.forEach(key => this.materials.delete(key));
+    const cardKeys = [...this.cardRecords.keys()].filter(key => key.startsWith(`${nsKey}::`));
+    cardKeys.forEach(key => this.cardRecords.delete(key));
+    return { collectionsCleared: collectionKeys.length, cardsCleared: cardKeys.length };
   }
 }

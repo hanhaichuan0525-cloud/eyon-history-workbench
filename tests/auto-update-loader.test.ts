@@ -39,9 +39,11 @@ test('源码版本与清单一致，固定β1加载器元信息可落后于当�
   assert.deepEqual(artifact.export_with, { data: true, button: true });
 });
 
-test('loader 0.3.2保留固定清单与旧缓存身份，新下载策略需重新导入加载器', async () => {
+test('loader 0.3.5保留固定清单与缓存身份，并启用多源清单与最低运行时闸', async () => {
   const loader = await readFile(remoteLoaderPath, 'utf8');
-  assert.match(loader, /LOADER_VERSION = "0\.3\.2"/u);
+  assert.match(loader, /LOADER_VERSION = "0\.3\.5"/u);
+  assert.match(loader, /MIN_RUNTIME_VERSION = "0\.15\.1"/u);
+  assert.match(loader, /COMMIT_API = .*commits\/main/u);
   assert.match(loader, /CACHE_NAME = 'eyon-history-workbench-verified-v1'/u);
   assert.match(loader, /INSTANCE_KEY = '__eyonHistoryWorkbenchAutoLoader'/u);
 });
@@ -90,7 +92,7 @@ test('远端加载器模块保留 SHA-256 校验、缓存回退与超时控制',
   const loader = await readFile(remoteLoaderPath, 'utf8');
   assert.match(loader, /crypto\.subtle\.digest\('SHA-256'/);
   assert.match(loader, /CACHE_NAME = 'eyon-history-workbench-verified-v1'/);
-  assert.match(loader, /new URL\(relativePath, MANIFEST_URL\)/);
+  assert.match(loader, /new URL\(relativePath, activeManifestUrl\)/);
   assert.match(loader, /AbortController/);
   assert.match(loader, /DOWNLOAD_TIMEOUT_MS = \{ manifest: 30000, bundle: 120000 \}/u);
   assert.match(loader, /setTimeout\(.*timeoutMs/);

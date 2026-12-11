@@ -10,6 +10,7 @@ import type { BiographyPassageResponse } from '../schemas/biography.ts';
 import type { ButterflyResult } from '../schemas/butterfly.ts';
 import type { GenealogyResult } from '../schemas/genealogy.ts';
 import type { RuinCandidates } from '../schemas/ruin.ts';
+import type { ShixiangDocument } from '../alchemy/shixiangModel.ts';
 import type { GenealogyEvidenceRoster } from './genealogyEvidence.ts';
 
 export interface ArtifactCanonBindingUnitInput {
@@ -310,6 +311,51 @@ export function ruinBindingUnits(
       })),
     ];
   });
+}
+
+export function shixiangBindingUnits(
+  doc: ShixiangDocument,
+  passages: ReadonlyArray<Pick<EvidencePassage, 'passageId' | 'sourceId'>> = [],
+  extra?: {
+    factIds?: string[];
+    operationRefs?: ArtifactCanonBinding['operationRefs'];
+    entityNames?: string[];
+    sourceRefs?: string[];
+  },
+): ArtifactCanonBindingUnitInput[] {
+  const claimSourceIds = doc.worldClaims.flatMap(claim => claim.sourceIds);
+  const passageSourceIds = passages.map(passage => passage.sourceId);
+  const annalSourceIds = doc.annals.flatMap(node => node.evidenceRefs ?? []);
+  const primaryFactIds = uniqueSorted([...(extra?.factIds ?? [])]);
+  const allAnnalsPeople = doc.annals.flatMap(node => node.people ?? []);
+  const primaryNames = uniqueSorted([
+    ...(doc.title.trim() ? [doc.title.trim()] : []),
+    ...allAnnalsPeople,
+    ...(extra?.entityNames ?? []),
+  ]);
+  const primarySourceRefs = uniqueSorted([
+    ...claimSourceIds,
+    ...annalSourceIds,
+    ...(claimSourceIds.length === 0 ? passageSourceIds : []),
+    ...(extra?.sourceRefs ?? []),
+  ]);
+  return [
+    {
+      unitType: 'exhibit',
+      unitId: doc.title.trim() || 'exhibit',
+      entityNames: primaryNames,
+      factIds: primaryFactIds,
+      operationRefs: extra?.operationRefs,
+      sourceRefs: primarySourceRefs,
+    },
+    ...doc.annals.map(node => ({
+      unitType: 'annal',
+      unitId: node.id,
+      entityNames: uniqueSorted(node.people ?? []),
+      factIds: [],
+      sourceRefs: uniqueSorted(node.evidenceRefs ?? claimSourceIds),
+    })),
+  ];
 }
 
 export function butterflyBindingUnits(input: {

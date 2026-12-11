@@ -7,7 +7,7 @@ import type { RuinGenerationInput } from '../schemas/ruin.ts';
 
 export interface ContextSource {
   sourceId: string;
-  sourceType: 'worldbook' | 'chat' | 'mvu' | 'genealogy' | 'biography' | 'butterfly';
+  sourceType: 'worldbook' | 'chat' | 'mvu' | 'genealogy' | 'biography' | 'butterfly' | 'shixiang';
   title: string;
   content: string;
   authority: number;
@@ -36,6 +36,7 @@ export interface BiographyContextBundle {
   genealogyContext: ContextSource[];
   biographyRefs: ContextSource[];
   butterflyRefs: ContextSource[];
+  shixiangRefs?: ContextSource[];
   sourceIndex: ContextSource[];
   /** Retrieval v1.1+ 当前任务的瞬时模型可见证据真源（与墟境同构）。 */
   evidenceBundle: EvidenceBundle;

@@ -26,7 +26,8 @@ type SourceSnapshotType =
   | 'mvu'
   | 'genealogy'
   | 'biography'
-  | 'butterfly';
+  | 'butterfly'
+  | 'shixiang';
 
 const SHARED_RELATIONS = {
   belongs_to: 1,
@@ -65,6 +66,7 @@ export const RETRIEVAL_TASK_PROFILES: Readonly<
       mvu: 18,
       genealogy: 14,
       biography: 12,
+      shixiang: 12,
       butterfly: 6,
       chat: 4,
     },
@@ -94,6 +96,7 @@ export const RETRIEVAL_TASK_PROFILES: Readonly<
       worldbook: 12,
       butterfly: 6,
       chat: 4,
+      shixiang: 0,
     },
     strongPrimarySourceTypes: ['chat', 'mvu'],
     localEvidenceExpansionPasses: 1,
@@ -113,6 +116,7 @@ export const RETRIEVAL_TASK_PROFILES: Readonly<
       butterfly: 8,
       mvu: 4,
       chat: 2,
+      shixiang: 0,
     },
     strongPrimarySourceTypes: ['chat', 'mvu', 'worldbook'],
     localEvidenceExpansionPasses: 1,
@@ -132,6 +136,7 @@ export const RETRIEVAL_TASK_PROFILES: Readonly<
       worldbook: 12,
       genealogy: 10,
       biography: 8,
+      shixiang: 0,
     },
     strongPrimarySourceTypes: ['chat', 'mvu'],
     localEvidenceExpansionPasses: 1,

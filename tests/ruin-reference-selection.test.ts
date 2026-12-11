@@ -1,3 +1,9 @@
+
+// Node 环境没有 DOM 全局：preserveDomState 用 instanceof 做类型收窄，这里补最小占位。
+const globalScope = globalThis as unknown as { Element?: unknown; ShadowRoot?: unknown };
+globalScope.Element ??= class Element {};
+globalScope.ShadowRoot ??= class ShadowRoot {};
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -74,6 +80,8 @@ test('实际UI事件、按钮与生成输入一致；关闭后刷新、新建任
   class Root extends EventTarget {
     buttons: Button[] = [];
     html = '';
+    activeElement: unknown = null;
+    host = { ownerDocument: { scrollingElement: null } };
     set innerHTML(value: string) { this.html = value; this.buttons = [...value.matchAll(/<button\b([^>]*)>/gu)].map(match => new Button(match[1])); }
     querySelectorAll(selector: string) { return this.buttons.filter(button => button.attributes.has(selector.slice(1, -1))); }
     querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null; }

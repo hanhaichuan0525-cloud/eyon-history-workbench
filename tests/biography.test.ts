@@ -24,7 +24,7 @@ import {
   biographyRecordKey,
   MemoryBiographyRepository,
 } from '../src/storage/biographies.ts';
-import { parseAndValidateBiography } from '../src/validators/biography.ts';
+import { applyBiographyContinuityPatch, parseAndValidateBiography } from '../src/validators/biography.ts';
 import { parseAndValidateBiographyPassage } from '../src/validators/biography.ts';
 import { parseAndValidateBiographyPlan } from '../src/validators/biography.ts';
 import { BiographyWorkflow } from '../src/workflows/biography.ts';
@@ -394,10 +394,10 @@ function buildResponses(biography: Biography): string[] {
       requestId,
       passages: all.slice(index, index + BIOGRAPHY_CONTRACT.batchSize),
     });
-    // 每批首稿完成后紧跟一次完整语义复核；无冲突时复核稿可原样返回。
-    batches.push(response, response);
+    batches.push(response);
   }
-  return [JSON.stringify(plan), ...batches];
+  // 全部批次完成后至多一次整篇复核；用空补丁响应兜底，未触发复核时该响应不会被消费。
+  return [JSON.stringify(plan), ...batches, continuityPatch()];
 }
 
 test('规划顶层 span.mode 容错：枚举外值/中文/缺失回落合法枚举', () => {
@@ -1107,25 +1107,14 @@ test('批扩写失败会降级为单块，单块失败触发定向修复后再�
   const origin = makePassage(biography, 'origin', 'origin');
   const stages = biography.stages.map(stage => makePassage(biography, stage.id, 'stage'));
   const status = makePassage(biography, 'status', 'status');
+  const blockById = (id: string) => (id === 'origin' ? origin
+    : id === 'status' ? status
+      : stages.find(item => item.passageId === id)!);
 
-  const responses = [
-    JSON.stringify(makePlan(biography)),
-    // 第一批批请求（origin + stage-1）：返回单块 origin（非法批 schema）→ 触发降级为逐块
-    JSON.stringify(origin),
-    // 降级后逐块：origin 第一次失败（太短）→ 单块 repair
-    JSON.stringify({ ...origin, content: '太短' }),
-    JSON.stringify(origin),
-    JSON.stringify(stages[0]),
-    // 第一批全文连续性复核
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [origin, stages[0]] }),
-    // 后续批：有效批响应（每批 2 块，status 单独 1 块）
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [stages[1], stages[2]] }),
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [stages[1], stages[2]] }),
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [stages[3], stages[4]] }),
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [stages[3], stages[4]] }),
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [status] }),
-    JSON.stringify({ schema: 'eyon.biography.passage.batch.v1', requestId, passages: [status] }),
-  ];
+  // 单批请求含全部 7 块（batchSize=10）：首次故意返回单块正文（非法批 schema）触发降级为逐块；
+  // 降级后 origin 第一次返回过短正文触发定向修复。其余按请求里的 passageId 回显真实块。
+  let originFailedOnce = false;
+  let lastSingleId = '';
   const prompts: string[] = [];
 
   const workflow = new BiographyWorkflow({
@@ -1134,7 +1123,23 @@ test('批扩写失败会降级为单块，单块失败触发定向修复后再�
       async generate(taskType, prompt) {
         assert.equal(taskType, 'biography');
         prompts.push(prompt);
-        return responses.shift() ?? '';
+        if (/eyon\.biography\.plan\.v1/u.test(prompt)) return JSON.stringify(makePlan(biography));
+        if (/BIOGRAPHY_PASSAGE_REPAIR_TASK/u.test(prompt)) {
+          assert.ok(lastSingleId, '修复请求应承接上一块');
+          return JSON.stringify(blockById(lastSingleId));
+        }
+        if (/BIOGRAPHY_FULL_PASSAGE_SEMANTIC_REVIEW|BIOGRAPHY_CONTINUITY_PATCH_OUTPUT/u.test(prompt)) {
+          return continuityPatch();
+        }
+        const expectedId = prompt.match(/passageId MUST equal "([^"]+)"/u)?.[1];
+        // 无 passageId 标记的是批请求（含其后的批修复）：一律返回非法批结构，逼出逐块降级。
+        if (!expectedId) return JSON.stringify(origin);
+        lastSingleId = expectedId;
+        if (expectedId === 'origin' && !originFailedOnce) {
+          originFailedOnce = true;
+          return JSON.stringify({ ...origin, content: '太短' });
+        }
+        return JSON.stringify(blockById(expectedId));
       },
     },
     shell: {
@@ -1292,6 +1297,31 @@ test('biography contract rejects origin, period and status prose below the soft 
   }
 });
 
+function continuityPatch(patches: unknown[] = [], unresolved: unknown[] = []): string {
+  return JSON.stringify({ schema: 'eyon.biography.continuity-patch.v1', requestId, patches, unresolved });
+}
+
+test('连续性补丁只接受唯一原句，未改段落保留，索引仍走原校验', () => {
+  const biography = makeBiography();
+  const original = makePassage(biography, 'origin', 'origin');
+  const next = makePassage(biography, 'stage-1', 'stage');
+  const drafts = [original, next];
+  const expected = { requestId, knownSources: new Set([sourceId]) };
+  const from = next.content.split('。')[0]!;
+  const patched = applyBiographyContinuityPatch(continuityPatch([{
+    passageId: next.passageId,
+    replacements: [{ from, to: '她在北门留下那封信' }],
+    indexes: { objects: ['那封信'], sourceRefs: [sourceId] },
+  }]), drafts, expected);
+  assert.equal(patched.passages[0], original);
+  assert.equal(patched.passages[1]?.content, next.content.replace(from, '她在北门留下那封信'));
+  assert.deepEqual(patched.passages[1]?.objects, ['那封信']);
+  const ambiguous = { ...next, content: `${next.content}\n${from}。` };
+  assert.throws(() => applyBiographyContinuityPatch(continuityPatch([{
+    passageId: next.passageId, replacements: [{ from, to: '她在北门留下那封信' }],
+  }]), [ambiguous], expected), /does not identify one local span/u);
+});
+
 test('串行扩写时各批顺序发起，各块独立成篇并静默继承既有物件状态', async () => {
   const biography = makeBiography();
   biography.stages[0]!.objects = ['旧式留影相机'];
@@ -1325,6 +1355,7 @@ test('串行扩写时各批顺序发起，各块独立成篇并静默继承既�
         if (/eyon\.biography\.plan\.v1/u.test(prompt)) {
           return JSON.stringify(makePlan(biography));
         }
+        if (prompt.includes('<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>')) return continuityPatch();
         // 响应式回显：从请求的 request_data 读取块清单，回吐同条数同顺序的合法响应，
         // 与当前批次契约（条数严格匹配、每项单块 schema）保持一致。
         const data = prompt.match(/<request_data>([\s\S]*?)<\/request_data>/u)?.[1];
@@ -1373,21 +1404,17 @@ test('串行扩写时各批顺序发起，各块独立成篇并静默继承既�
   const preparation = await workflow.prepare(command);
   // 串行：任何时刻只有 1 个请求在飞
   assert.equal(peakConcurrent, 1, `expected serial batches, got peak ${peakConcurrent}`);
-  // plan + 4 批首稿 + 4 次整批全文复核（尾批 1 块）
-  assert.equal(completed, 9);
+  // plan + 1 批首稿（7 块按 batchSize=10 一次出完）；无连续性/证据触发时不再整篇全文复核。
+  assert.equal(completed, 2);
   const batchPrompts = prompts.filter(prompt => /passage\.batch\.request\.v1/u.test(prompt));
   const reviewPrompts = batchPrompts.filter(prompt => /<BIOGRAPHY_FULL_PASSAGE_SEMANTIC_REVIEW>/u.test(prompt));
   const draftPrompts = batchPrompts.filter(prompt => !/<BIOGRAPHY_FULL_PASSAGE_SEMANTIC_REVIEW>/u.test(prompt));
-  assert.equal(batchPrompts.length, 8);
-  assert.equal(reviewPrompts.length, 4);
-  assert.ok(reviewPrompts.every(prompt => /本批完整首稿（逐段审阅后返回）/u.test(prompt)));
+  assert.equal(batchPrompts.length, 1);
+  assert.equal(reviewPrompts.length, 0);
   // 批请求不再携带前段 threadSummary（块间彼此独立）
   assert.ok(batchPrompts.every(prompt => !/<THREAD_SO_FAR>/u.test(prompt)));
-  // 第一批尚无既成状态；第二批只收到静默连续状态，不要求复述前情。
+  // 单批首稿尚无既成前段状态。
   assert.doesNotMatch(draftPrompts[0] ?? '', /<BIOGRAPHY_CONTINUITY_CONTEXT>/u);
-  assert.match(draftPrompts[1] ?? '', /<BIOGRAPHY_CONTINUITY_CONTEXT>/u);
-  assert.match(draftPrompts[1] ?? '', /旧式留影相机/u);
-  assert.match(draftPrompts[1] ?? '', /无关实体不要提/u);
   // 规划提示词注入世界观与生成规则，不再携带脚本契约（检索/校验）；扩写提示词同样
   const planPrompt = prompts.find(prompt => /eyon\.biography\.plan\.v1/u.test(prompt));
   assert.ok(planPrompt);
@@ -1499,19 +1526,20 @@ test('P4-A2/P4-C 保存全文复核确认的事实锚，并冻结可见句柄为
           passages: Array<{ passageId: string; kind: 'origin' | 'stage' | 'status' }>;
         };
         const reviewed = /<BIOGRAPHY_FULL_PASSAGE_SEMANTIC_REVIEW>/u.test(prompt);
-        if (reviewed) reviewPrompts.push(prompt);
+        if (reviewed) {
+          reviewPrompts.push(prompt);
+          const quote = '她后来走进仍在营业的沉睡之眼书店。';
+          if (!prompt.includes(quote) || !request.passages.some(block => block.passageId === 'stage-1')) return continuityPatch();
+          return continuityPatch([{
+            passageId: 'stage-1', replacements: [{ from: quote, to: '她后来走过沉睡之眼书店的焦黑旧址。' }],
+          }]);
+        }
         return JSON.stringify({
           schema: 'eyon.biography.passage.batch.v1',
           requestId,
           passages: request.passages.map(block => {
             const passage = makePassage(biography, block.passageId, block.kind);
-            return reviewed && block.passageId === 'stage-1'
-              ? {
-                ...passage,
-                locations: [...passage.locations, '沉睡之眼书店'],
-                content: longText('复兴纪元四八六年秋，维奥莱塔亲手封死旧港档案室，此后原址未再开放。她后来走过沉睡之眼书店的焦黑旧址。'),
-              }
-              : block.passageId === 'stage-1'
+            return block.passageId === 'stage-1'
               ? {
                 ...passage,
                 locations: [...passage.locations, '沉睡之眼书店'],
@@ -1559,8 +1587,9 @@ test('P4-A2/P4-C 保存全文复核确认的事实锚，并冻结可见句柄为
     /四八六年九月.*沉睡之眼书店.*彻底焚毁/u.test(prompt)
     && /四八八年三月.*原址仍是一片焦黑空地/u.test(prompt)),
   '复核还须看见锚对应的已提交正文与同一作品的延续状态');
-  assert.ok(reviewPrompts.some(prompt => /<COMMITTED_PROSE_FOCUSED_REVIEW>/u.test(prompt)),
-    '原样返回的首轮复核应触发至多一次定点比较');
+  assert.equal(reviewPrompts.length, 1, '全文语义复核至多执行一次');
+  assert.equal(reviewPrompts.filter(prompt => /<COMMITTED_PROSE_FOCUSED_REVIEW>/u.test(prompt)).length, 0,
+    '不再追加第二轮定点复核请求');
   assert.ok(reviewPrompts.every(prompt =>
     !/continuityClaim|continuityEventVerdicts|CONTINUITY_EVENT_PAIR_SEMANTIC_REVIEW/u.test(prompt)),
   '正文复核不应再承载连续性结构化字段');
@@ -1573,7 +1602,7 @@ test('P4-A2/P4-C 保存全文复核确认的事实锚，并冻结可见句柄为
     item.artifactId === `bio-${requestId}`
     && item.unitId === 'stage-1'
     && item.code === 'event-pair-review-accepted'),
-  '聚焦复核只补裁决、不改正文时，仍应留下可诊断的已接纳记录');
+  '独立事件裁决仍应留下可诊断的已接纳记录');
   assert.match(stored?.biography.stages[0]?.content ?? '', /沉睡之眼书店的焦黑旧址/u);
   assert.doesNotMatch(stored?.biography.stages[0]?.content ?? '', /仍在营业的沉睡之眼书店/u);
 });
@@ -1628,18 +1657,13 @@ test('首稿借用已知人物但漏召回身份时，同一批次合并复核�
           if (/<KNOWN_ENTITY_IDENTITY_REVIEW>/u.test(prompt)) {
             assert.match(prompt, /白鲸杂志社社长/u);
             assert.match(prompt, /保留骰表角度、冻结事件和独立片段结构/u);
-            return JSON.stringify({
-              schema: 'eyon.biography.passage.batch.v1',
-              requestId,
-              passages: request.passages.map(block => block.passageId === 'status'
-                ? correctedStatus
-                : makePassage(
-                  biography,
-                  block.passageId,
-                  block.kind as 'origin' | 'stage' | 'status',
-                )),
-            });
+            return continuityPatch([{
+              passageId: 'status', replacements: [{
+                from: badStatus.content.split('。')[0], to: correctedStatus.content.split('。')[0],
+              }], indexes: { objects: ['账本'] },
+            }]);
           }
+          if (prompt.includes('<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>')) return continuityPatch();
           return JSON.stringify({
             schema: 'eyon.biography.passage.batch.v1',
             requestId,
@@ -1743,13 +1767,18 @@ test('首稿与复核稿都把已知人物写成明确错龄时，最终软护�
           passage?: { passageId: string; kind: string };
         };
         if (Array.isArray(request.passages)) {
+          if (/<KNOWN_ENTITY_IDENTITY_REVIEW>/u.test(prompt)) {
+            return continuityPatch([{
+              passageId: 'stage-1',
+              replacements: [{ from: wrong.content.split('。')[0]!, to: corrected.content.split('。')[0]! }],
+            }]);
+          }
+          if (prompt.includes('<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>')) return continuityPatch();
           return JSON.stringify({
             schema: 'eyon.biography.passage.batch.v1',
             requestId,
             passages: request.passages.map(block => {
-              if (block.passageId === 'stage-1') {
-                return /<KNOWN_ENTITY_IDENTITY_REVIEW>/u.test(prompt) ? corrected : wrong;
-              }
+              if (block.passageId === 'stage-1') return wrong;
               return makePassage(
                 biography,
                 block.passageId,
@@ -1842,6 +1871,7 @@ test('可选人物复核请求失败时保留已校验首稿，不截断整篇�
               assert.match(prompt, /白鲸杂志社社长/u);
               throw new Error('optional entity review transport failed');
             }
+            if (prompt.includes('<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>')) return continuityPatch();
             return JSON.stringify({
               schema: 'eyon.biography.passage.batch.v1',
               requestId,
@@ -1955,6 +1985,9 @@ test('批次响应截断时降级为逐块生成，任务仍能完成', async ()
         assert.equal(taskType, 'biography');
         if (/eyon\.biography\.plan\.v1/u.test(prompt)) {
           return JSON.stringify(makePlan(biography));
+        }
+        if (prompt.includes('<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>')) {
+          return continuityPatch();
         }
         if (/eyon\.biography\.passage\.batch\.request\.v1/u.test(prompt)) {
           // 批次请求截断（max_tokens 顶格无法翻倍时的典型失败）
@@ -2176,6 +2209,8 @@ test('真实传记装配统一事实寿命、软自评与篇幅，单段和批�
     assert.match(prompt, /不必硬造转折/u);
     assert.doesNotMatch(prompt, /全部为 true 才可提交|必须全部为 true|少于 300 视为无效/u);
     assert.match(prompt, /eventId.*eventUsage/u, '事件归属协议仍保留');
+    assert.match(prompt, /<WORLD_REGISTER>/u);
+    assert.match(prompt, /书吏、文吏.*→书记员/u);
   }
 });
 
@@ -2218,4 +2253,66 @@ test('传记规划与扩写都把 revision 物品状态作为按时间生效的�
   assert.match(passagePrompt, /CANON_CURRENT_VIEW 的当前有效 revision 事实/u);
   assert.match(passagePrompt, /同名复制品、替代品或重制品/u);
   assert.match(passagePrompt, /部件、功能动作、代词和新产出物/u);
+  assert.match(planningPrompt, /<STORYTELLING_STYLE>/u);
+  assert.match(passagePrompt, /<STORYTELLING_STYLE>/u);
+  assert.match(passagePrompt, /细节取舍与密度控制/u);
+});
+
+test('工作台内直接生成传记：不插楼、不碰聊天楼层，直接落库为 committed', async () => {
+  const biography = makeBiography();
+  const context = makeContext();
+  const repository = new MemoryBiographyRepository();
+  const responses = buildResponses(biography);
+  const shellWrites: Array<{ messageId: number; content: string }> = [];
+  const workflow = new BiographyWorkflow({
+    contextAssembler: {
+      async assemble() {
+        return context;
+      },
+    },
+    generator: {
+      async generate(taskType) {
+        assert.equal(taskType, 'biography');
+        return responses.shift() ?? '';
+      },
+    },
+    shell: {
+      async readAssistantMessage() {
+        throw new Error('工作台内生成不应读取聊天楼层');
+      },
+      async writeAssistantMessage(messageId, content) {
+        shellWrites.push({ messageId, content });
+      },
+      async refreshAssistantMessage() {
+        throw new Error('工作台内生成不应刷新聊天楼层');
+      },
+    },
+    repository,
+    rules: {
+      sharedContext: '共享上下文',
+      retrievalContract: '检索契约',
+      validationContract: '校验契约',
+      generationContract: '传记生成契约',
+    },
+    async getScope() {
+      return { namespace, triggerMessageId: 42 };
+    },
+    createRequestId() {
+      return requestId;
+    },
+    createStagePlan() {
+      return makeStagePlan(biography);
+    },
+    now() {
+      return 1000;
+    },
+  });
+
+  const record = await workflow.generateInWorkbench('某位旧臣');
+  assert.equal(record.status, 'committed');
+  assert.equal(record.assistantMessageId, -1, '工作台生成不绑定聊天楼层');
+  assert.deepEqual(shellWrites, [], '不得改写或插入任何聊天楼层');
+  const stored = await repository.get(record.key);
+  assert.equal(stored?.status, 'committed');
+  assert.doesNotMatch(JSON.stringify(shellWrites), /\[RootTrace\]/u);
 });

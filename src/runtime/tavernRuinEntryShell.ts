@@ -5,7 +5,8 @@ import { fingerprintText } from './transactionIdentity.ts';
 const REQUEST_DATA_KEY = 'eyonHistoryRuinEntryRequest';
 const IN_CHAT = 1;
 const ROLE_SYSTEM = 0;
-const INJECTION_DEPTH = 0;
+// 退到 depth 1（最新玩家消息之前），避免在生成入口紧贴 player 之后压掉角色卡/预设 CoT。
+const INJECTION_DEPTH = 1;
 
 /**
  * 进入特异点的楼层锁:武装注入与提交校验之间的全部身份快照。
@@ -32,8 +33,8 @@ export interface RuinEntryFloorLock {
 
 /**
  * 进入特异点的注入壳:武装/清理常驻注入 + 渲染楼层断言 + 元数据写回。
- * 通道与传记/蝴蝶效应一致:ST 原生 setExtensionPrompt(in_chat / depth 0 / system),
- * 由本模块在提交成功或失败路径显式 clear,不留常驻残留。
+ * 通道为 ST 原生 setExtensionPrompt(in_chat / depth 1 / system),
+ * 由本模块在目标楼确认、提交或失败路径显式 clear,不留常驻残留。
  */
 export class TavernRuinEntryShellAdapter {
   private readonly runtime: TavernRuntime;
@@ -156,9 +157,16 @@ export class TavernRuinEntryShellAdapter {
   }
 
   async writeAssistantMessage(messageId: number, content: string): Promise<void> {
-    await this.readAssistantMessage(messageId);
+    const message = requireMessage(this.runtime, messageId);
+    if (message.role !== 'assistant' || message.is_hidden) {
+      throw new Error(`Assistant message ${messageId} is unavailable`);
+    }
     await this.runtime.setChatMessages(
-      [{ message_id: messageId, message: content }],
+      [{
+        message_id: messageId,
+        message: content,
+        ...(message.extra ? { extra: { ...message.extra } } : {}),
+      }],
       { refresh: 'none' },
     );
   }

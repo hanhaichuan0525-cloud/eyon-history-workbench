@@ -2,13 +2,19 @@ import type { GenerationSettings } from './settings.ts';
 import type { ButterflyReferences } from '../core/creativeReferences.ts';
 import type { RuinPlace } from '../core/ruinGeography.ts';
 import type {
+  GenerationApiModule,
   GenerationTaskType,
   WorkbenchSettings,
+  WorkbenchSettingsPatch,
 } from './workbenchSettings.ts';
 import type { RuinGenerationInput } from '../schemas/ruin.ts';
 import type {
+  MemoryLampMode,
   RuinBiographyReference,
+  RuinShixiangReference,
   RuinSelectedCharacter,
+  WorldSettingGenealogyRef,
+  WorldSettingGenealogyTreeRef,
 } from '../storage/ruinReferences.ts';
 import type { GenealogyGenerationInput } from '../schemas/genealogy.ts';
 import type { BiographyRecord } from '../storage/biographies.ts';
@@ -44,6 +50,7 @@ export const WORKBENCH_RUIN_REFERENCES_EVENT =
   'eyon-history-workbench:ruin-references';
 export const WORKBENCH_DATA_CHANGED_EVENT =
   'eyon-history-workbench:data-changed';
+export const WORKBENCH_PROSE_PREVIEW_EVENT = 'eyon-history-workbench:prose-preview';
 
 export type WorkbenchDataView =
   | 'timeline'
@@ -61,7 +68,10 @@ export interface WorkbenchDataChangedDetail {
     | 'genealogy-cleared'
     | 'ruin-generated'
     | 'ruin-candidate-retried'
+    | 'ruin-candidate-expanded'
     | 'ruin-task-requested'
+    | 'ruin-cancelled'
+    | 'muted-changed'
     | 'ruin-presence-refreshed'
     | 'ruin-references'
     | 'butterfly-references'
@@ -71,7 +81,8 @@ export interface WorkbenchDataChangedDetail {
     | 'butterfly-deleted'
     | 'butterfly-retried'
     | 'canon-memory-refreshed'
-    | 'alchemy-changed';
+    | 'alchemy-changed'
+    | 'world-settings-changed';
 }
 
 export interface WorkbenchStatusDetail {
@@ -125,9 +136,10 @@ export interface EyonHistoryWorkbenchFacade {
   /** 只展开工作台可见文本中的动态宿主宏；不修改存储或聊天正文。 */
   resolveDisplayText?(text: string): string;
   getSettings(): WorkbenchSettings;
-  updateSettings(patch: Partial<WorkbenchSettings>): WorkbenchSettings;
+  getProsePreview?(): import('./prosePreview.ts').ProsePreview | undefined;
+  updateSettings(patch: WorkbenchSettingsPatch): WorkbenchSettings;
   setGenerationSettings(
-    taskType: GenerationTaskType,
+    taskType: GenerationApiModule,
     settings: GenerationSettings,
   ): WorkbenchSettings;
   applyGenerationSettingsToAll(
@@ -197,15 +209,34 @@ export interface EyonHistoryWorkbenchFacade {
   fetchCustomApiModels(apiurl: string, key: string): Promise<string[]>;
   generateRuin(input: RuinGenerationInput): Promise<RuinCandidateRecord>;
   listRuins(): Promise<RuinCandidateRecord[]>;
+  expandRuinCandidate?(recordKey: string, candidateId: string): Promise<RuinCandidateRecord>;
   retryRuinCandidate?(
     recordKey: string,
     candidateId: string,
   ): Promise<RuinCandidateRecord>;
+  generateBiography?(directive: string): Promise<BiographyRecord>;
   listBiographies(): Promise<BiographyRecord[]>;
   deleteBiography(recordKey: string): Promise<boolean>;
   listRuinBiographyReferences(): Promise<RuinBiographyReference[]>;
   toggleBiographyRuinReference(recordKey: string): Promise<RuinBiographyReference[]>;
   removeRuinBiographyReference(referenceId: string): Promise<RuinBiographyReference[]>;
+  listRuinShixiangReferences(): Promise<RuinShixiangReference[]>;
+  removeRuinShixiangReference(exhibitId: string): Promise<RuinShixiangReference[]>;
+  listWorldSettingBiographyIds?(): Promise<string[]>;
+  toggleWorldSettingBiography?(biographyRecordKey: string): Promise<string[]>;
+  listMutedBiographyIds?(): Promise<string[]>;
+  toggleMutedBiography?(biographyRecordKey: string): Promise<string[]>;
+  listMutedButterflyRunIds?(): Promise<string[]>;
+  toggleMutedButterfly?(runId: string): Promise<string[]>;
+  listWorldSettingGenealogyNodes?(): Promise<WorldSettingGenealogyRef[]>;
+  toggleWorldSettingGenealogyNode?(
+    genealogyRecordKey: string,
+    nodeId: string,
+  ): Promise<WorldSettingGenealogyRef[]>;
+  listWorldSettingGenealogyTrees?(): Promise<WorldSettingGenealogyTreeRef[]>;
+  toggleWorldSettingGenealogyTree?(
+    genealogyRecordKey: string,
+  ): Promise<WorldSettingGenealogyTreeRef[]>;
   listButterflies(): Promise<ButterflyRecord[]>;
   /** 待结算快照（含失败原因）：时空页据此把「预结算成功但提交失败」的记录显示成可重试条目。 */
   listButterflyPending(): Promise<PendingSettlement[]>;
@@ -230,6 +261,10 @@ export interface EyonHistoryWorkbenchFacade {
     ruinsCleared: number;
     /** internal.81 v19：一并清除的蝴蝶待结算快照（失败/残留/未归档 pending；已归档记录不受影响）。 */
     butterflyPendingCleared: number;
+    biographiesCleared?: number;
+    shixiangCleared?: number;
+    alchemyCardsCleared?: number;
+    alchemyCollectionsCleared?: number;
   }>;
   clearErrorLog(): WorkbenchSettings;
   /** 人物时间锚诊断（工作台排查用）：最近墟境生成的时间范围与选中人物锚命中情况。 */
@@ -254,5 +289,9 @@ export interface EyonHistoryWorkbenchFacade {
   };
   /** internal.86：手动重算并重新注入（诊断面板"重新计算"）。 */
   refreshCanonMemory(): Promise<CanonMemorySnapshot>;
+  listMemoryKeywordOverrides?(): Promise<Record<string, string[]>>;
+  setMemoryKeywordOverride?(itemId: string, keywords: string[] | null): Promise<CanonMemorySnapshot>;
+  listMemoryLampModes?(): Promise<Record<string, MemoryLampMode>>;
+  setMemoryLampMode?(itemId: string, mode: MemoryLampMode): Promise<CanonMemorySnapshot>;
   dispose(): void;
 }

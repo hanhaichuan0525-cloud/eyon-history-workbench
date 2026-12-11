@@ -6,6 +6,7 @@ export interface WorkbenchGenerationLifecycle {
   beforeGeneration(type?: string): Promise<boolean>;
   onUserMessageSent?(messageId: number): Promise<boolean>;
   onAssistantRendered(messageId: number): Promise<void>;
+  onGenerationFinished?(stopped: boolean): Promise<void>;
   onChatChanged(): Promise<void>;
 }
 
@@ -21,6 +22,8 @@ export interface BiographyLifecycleEvents {
   chatChanged: string;
   /** 旧宿主缺失时仍保留 generationAfterCommands 兜底。 */
   messageSent?: string;
+  generationEnded?: string;
+  generationStopped?: string;
 }
 
 export interface LifecycleRegistration {
@@ -118,6 +121,22 @@ export function registerBiographyLifecycle(
       );
     });
   };
+  const onGenerationEnded = () => {
+    void lifecycle.onGenerationFinished?.(false).catch(error => {
+      console.error(
+        '[Eyon History Workbench] post-generation settle failed',
+        error,
+      );
+    });
+  };
+  const onGenerationStopped = () => {
+    void lifecycle.onGenerationFinished?.(true).catch(error => {
+      console.error(
+        '[Eyon History Workbench] post-generation stop cleanup failed',
+        error,
+      );
+    });
+  };
   const onChatChanged = () => {
     preparationSequence += 1;
     void lifecycle.onChatChanged().catch(error => {
@@ -137,6 +156,12 @@ export function registerBiographyLifecycle(
   if (eventNames.messageSent && lifecycle.onUserMessageSent) {
     events.on(eventNames.messageSent, onMessageSent);
   }
+  if (eventNames.generationEnded && lifecycle.onGenerationFinished) {
+    events.on(eventNames.generationEnded, onGenerationEnded);
+  }
+  if (eventNames.generationStopped && lifecycle.onGenerationFinished) {
+    events.on(eventNames.generationStopped, onGenerationStopped);
+  }
 
   return {
     dispose() {
@@ -146,6 +171,12 @@ export function registerBiographyLifecycle(
       events.off?.(eventNames.chatChanged, onChatChanged);
       if (eventNames.messageSent && lifecycle.onUserMessageSent) {
         events.off?.(eventNames.messageSent, onMessageSent);
+      }
+      if (eventNames.generationEnded && lifecycle.onGenerationFinished) {
+        events.off?.(eventNames.generationEnded, onGenerationEnded);
+      }
+      if (eventNames.generationStopped && lifecycle.onGenerationFinished) {
+        events.off?.(eventNames.generationStopped, onGenerationStopped);
       }
       void lifecycle.onChatChanged();
       if (previous === undefined) {

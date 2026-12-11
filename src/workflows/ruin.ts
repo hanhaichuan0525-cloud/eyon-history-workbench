@@ -19,6 +19,7 @@ import {
   requiresRuinEarlierWindowCutoffReview,
   type RuinRuleSet,
 } from '../prompts/ruin.ts';
+import { extractProtectedProperTerms } from '../prompts/proseDraft.ts';
 import { mergeTaskCitationRegistries, taskCitationRegistry } from '../retrieval/citations.ts';
 import {
   KNOWN_EYON_ERAS,
@@ -43,6 +44,7 @@ import {
   parseAndNormalizeExpandedRuinCandidate,
   parseAndNormalizeRuinOutlines,
   RuinValidationError,
+  validateRuinCandidate,
 } from '../validators/ruin.ts';
 import {
   buildArtifactCanonBindingsSafely,
@@ -65,6 +67,8 @@ function assertContextIdentity(context: RuinContextBundle, identity: RuinRequest
   if (namespaceKey(context.scope) !== namespaceKey(identity.namespace) || context.scope.triggerMessageId !== identity.triggerMessageId) throw new Error('Ruin context belongs to a different chat request');
 }
 
+const RUIN_PROSE_PATHS = ['candidate.historyProse', 'historyProse'] as const;
+
 export interface RuinWorkflowDependencies {
   contextAssembler: RuinContextAssembler;
   generator: GenerationAdapter;
@@ -75,7 +79,8 @@ export interface RuinWorkflowDependencies {
   assertCurrent(identity: RuinRequestIdentity): Promise<void>;
   canonRepository?: CanonRepository;
   resolveSelectedCharacters?(selected: RuinGenerationInput['selectedCharacters']): Promise<RuinGenerationInput['selectedCharacters']>;
-  onOutlineReady?(recordKey: string): void;
+  autoExpandCandidates?(): boolean;
+  onOutlineReady?(recordKey: string, autoExpand: boolean): void;
   onCandidateProgress?(event: {
     recordKey?: string;
     stage: 'running' | 'success' | 'failed';
@@ -100,6 +105,7 @@ export class RuinWorkflow {
     if (command.type !== 'ruin.generate') {
       throw new Error('Ruin workflow received a different command type');
     }
+    const autoExpand = this.dependencies.autoExpandCandidates?.() === true;
     let input = RuinGenerationInputSchema.parse(rawInput);
     if (this.dependencies.resolveSelectedCharacters) {
       input.selectedCharacters = await this.dependencies.resolveSelectedCharacters(input.selectedCharacters);
@@ -173,11 +179,12 @@ export class RuinWorkflow {
       automaticTimeRange: rangeResolution.automatic,
     };
     const outlinePrompt = buildRuinOutlineBatchApiPrompt(promptInput);
+    const responseSelector = { schema: 'eyon.ruin.outlines.v1', discriminators: { requestId } };
     await this.dependencies.assertCurrent(identity);
     let rawResult = await this.dependencies.generator.generate(
       'ruin',
       outlinePrompt,
-      { progressLabel: '正在编排候选大纲' },
+      { responseSelector, progressLabel: '正在编排候选大纲' },
     );
     await this.dependencies.assertCurrent(identity);
     let result;
@@ -196,7 +203,7 @@ export class RuinWorkflow {
       const repaired = await this.dependencies.generator.generate(
         'ruin',
         buildRuinOutlineRepairPrompt(outlinePrompt, error.message),
-        { progressLabel: '正在校订候选大纲' },
+        { responseSelector, progressLabel: '正在校订候选大纲' },
       );
       result = parseAndNormalizeRuinOutlines(repaired, {
         requestId,
@@ -250,7 +257,8 @@ export class RuinWorkflow {
     await this.dependencies.assertCurrent(identity);
     await this.dependencies.repository.replaceNamespace(record);
     await this.dependencies.assertCurrent(identity);
-    this.dependencies.onOutlineReady?.(record.key);
+    this.dependencies.onOutlineReady?.(record.key, autoExpand);
+    if (!autoExpand) return record;
 
     // 提纲只负责固定候选之间可比较的历史骨架；在把结果交给玩家选择前，
     // 依次扩写全部候选史稿。单项失败由 expandOne 留在该候选状态中，
@@ -361,18 +369,35 @@ export class RuinWorkflow {
 
     const requestId = `${latest.requestId}:expand:${candidateId}:${generationEpoch}`;
     const directive = `ruin.expand:${candidateId}`;
-    const prompt = buildRuinExpansionApiPrompt({
+    const promptInput = {
       requestId,
       directive,
       generationInput: latest.input,
       context,
       rules: this.dependencies.rules,
       citationRegistry,
-    }, material, outline);
+    };
+    const buildExpansion = (japaneseDraft = false) => buildRuinExpansionApiPrompt(promptInput, material, outline, japaneseDraft);
+    const prompt = buildExpansion();
+    const prose = {
+      prosePaths: RUIN_PROSE_PATHS,
+      proseProtectedTerms: extractProtectedProperTerms({
+        sources: context.sourceIndex ?? [],
+        names: [
+          ...latest.input.selectedCharacters.map(character => character.name),
+          ...(latest.input.selectedShixiang ?? []).map(item => item.title),
+        ],
+        locations: [latest.input.location],
+      }),
+      responseSelector: { schema: 'eyon.ruin.expansion.v1', discriminators: { requestId, candidateKey: material.candidateKey } },
+      proseGroup: requestId,
+    };
 
     try {
       await this.dependencies.assertCurrent(identity);
-      let raw = await this.dependencies.generator.generate('ruin', prompt, { progressLabel: '正在撰写本份墟境史稿' });
+      let raw = await this.dependencies.generator.generate('ruin', prompt, {
+        ...prose, progressLabel: '正在撰写本份墟境史稿', buildJapanesePrompt: () => buildExpansion(true),
+      });
       await this.dependencies.assertCurrent(identity);
       let expanded;
       try {
@@ -385,7 +410,7 @@ export class RuinWorkflow {
         raw = await this.dependencies.generator.generate(
           'ruin',
           buildRuinExpansionRepairPrompt(prompt, error.message),
-          { progressLabel: '正在修订本份史稿与节点' },
+          { responseSelector: prose.responseSelector, progressLabel: '正在修订本份史稿与节点' },
         );
         expanded = parseAndNormalizeExpandedRuinCandidate(raw, {
           requestId, input: latest.input, material, context, outline, citationRegistry,
@@ -396,14 +421,21 @@ export class RuinWorkflow {
       if (ageConflicts.length > 0) {
         try {
           await this.dependencies.assertCurrent(identity);
+          const ageSelector = { schema: 'eyon.ruin.age-review.v1', discriminators: { requestId, candidateKey: material.candidateKey } };
           const reviewedRaw = await this.dependencies.generator.generate(
             'ruin',
-            buildRuinKnownPersonReviewPrompt(prompt, ageConflicts),
-            { progressLabel: '正在复核本份史稿的人物年龄' },
+            buildRuinKnownPersonReviewPrompt({
+              requestId, candidateKey: material.candidateKey, historyProse: expanded.historyProse,
+              conflicts: ageAssessments.filter(assessment => ageConflicts.includes(assessment.name)),
+            }),
+            { responseSelector: ageSelector, progressLabel: '正在复核本份史稿的人物年龄' },
           );
-          const reviewed = parseAndNormalizeExpandedRuinCandidate(reviewedRaw, {
-            requestId, input: latest.input, material, context, outline, citationRegistry,
-          });
+          await this.dependencies.assertCurrent(identity);
+          const parsed = parseSingleJsonObject(reviewedRaw, ageSelector) as Record<string, unknown>;
+          if (parsed.schema !== ageSelector.schema || parsed.requestId !== requestId || parsed.candidateKey !== material.candidateKey
+            || typeof parsed.historyProse !== 'string' || !parsed.historyProse.trim()) throw new Error('人物年龄复核未返回本份史稿');
+          const reviewed = { ...expanded, historyProse: parsed.historyProse.trim() };
+          validateRuinCandidate(reviewed, { input: latest.input, material, context, citationRegistry });
           const remaining = explicitAgeConflictNames(reviewed.historyProse, ageAssessments);
           if (remaining.length === 0) {
             expanded = reviewed;
@@ -428,16 +460,13 @@ export class RuinWorkflow {
         automaticTimeRange: false,
       })) {
         await this.dependencies.assertCurrent(identity);
+        const reviewInput = {
+          requestId, candidateKey: material.candidateKey, era: latest.input.era,
+          outline, candidate: expanded,
+        };
         const reviewedRaw = await this.dependencies.generator.generate(
-          'ruin',
-          buildRuinEarlierWindowCutoffReviewPrompt({
-            requestId,
-            candidateKey: material.candidateKey,
-            era: latest.input.era,
-            outline,
-            candidate: expanded,
-          }),
-          { progressLabel: '正在复核本份史稿的历史时间边界' },
+          'ruin', buildRuinEarlierWindowCutoffReviewPrompt(reviewInput),
+          { responseSelector: prose.responseSelector, progressLabel: '正在复核本份史稿的历史时间边界' },
         );
         // 较早时间窗的强制语义门：复核若不能返回合法候选，宁可让该槽位
         // 进入可重试失败态，也不把已经知道未来结局的史稿交给玩家。
@@ -507,32 +536,46 @@ export class RuinWorkflow {
       });
       return next;
     } catch (error) {
-      if (!isStaleRequestError(error)) {
+      const stale = isStaleRequestError(error);
+      try {
         const current = await this.dependencies.repository.get(latest.key);
-        await this.dependencies.assertCurrent(identity);
+        const sameChat = Boolean(
+          current && namespaceKey(current.namespace) === namespaceKey(identity.namespace),
+        );
         if (
           current
+          && sameChat
           && ruinCandidateState(current, candidateId).generationEpoch === generationEpoch
+          && ruinCandidateState(current, candidateId).status === 'generating'
         ) {
+          if (!stale) await this.dependencies.assertCurrent(identity);
           const failed: RuinCandidateRecord = {
             ...current,
             candidateStates: {
               ...current.candidateStates,
               [candidateId]: {
-                status: 'failed', attempt, generationEpoch,
+                status: 'failed',
+                attempt,
+                generationEpoch,
                 updatedAt: this.dependencies.now(),
-                error: classifyCandidateError(error),
+                error: stale
+                  ? { phase: 'unknown', message: '已手动停止，可点击重新生成' }
+                  : classifyCandidateError(error),
               },
             },
           };
           await this.dependencies.repository.replace(failed);
-          await this.dependencies.assertCurrent(identity);
-          this.dependencies.onCandidateProgress?.({
-            recordKey: failed.key,
-            stage: 'failed', candidateIndex,
-            completed: readyCount(failed), total,
-          });
+          if (!stale) {
+            await this.dependencies.assertCurrent(identity);
+            this.dependencies.onCandidateProgress?.({
+              recordKey: failed.key,
+              stage: 'failed', candidateIndex,
+              completed: readyCount(failed), total,
+            });
+          }
         }
+      } catch {
+        // 取消/失效收尾写回失败时不掩盖原始异常。
       }
       throw error;
     }

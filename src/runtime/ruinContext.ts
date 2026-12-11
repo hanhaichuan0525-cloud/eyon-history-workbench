@@ -121,16 +121,21 @@ export class TavernRuinContextAssembler implements RuinContextAssembler {
       currentWorld.location,
       recentWindow,
     );
+    const sceneContextual = Boolean(currentSceneSnapshot);
+    const hasDirectionText = Boolean(input.actorSelection?.supplementaryDirection?.trim());
+    // 非当前场景且未填写补充方向时（传入 actorSelection 的正式墟境流程），
+    // 不让最近楼层对话混入历史检索候选与 contextQuery 加权，防止把最近几楼的角色带进外地墟境。
+    const recentForRetrieval = !input.actorSelection || sceneContextual || hasDirectionText ? recent : [];
     const recentCandidates = mapSources(
-      recent,
+      recentForRetrieval,
       'chat',
       80,
     );
     const retrievalQuery = [
       retrievalDirective,
-      currentWorld.time,
-      currentWorld.location,
-      ...recent.slice(-8).flatMap(item => [item.title, item.content]),
+      ...(sceneContextual
+        ? [currentWorld.time, currentWorld.location, ...recent.slice(-8).flatMap(item => [item.title, item.content])]
+        : []),
     ].join('\n');
     const worldbookCandidates = mapSources(worldbook, 'worldbook', 100);
     const characterCandidates = mapSources(characters, 'mvu', 95);
@@ -189,11 +194,13 @@ export class TavernRuinContextAssembler implements RuinContextAssembler {
       requestId: input.requestId,
       taskType: 'ruin',
       query: retrievalDirective,
-      contextQuery: [
-        currentWorld.time,
-        currentWorld.location,
-        ...recent.slice(-8).flatMap(item => [item.title, item.content]),
-      ].join('\n'),
+      contextQuery: sceneContextual
+        ? [
+            currentWorld.time,
+            currentWorld.location,
+            ...recent.slice(-8).flatMap(item => [item.title, item.content]),
+          ].join('\n')
+        : undefined,
       runtimeCandidates: [
         ...worldbook.map(source => ({ ...source, sourceType: 'worldbook' as const })),
         ...characterCandidates,
@@ -216,10 +223,13 @@ export class TavernRuinContextAssembler implements RuinContextAssembler {
       focusEntityNames: input.focusCharacterNames,
       castRequirementQuery: [input.castRequirementQuery ?? '', ...actorNames].join('\n'),
       baselineWorldTime: this.ensureBaselineTime?.(input.namespace, currentWorld.time) ?? null,
-      // 工作台「引用传记」：显式选中的传记即使检索未命中也强制入选
-      // （与全世界书/正文同池同门，sourceType/句柄/分组不变；时间资格门仍生效）。
+      // 工作台「引用传记」与手选「谱系人物」：显式选中的参考即使检索未命中也强制入选，
+      // 保证完整原文送达墟境（时间资格门仍生效）。
       forcedSourceLogicalIds: [
         ...[...allowedBiographyIds].map(key => `biography:${key}`),
+        ...(input.actorSelection?.selectedCharacters ?? [])
+          .filter(character => character.source === 'genealogy' && Boolean(character.referenceId))
+          .map(character => character.referenceId!),
         // 普通纪元名不是“强制参考全体当代条目”的按钮，否则挤掉真正相关的人物。
         ...(input.customEra ? exactEraSources.map(source => source.worldbook.logicalId) : []),
       ],

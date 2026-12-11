@@ -203,6 +203,7 @@ export class UnifiedShadowRetrievalEngine {
         query,
         fragments,
         index.entities,
+        eventFrame.directEntityIds.length === 0,
       );
       item.eligible = item.score > 0 && (
         !profile.strongPrimarySourceTypes.includes(item.snapshot.sourceType)
@@ -539,6 +540,7 @@ function rankDirect(
   query: string,
   fragments: string[],
   entityNames: ReadonlyMap<unknown, unknown>,
+  allowShortChatAnchor = false,
 ): RankedSource {
   let score = 0;
   const reasons: string[] = [];
@@ -578,7 +580,11 @@ function rankDirect(
       0,
     ));
     reasons.push(`content-term:${contentHits.slice(0, 3).join(',')}`);
-    if (contentHits.length >= 2 || contentHits.some(hit => hit.length >= 6)) {
+    if (
+      contentHits.length >= 2
+      || contentHits.some(hit => hit.length >= 6)
+      || (snapshot.sourceType === 'chat' && contentHits.some(hit => hit.length >= (allowShortChatAnchor ? 2 : 3)))
+    ) {
       strongPrimary = true;
     }
   }
@@ -800,6 +806,17 @@ function addQueryFragment(output: Set<string>, raw: string): void {
     && namedCore !== normalized
     && !QUERY_FRAGMENT_STOPWORDS.has(namedCore)
   ) output.add(namedCore);
+  const actionSubject = normalized
+    .replace(/^(?:撰写|编写|续写|补写|写(?:一篇|一下|个|一个)?|讲讲|说说|聊聊|了解|补充|记录)/u, '')
+    .replace(/(?:的一生|的生平|的传记|的小传|的故事|的身世|的来历|一生|生平|传记|小传|故事|身世|来历)$/u, '')
+    .trim();
+  if (
+    actionSubject.length >= 2
+    && actionSubject !== normalized
+    && isMeaningfulQueryFragment(actionSubject)
+  ) {
+    output.add(actionSubject);
+  }
 }
 
 function isMeaningfulQueryFragment(value: string): boolean {

@@ -1,3 +1,9 @@
+
+// Node 环境没有 DOM 全局：preserveDomState 用 instanceof 做类型收窄，这里补最小占位。
+const globalScope = globalThis as unknown as { Element?: unknown; ShadowRoot?: unknown };
+globalScope.Element ??= class Element {};
+globalScope.ShadowRoot ??= class ShadowRoot {};
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -77,7 +83,11 @@ test('稳定章节标识保留展开和滚动；插入书架节点不丢编辑�
   const chapter = element('DETAILS', '', 'bookA:1');
   const input = element('INPUT', 'direction');
   let nodes = [chapter, input];
-  const root = { querySelectorAll: () => nodes, activeElement: input };
+  const root = {
+    querySelectorAll: () => nodes,
+    activeElement: input,
+    host: { ownerDocument: { scrollingElement: null } },
+  };
   const restore = preserveDomState(root as unknown as ShadowRoot);
   const rebuiltChapter = { ...chapter, open: false, scrollTop: 0, scrollLeft: 0 };
   const rebuiltInput = { ...input, selectionStart: 0, selectionEnd: 0 };
@@ -184,10 +194,15 @@ test('实际引用写队列：连续添加、添加与删除不丢更新', async
   const source = readFileSync(new URL('../src/entry.ts', import.meta.url), 'utf8');
   const tree = ts.createSourceFile('entry.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   let body = '';
-  const walk = (node: ts.Node) => { if (ts.isFunctionDeclaration(node) && node.name?.text === 'mutateReferences') body = node.getText(tree); ts.forEachChild(node, walk); };
-  walk(tree); assert.ok(body);
+  let serializer = '';
+  const walk = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'mutateReferences') body = node.getText(tree);
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'serializeReferences') serializer = node.getText(tree);
+    ts.forEachChild(node, walk);
+  };
+  walk(tree); assert.ok(body); assert.ok(serializer);
   const exports: any = {};
-  runInNewContext(ts.transpileModule(`${body}\nexport { mutateReferences };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  runInNewContext(ts.transpileModule(`${serializer}\n${body}\nexport { mutateReferences };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, namespaceKey, GenerationCancelledError, referenceWrites: new Map(), contextRevision: 0, scopeReader: { getNamespace: () => ({ characterKey: '卡', chatId: 'A' }) } });
   let stored: string[] = [];
   const update = (value: string, remove = false) => exports.mutateReferences(async () => {

@@ -51,7 +51,7 @@ test('墟境任务草案确定性映射到既有任务列表 schema 与 FP 档�
     进展: '已经锁定账册最后出现的库门。',
     详情: 'B级。原页正被转移，贸然强夺会惊动封锁栈桥的巡检。',
     目标: '查明持卷者；取得至少一页可核验原文；在焚毁前带离库房。',
-    奖励: '900 FP；90000Z 帝冕币；旧水门验印',
+    奖励: '1500 FP；90000Z 帝冕币；旧水门验印',
   });
 });
 
@@ -85,7 +85,9 @@ test('MVU 任务快照只识别墟境任务，未完成锁定而终态允许下�
   assert.equal(tasks[0].terminal, false);
   assert.equal(tasks[1].terminal, true);
   assert.equal(isTerminalRuinTaskStatus('未完成'), false);
+  assert.equal(isTerminalRuinTaskStatus('未结束'), false);
   assert.equal(isTerminalRuinTaskStatus('已完成'), true);
+  assert.equal(isTerminalRuinTaskStatus('已结束'), true);
   assert.equal(isTerminalRuinTaskStatus('失败'), true);
 });
 

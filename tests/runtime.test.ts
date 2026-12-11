@@ -19,6 +19,7 @@ import {
   type GenerationSettingsProvider,
 } from '../src/runtime/tavernGeneration.ts';
 import { CustomApiRequestError } from '../src/runtime/tavernRuntimeAdapter.ts';
+import { ScriptWorkbenchSettings } from '../src/runtime/workbenchSettings.ts';
 import {
   GENERATION_ERROR_CODES,
   toGenerationFailureEnvelope,
@@ -810,6 +811,37 @@ test('DeepSeek 一键结构化开启时墟境请求锁定 8192 有界预算', as
 
   assert.equal(await adapter.generate('ruin', 'candidate prompt'), '{"complete":true}');
   assert.deepEqual(runtime.customCalls, [8192]);
+});
+
+test('流式响应含思考块、保活空delta与尾随usage包时仍可完整拼接JSON', async () => {
+  class StreamingRuntime extends FakeRuntime {
+    receivedStream: boolean | undefined;
+    async generateCustomRaw(config: {
+      messages: RuntimePrompt[];
+      custom_api: RuntimeCustomApi;
+      stream?: boolean;
+    }) {
+      this.receivedStream = config.stream;
+      return [
+        { choices: [{ delta: { reasoning_content: '思考中...' } }] },
+        { choices: [{ delta: {} }] },
+        { choices: [{ delta: { content: '{"complete":' } }] },
+        { choices: [{ delta: { content: 'true}' } }] },
+        { choices: [{ finish_reason: 'stop' }] },
+        { id: 'tail', usage: { prompt_tokens: 10, completion_tokens: 5 } },
+      ];
+    }
+  }
+
+  const runtime = new StreamingRuntime();
+  const settings: GenerationSettingsProvider = {
+    async get() {
+      return { apiurl: 'https://relay.example.com', key: 'secret', model: 'gemini-4-hydrogen', source: 'openai', maxTokens: 4096, temperature: 0.7 };
+    },
+  };
+  const adapter = new TavernGenerationAdapter(runtime, settings, () => 'generation');
+  assert.equal(await adapter.generate('ruin', 'stream prompt'), '{"complete":true}');
+  assert.equal(runtime.receivedStream, true);
 });
 
 test('独立生成会对瞬时错误和空响应重试，并为每次请求换用新 ID', async () => {
@@ -1747,4 +1779,190 @@ test('错误码信封：Bad Gateway / 超时 / 占位响应 / 鉴权 / 校验分
   // 信封首分支识别 kind='validation' 的 Error，保留其原始 code
   assert.equal(envelopeValidation.kind, 'validation');
   assert.equal(typeof envelopeValidation.code, 'string');
+
+  const blocked = new CustomApiRequestError(
+    'content_blocked',
+    '模型触发内容安全拦截（blockReason=PROHIBITED_CONTENT）',
+  );
+  const envelopeBlocked = toGenerationFailureEnvelope(blocked);
+  assert.equal(envelopeBlocked.kind, 'permanent');
+  assert.equal(envelopeBlocked.code, GENERATION_ERROR_CODES.CONTENT_BLOCKED);
+});
+
+test('生成适配器识别 blockReason 与 content_filter 不重试', async () => {
+  let retryCount = 0;
+  class BlockedRuntime extends FakeRuntime {
+    calls = 0;
+    responses: unknown[] = [
+      'blockReason: PROHIBITED_CONTENT',
+      { promptFeedback: { blockReason: 'SAFETY' } },
+      { choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] },
+    ];
+    async generateCustomRaw() {
+      const next = this.responses[this.calls];
+      this.calls += 1;
+      return next;
+    }
+  }
+  const blockedRuntime = new BlockedRuntime();
+  const blockedAdapter = new TavernGenerationAdapter(
+    blockedRuntime,
+    {
+      async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; },
+      getRetryLimit: () => 2,
+    },
+    () => 'blocked-test',
+    { onRetry: () => { retryCount += 1; } },
+  );
+
+  for (let i = 0; i < 3; i += 1) {
+    await assert.rejects(
+      () => blockedAdapter.generate('genealogy', 'prompt'),
+      error => error instanceof CustomApiRequestError && error.kind === 'content_blocked',
+    );
+  }
+  assert.equal(blockedRuntime.calls, 3);
+  assert.equal(retryCount, 0);
+});
+
+test('生成适配器按 index 归并 SSE tool_calls 分片并拦截软拒答、识别 Gemini MAX_TOKENS 截断', async () => {
+  class ToolStreamRuntime extends FakeRuntime {
+    calls = 0;
+    async generateCustomRaw(config: { toolCallStructured?: boolean }) {
+      this.calls += 1;
+      assert.equal(config.toolCallStructured, true);
+      return [
+        { choices: [{ delta: { role: 'assistant', content: '正在调用工具：' } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'submit_workbench_json', arguments: '{"audit":"自检通过",' } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"json_payload":"{\\"ok\\":true}"}' } }] } }] },
+        { choices: [{ finish_reason: 'tool_calls' }] },
+      ];
+    }
+  }
+  const toolRuntime = new ToolStreamRuntime();
+  const toolAdapter = new TavernGenerationAdapter(
+    toolRuntime,
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gpt', source: 'openai' }; } },
+    () => 'tool-stream',
+  );
+  assert.equal(await toolAdapter.generate('alchemy', 'prompt'), '{"ok":true}');
+
+  class FallbackAfter502AndMalformedToolRuntime extends FakeRuntime {
+    flags: Array<boolean | undefined> = [];
+    async generateCustomRaw(config: { toolCallStructured?: boolean }) {
+      this.flags.push(config.toolCallStructured);
+      if (this.flags.length === 1) throw new CustomApiRequestError('provider_http', 'Custom API request failed (HTTP 502)', { status: 502 });
+      if (this.flags.length === 2) return { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL' }] };
+      return { choices: [{ message: { content: '{"recovered":true}' }, finish_reason: 'stop' }] };
+    }
+  }
+  const malformedRuntime = new FallbackAfter502AndMalformedToolRuntime();
+  const malformedAdapter = new TavernGenerationAdapter(
+    malformedRuntime,
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; }, getRetryLimit: () => 1 },
+    () => 'malformed-fallback',
+  );
+  assert.equal(await malformedAdapter.generate('genealogy', 'prompt'), '{"recovered":true}');
+  assert.deepEqual(malformedRuntime.flags, [true, true, false]);
+
+  class AuditOnlyToolWithContentRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return [
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { name: 'submit_workbench_json', arguments: '{"audit":"检查完成"}' } }] } }] },
+        { choices: [{ delta: { content: '{"fromContent":true}' } }] },
+        { choices: [{ finish_reason: 'stop' }] },
+      ];
+    }
+  }
+  const auditOnlyAdapter = new TavernGenerationAdapter(
+    new AuditOnlyToolWithContentRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; } },
+    () => 'audit-only',
+  );
+  assert.equal(await auditOnlyAdapter.generate('ruin', 'prompt'), '{"fromContent":true}');
+
+  class SoftRefusalRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return { choices: [{ message: { content: '抱歉，我无法满足这个请求。' }, finish_reason: 'stop' }] };
+    }
+  }
+  const softAdapter = new TavernGenerationAdapter(
+    new SoftRefusalRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gpt', source: 'openai' }; }, getRetryLimit: () => 2 },
+    () => 'soft-refusal',
+  );
+  await assert.rejects(
+    () => softAdapter.generate('alchemy', 'prompt'),
+    error => error instanceof CustomApiRequestError && error.kind === 'content_blocked',
+  );
+
+  class MaxTokensCamelRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return { candidates: [{ content: { parts: [{ text: '{"half":' }] }, finishReason: 'MAX_TOKENS' }] };
+    }
+  }
+  const maxAdapter = new TavernGenerationAdapter(
+    new MaxTokensCamelRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini-3', source: 'openai' }; }, getRetryLimit: () => 0 },
+    () => 'gemini-max-tokens',
+  );
+  await assert.rejects(() => maxAdapter.generate('alchemy', 'prompt'), /finish_reason=MAX_TOKENS/u);
+});
+
+test('direct Chinese soft refusal without 抱歉 is classified as content_blocked and thinking tags are stripped cleanly', async () => {
+  class DirectChineseRefusalRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return { choices: [{ message: { content: '我无法满足这一请求，该内容涉及不符合安全规范的主题。' }, finish_reason: 'stop' }] };
+    }
+  }
+  const refusalAdapter = new TavernGenerationAdapter(
+    new DirectChineseRefusalRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; }, getRetryLimit: () => 0 },
+    () => 'direct-cn-refusal',
+  );
+  await assert.rejects(
+    () => refusalAdapter.generate('alchemy', 'prompt'),
+    error => error instanceof CustomApiRequestError && error.kind === 'content_blocked',
+  );
+
+  class ThinkingWrappedJsonRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return {
+        choices: [{
+          message: {
+            content: '<thinking>先核对结构 {草稿占位}，确认无误。</thinking>\n{"ok":true,"note":"保留正文"}',
+          },
+          finish_reason: 'stop',
+        }],
+      };
+    }
+  }
+  const thinkingAdapter = new TavernGenerationAdapter(
+    new ThinkingWrappedJsonRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; }, getRetryLimit: () => 0 },
+    () => 'thinking-strip',
+  );
+  assert.equal(await thinkingAdapter.generate('ruin', 'prompt'), '{"ok":true,"note":"保留正文"}');
+
+  class LiteralThinkInsideJsonRuntime extends FakeRuntime {
+    async generateCustomRaw() {
+      return {
+        choices: [{
+          message: {
+            content: '{"ok":true,"raw":"原文里提到<think>不要删</think>"}',
+          },
+          finish_reason: 'stop',
+        }],
+      };
+    }
+  }
+  const literalAdapter = new TavernGenerationAdapter(
+    new LiteralThinkInsideJsonRuntime(),
+    { async get() { return { apiurl: 'https://example.invalid/v1', model: 'gemini', source: 'openai' }; }, getRetryLimit: () => 0 },
+    () => 'literal-think-json',
+  );
+  assert.equal(
+    await literalAdapter.generate('ruin', 'prompt'),
+    '{"ok":true,"raw":"原文里提到<think>不要删</think>"}',
+  );
 });

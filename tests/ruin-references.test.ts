@@ -114,3 +114,29 @@ test('重建谱系会清理没有记录身份的同人物旧式引用', () => {
     [unrelated],
   );
 });
+
+test('主世界设定选集（事相与谱系人物）与其他墟境参考互相独立且写入互不覆盖', async () => {
+  const repository = new MemoryRuinCharacterReferenceRepository();
+  await repository.write(firstChat, [character]);
+  await repository.writeWorldSettingShixiangIds(firstChat, ['sx-1', 'sx-1', 'sx-2']);
+  await repository.writeWorldSettingGenealogyNodes(firstChat, [
+    { referenceId: 'gen:1::n2', recordKey: 'gen:1', nodeId: 'n2', name: '海因里希', requestId: 'req-1' },
+    { referenceId: 'gen:1::n2', recordKey: 'gen:1', nodeId: 'n2', name: '海因里希', requestId: 'req-1' },
+  ]);
+  await repository.writeWorldSettingGenealogyTrees(firstChat, [
+    { referenceId: 'tree:gen:1', recordKey: 'gen:1', focusName: '维奥莱塔', requestId: 'req-1' },
+    { referenceId: 'tree:gen:1', recordKey: 'gen:1', focusName: '维奥莱塔', requestId: 'req-1' },
+  ]);
+  // 后续更新普通墟境人物参考时，不得抹掉已保存的主世界设定
+  await repository.write(firstChat, [character, { ...character, mvuId: 'extra', name: '另一人' }]);
+
+  assert.deepEqual(await repository.readWorldSettingShixiangIds(firstChat), ['sx-1', 'sx-2']);
+  assert.deepEqual(await repository.readWorldSettingGenealogyNodes(firstChat), [
+    { referenceId: 'gen:1::n2', recordKey: 'gen:1', nodeId: 'n2', name: '海因里希', requestId: 'req-1' },
+  ]);
+  assert.deepEqual(await repository.readWorldSettingGenealogyTrees(firstChat), [
+    { referenceId: 'tree:gen:1', recordKey: 'gen:1', focusName: '维奥莱塔', requestId: 'req-1' },
+  ]);
+  assert.deepEqual(await repository.readWorldSettingShixiangIds(secondChat), []);
+  assert.deepEqual(await repository.readWorldSettingGenealogyTrees(secondChat), []);
+});

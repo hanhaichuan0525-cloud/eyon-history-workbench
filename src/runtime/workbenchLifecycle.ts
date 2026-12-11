@@ -19,6 +19,7 @@ const SUPPORTED_GENERATION_TYPES = new Set<string | undefined>([
 export interface WorkbenchBiographyController {
   prepareText(text: string): Promise<unknown | null>;
   commitRendered(messageId: number): Promise<unknown | null>;
+  onGenerationFinished?(stopped: boolean): Promise<unknown | null>;
   cancelPending(): Promise<void>;
   releaseStaleNarrative?(latestUserMessageId: number): Promise<void>;
 }
@@ -37,14 +38,18 @@ export interface RuinLifecycleController {
  */
 export interface RuinEntryLifecycleController {
   commitRendered(messageId: number): Promise<unknown | null>;
+  onGenerationFinished?(stopped: boolean): Promise<unknown | null>;
   cancelPending(): Promise<void>;
+  releaseStaleNarrative?(latestUserMessageId: number): Promise<void>;
 }
 
 export interface RuinTaskLifecycleController {
   preparePlayerFloor?(text: string, triggerMessageId: number): Promise<boolean>;
   prepareGeneration?(triggerMessageId: number): Promise<boolean>;
   commitRendered(messageId: number): Promise<unknown | null>;
+  onGenerationFinished?(stopped: boolean): Promise<unknown | null>;
   cancelPending(): Promise<void>;
+  releaseStaleNarrative?(latestUserMessageId: number): Promise<void>;
 }
 
 export interface RuinGenerationInputProvider {
@@ -66,6 +71,7 @@ export interface GenealogyGenerationInputProvider {
 export interface ButterflyLifecycleController {
   prepareText(text: string): Promise<unknown | null>;
   commitRendered(messageId: number): Promise<unknown | null>;
+  onGenerationFinished?(stopped: boolean): Promise<unknown | null>;
   onChatChanged(): Promise<void>;
   releaseStaleNarrative?(latestUserMessageId: number): Promise<void>;
 }
@@ -151,17 +157,20 @@ export class WorkbenchLifecycle {
     } else {
       await this.ruinTask.preparePlayerFloor?.(userMessage.message, userMessage.message_id);
     }
-    await this.ruinTask.prepareGeneration?.(userMessage.message_id);
+    const taskArmed = (await this.ruinTask.prepareGeneration?.(userMessage.message_id)) === true;
     this.assertReturnActive(epoch);
     const command = parseTextCommand(userMessage.message);
     if (!command) {
-      await this.ruinTurnGuard.prepareOrdinaryTurn();
+      // 封缄任务契约已包含「本楼不触发遣返」约束，避免再叠加一条 system 守卫块。
+      if (taskArmed) await this.ruinTurnGuard.clear();
+      else await this.ruinTurnGuard.prepareOrdinaryTurn(userMessage.message_id);
       return false;
     }
     if (command.type !== 'ruin.return') await this.ruinTurnGuard.clear();
 
     if (command.type === 'biography.generate') {
-      return (await this.biography.prepareText(userMessage.message)) !== null;
+      // 寻根溯源已收口至历史工作台（传记书库），聊天输入不触发生成也不插楼。
+      return false;
     }
     if (command.type === 'ruin.generate') {
       const input = await this.ruinInputProvider.getInput(command);
@@ -185,13 +194,13 @@ export class WorkbenchLifecycle {
         const result = await queued.result;
         this.assertReturnActive(epoch);
         if (result) await this.ruinTurnGuard.clear();
-        else await this.ruinTurnGuard.prepareOrdinaryTurn();
+        else await this.ruinTurnGuard.prepareOrdinaryTurn(userMessage.message_id);
         return result;
       }
       const result = (await this.butterfly.prepareText(userMessage.message)) !== null;
       this.assertReturnActive(epoch);
       if (result) await this.ruinTurnGuard.clear();
-      else await this.ruinTurnGuard.prepareOrdinaryTurn();
+      else await this.ruinTurnGuard.prepareOrdinaryTurn(userMessage.message_id);
       return result;
     }
     return false;
@@ -285,6 +294,23 @@ export class WorkbenchLifecycle {
     throwSettledFailures([...taskResult, ...remainingResults]);
   }
 
+  async onGenerationFinished(stopped = false): Promise<boolean> {
+    const taskResult = await Promise.allSettled([
+      this.ruinTask.onGenerationFinished?.(stopped) ?? Promise.resolve(null),
+    ]);
+    const remainingResults = await Promise.allSettled([
+      this.biography.onGenerationFinished?.(stopped) ?? Promise.resolve(null),
+      this.butterfly.onGenerationFinished?.(stopped) ?? Promise.resolve(null),
+      this.ruinEntry.onGenerationFinished?.(stopped) ?? Promise.resolve(null),
+      this.ruinTurnGuard.clear(),
+    ]);
+    const all = [...taskResult, ...remainingResults];
+    const settled = [...taskResult, ...remainingResults.slice(0, 3)]
+      .some(result => result.status === 'fulfilled' && Boolean(result.value));
+    throwSettledFailures(all);
+    return settled;
+  }
+
   async onChatChanged(): Promise<void> {
     this.rollbackBarrier = Promise.resolve();
     this.resetReturnPreparation();
@@ -316,6 +342,8 @@ export class WorkbenchLifecycle {
     const tasks = [
       this.biography.releaseStaleNarrative?.(latestUserMessageId),
       this.butterfly.releaseStaleNarrative?.(latestUserMessageId),
+      this.ruinEntry.releaseStaleNarrative?.(latestUserMessageId),
+      this.ruinTask.releaseStaleNarrative?.(latestUserMessageId),
     ].filter((task): task is Promise<void> => task !== undefined);
     const results = await Promise.allSettled(tasks);
     for (const result of results) {

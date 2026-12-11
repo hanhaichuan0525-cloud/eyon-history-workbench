@@ -8,7 +8,9 @@ import type {
   RuntimeContextSourceProvider,
   TavernRuntime,
 } from '../src/runtime/contracts.ts';
-import type { RuntimeWorldbookSource } from '../src/retrieval/contracts.ts';
+import type { CanonBranch, RuntimeWorldbookSource } from '../src/retrieval/contracts.ts';
+import type { ShixiangExhibit } from '../src/alchemy/shixiangRepository.ts';
+import { shixiangSources } from '../src/runtime/shixiangSources.ts';
 import { TavernGenealogyContextAssembler } from '../src/runtime/genealogyContext.ts';
 import { TavernRuinContextAssembler } from '../src/runtime/ruinContext.ts';
 import { RuntimeShadowRetrievalObserver } from '../src/retrieval/runtimeShadow.ts';
@@ -330,4 +332,79 @@ test('传记按楼层数量取聊天，已取正文与旧传记各段完整保�
   assert.deepEqual(projected.stages.map((stage: { content: string }) => stage.content), full.stages.map((stage: { content: string }) => stage.content));
   assert.equal(projected.status.content, full.status.content);
   assert.ok(bio.content.includes('维奥莱塔'));
+});
+
+test('shixiangSources 仅投影已入馆且未失效的事相并按创建时间降序去重', () => {
+  const makeExhibit = (overrides: {
+    id: string;
+    title: string;
+    status: ShixiangExhibit['status'];
+    createdAt: number;
+    branchId?: string;
+  }): ShixiangExhibit => ({
+    id: overrides.id,
+    status: overrides.status,
+    createdAt: overrides.createdAt,
+    control: { form: '器物' },
+    document: {
+      title: overrides.title,
+      subtypes: ['炼金炉'],
+      intro: `${overrides.title}的馆藏概述。`,
+      dossier: { 别名: ['灰烬炉'] },
+      annals: [],
+      history: `${overrides.title}铸于旧港炉坊。`,
+    },
+    ...(overrides.branchId ? { canonBindings: [{ branchId: overrides.branchId }] } : {}),
+  } as unknown as ShixiangExhibit);
+
+  const branch = { branchId: 'branch-main' } as unknown as CanonBranch;
+  const projected = shixiangSources([
+    makeExhibit({ id: 'old', title: '旧潮钟', status: 'ready', createdAt: 100 }),
+    makeExhibit({ id: 'new', title: '星灰炉', status: 'paid', createdAt: 200 }),
+    makeExhibit({ id: 'new', title: '星灰炉重复', status: 'paid', createdAt: 150 }),
+    makeExhibit({ id: 'draft', title: '未入馆草稿', status: 'pending', createdAt: 300 }),
+    makeExhibit({ id: 'unverified', title: '未核验藏品', status: 'unverified', createdAt: 310 }),
+    makeExhibit({ id: 'stale', title: '失效旧支器物', status: 'paid', createdAt: 320, branchId: 'branch-other' }),
+  ], branch);
+
+  assert.deepEqual(projected.map(item => item.sourceId), ['shixiang:new', 'shixiang:old']);
+  assert.equal(projected[0]?.title, '星灰炉');
+  assert.ok(projected[0]?.content.includes('【事相主世界档案｜馆藏档案｜器物｜星灰炉'));
+  assert.ok(projected[0]?.keywords?.includes('灰烬炉'));
+});
+
+test('传记上下文装配按相关性自动纳入命中的事相而不污染无关藏品', async () => {
+  const shixiangProvider: RuntimeContextSourceProvider = {
+    ...sources,
+    async getShixiangSources() {
+      return [
+        {
+          sourceId: 'shixiang:ash-furnace',
+          title: '星灰炉',
+          content: '【事相主世界档案｜馆藏档案｜器物｜星灰炉】\n概述：星灰炉在复兴纪元460年铸于旧港炉坊。',
+          keywords: ['星灰炉', '灰烬炉'],
+        },
+        {
+          sourceId: 'shixiang:unrelated-bell',
+          title: '霜塔青铜铃',
+          content: '【事相主世界档案｜馆藏档案｜器物｜霜塔青铜铃】\n概述：北境霜塔用于报雾的青铜铃。',
+          keywords: ['霜塔青铜铃'],
+        },
+      ];
+    },
+  };
+
+  const context = await new TavernBiographyContextAssembler(
+    new ContextRuntime(),
+    shixiangProvider,
+    new RuntimeShadowRetrievalObserver(),
+  ).assemble({
+    requestId: 'req-shixiang-bio',
+    namespace: { characterKey: '命定之诗', chatId: '交叉参考测试' },
+    triggerMessageId: 10,
+    directive: '对星灰炉进行寻根溯源',
+  });
+
+  assert.ok(context.sourceIndex.some(item => item.sourceId === 'shixiang:ash-furnace' && item.sourceType === 'shixiang'));
+  assert.deepEqual(context.shixiangRefs?.map(item => item.sourceId), ['shixiang:ash-furnace']);
 });

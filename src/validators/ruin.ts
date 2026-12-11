@@ -1870,7 +1870,7 @@ export function parseAndValidateRuinCandidates(
   return ruins;
 }
 
-function validateRuinCandidate(
+export function validateRuinCandidate(
   candidate: RuinCandidate,
   expected: {
     input: RuinGenerationInput;

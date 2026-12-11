@@ -58,7 +58,8 @@ test('宗族关联开关嵌入参考人物标题，样式隔离于普通输入�
   assert.match(source, /reference-field-heading[\s\S]*?重点参考人物[\s\S]*?role="switch"[\s\S]*?data-auto-genealogy/u);
   assert.match(source, /aria-label="自动关联宗族人物"/u);
   assert.equal(source.match(/data-auto-genealogy \$/gu)?.length, 1);
-  assert.match(css, /\.field \.genealogy-policy-toggle > input\[type="checkbox"\]\s*\{[\s\S]*?width: 32px;[\s\S]*?height: 20px;/u);
+  // 两个开关（自动扩写、自动关联宗族）共用同一套开关样式，选择器不再限定在 .field 内。
+  assert.match(css, /\.genealogy-policy-toggle > input\[type="checkbox"\]\s*\{[\s\S]*?width: 32px;[\s\S]*?height: 20px;/u);
   assert.match(css, /\.genealogy-policy-toggle\s*\{[\s\S]*?min-height: 44px;/u);
   assert.match(css, /input:focus-visible \+ \.genealogy-policy-track/u);
 });

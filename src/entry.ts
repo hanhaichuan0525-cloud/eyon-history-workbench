@@ -1,10 +1,13 @@
 import { BiographyController } from './runtime/biographyController.ts';
 import { AlchemyController } from './alchemy/controller.ts';
+import { assessShixiangExhibitCanon, IndexedDbShixiangRepository } from './alchemy/shixiangRepository.ts';
 import { IndexedDbAlchemyRepository } from './alchemy/repository.ts';
-import { assembleAlchemyContext } from './alchemy/context.ts';
+import { assembleAlchemyContextWithEvidence } from './alchemy/context.ts';
 import { resolveAlchemyProvenance } from './alchemy/provenance.ts';
 import { TaskStatusProjection } from './runtime/taskStatus.ts';
-import { WORKBENCH_CONTEXT_EVENT } from './runtime/facade.ts';
+import { WORKBENCH_CONTEXT_EVENT, WORKBENCH_PROSE_PREVIEW_EVENT } from './runtime/facade.ts';
+import { ProsePreviewStore } from './runtime/prosePreview.ts';
+import { PROSE_TRANSLATION_MODULES } from './runtime/proseTranslationSettings.ts';
 import { WORKBENCH_VERSION } from './core/version.ts';
 import { parseTextCommand } from './core/commands.ts';
 import { assertRuinGenerationAvailable } from './core/ruinPanelAccess.ts';
@@ -48,7 +51,6 @@ import {
 } from './runtime/tavernGeneration.ts';
 import {
   clearTavernComposerText,
-  installBiographyPreSendInterceptor,
   readTavernComposerText,
 } from './runtime/biographyPreSend.ts';
 import {
@@ -79,6 +81,7 @@ import { TavernRuinTurnGuard } from './runtime/ruinTurnGuard.ts';
 import {
   ScriptWorkbenchSettings,
   type GenerationTaskType,
+  type WorkbenchSettingsPatch,
 } from './runtime/workbenchSettings.ts';
 import { toGenerationFailureEnvelope } from './runtime/generationError.ts';
 import { WorkbenchLifecycle } from './runtime/workbenchLifecycle.ts';
@@ -94,8 +97,10 @@ import {
 } from './storage/ruins.ts';
 import {
   IndexedDbRuinCharacterReferenceRepository,
+  resolveExplicitLampMode,
   ruinCharacterReferenceIdentity,
   pruneStaleGenealogyReferences,
+  type MemoryLampMode,
   type RuinSelectedCharacter,
 } from './storage/ruinReferences.ts';
 import { namespaceKey } from './core/namespace.ts';
@@ -218,22 +223,33 @@ async function bootstrap(): Promise<void> {
     () => scopeReader.getNamespace(),
   );
   const taskStatuses = new TaskStatusProjection();
+  const prosePreview = new ProsePreviewStore(() => globalThis.dispatchEvent(new Event(WORKBENCH_PROSE_PREVIEW_EVENT)));
   let contextRevision = 0;
   let disposed = false;
   let clearingContext = 0;
   const activeTasks = new Map<GenerationTaskType, symbol>();
   const referenceWrites = new Map<string, Promise<unknown>>();
-  async function mutateReferences<T>(work: () => Promise<T>): Promise<T> {
-    const context = contextRevision;
-    const key = namespaceKey(scopeReader.getNamespace());
+  async function serializeReferences<T>(
+    namespace: Parameters<typeof namespaceKey>[0],
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const key = namespaceKey(namespace);
     const previous = referenceWrites.get(key) ?? Promise.resolve();
-    const task = previous.catch(() => undefined).then(() => {
-      if (context !== contextRevision) throw new GenerationCancelledError('ruin');
-      return work();
-    });
+    const task = previous.catch(() => undefined).then(() => work());
     referenceWrites.set(key, task);
     try { return await task; }
     finally { if (referenceWrites.get(key) === task) referenceWrites.delete(key); }
+  }
+  async function mutateReferences<T>(work: () => Promise<T>): Promise<T> {
+    const context = contextRevision;
+    const namespace = scopeReader.getNamespace();
+    const key = namespaceKey(namespace);
+    return serializeReferences(namespace, () => {
+      if (context !== contextRevision || key !== namespaceKey(scopeReader.getNamespace())) {
+        throw new GenerationCancelledError('ruin');
+      }
+      return work();
+    });
   }
   const runTask = async <T>(task: GenerationTaskType, work: (assertActive: () => void) => Promise<T>): Promise<T> => {
     if (clearingContext) throw new Error('正在切换聊天资料，请稍候');
@@ -258,7 +274,7 @@ async function bootstrap(): Promise<void> {
     detail = '',
     extra: Partial<WorkbenchStatusDetail> = {},
   ) => {
-    if (clearingContext) return;
+    if (disposed || clearingContext) return;
     const phase = extra.phase ?? classifyStatusPhase(status);
     const technicalDetail = phase === 'error' ? detail : extra.technicalDetail;
     if (phase === 'error') {
@@ -297,6 +313,7 @@ async function bootstrap(): Promise<void> {
   const butterflies = new IndexedDbButterflyRepository();
   const canon = new IndexedDbCanonRepository();
   const alchemyRepository = new IndexedDbAlchemyRepository();
+  const shixiangRepository = new IndexedDbShixiangRepository();
   let alchemy: AlchemyController | null = null;
   const host = new TavernWorkbenchHost(runtime, dataBindings);
   const sources = new TavernContextSourceProvider(
@@ -308,6 +325,7 @@ async function bootstrap(): Promise<void> {
     // internal.87（§6 步 B）：蝴蝶史料源改为本地记录 + Canon 投影。
     butterflies,
     canon,
+    shixiangRepository,
   );
   const scopeReader = new TavernScopeReader(runtime, () =>
     latestVisibleUserMessageId(runtime));
@@ -316,6 +334,7 @@ async function bootstrap(): Promise<void> {
     settings,
     () => crypto.randomUUID(),
     {
+      onProseStart: (label, group) => prosePreview.begin(label, group),
       onRetry: (taskType, attempt, max, error) => {
         const raw = error instanceof Error ? error.message : String(error);
         // 自动重试前把失败原因写入错误日志，避免“重试最终成功”后
@@ -453,7 +472,9 @@ async function bootstrap(): Promise<void> {
     now: Date.now,
     assertCurrent: createRuinIdentityAssertion(runtime, ruinGuard),
     canonRepository: canon,
-    onOutlineReady: recordKey => emitTaskStatus('ruin', 'ruin_outlines_ready', '候选大纲已就绪，开始逐份撰写史稿', { phase: 'running', recordKey }),
+    autoExpandCandidates: () => settings.read().ruinPreferences.autoExpandCandidates === true,
+    onOutlineReady: (recordKey, autoExpand) => emitTaskStatus('ruin', 'ruin_outlines_ready', autoExpand
+      ? '候选大纲已就绪，开始逐份撰写史稿' : '候选大纲已就绪，可选择一份展开', { phase: 'running', recordKey }),
     onCandidateProgress: event => {
       emitTaskStatus(
         'ruin',
@@ -524,19 +545,6 @@ async function bootstrap(): Promise<void> {
     onUserFloorCreated: text => {
       // 只清除仍与刚建立玩家楼完全一致的旧输入；若玩家已开始输入下一句则保持不动。
       clearTavernComposerText(text, globalObject);
-    },
-  });
-  const biographyPreSend = installBiographyPreSendInterceptor({
-    globalObject,
-    submit: async (text, signal) => {
-      await userTurns.sendUserTurn(text, {
-        signal,
-        beforeCreate: expectedMessageId =>
-          biographyController.prepareBeforeUserTurn(text, expectedMessageId)
-            .then(() => undefined),
-        afterCreate: messageId =>
-          biographyController.confirmPreparedUserFloor(text, messageId),
-      });
     },
   });
   const ruinEntry = new RuinEntryWorkflow({
@@ -637,7 +645,7 @@ async function bootstrap(): Promise<void> {
     butterfly: butterflyController,
     ruinEntry,
     ruinTask,
-    ruinTurnGuard: new TavernRuinTurnGuard(runtime, host),
+    ruinTurnGuard: new TavernRuinTurnGuard(runtime, host, dataBindings),
     runtime,
   });
   const events = createGlobalEventBridge(globalObject);
@@ -645,6 +653,25 @@ async function bootstrap(): Promise<void> {
     runtime,
     dataBindings,
     globalObject,
+    {
+      onNaturalExit: event => {
+        if (disposed || clearingContext) return;
+        butterflyController.cancelPending();
+        lifecycle.resetReturnPreparation();
+        void ruinTask.cancelPending().catch(() => {});
+        publishDataChanged({ views: ['ruin', 'timeline'], reason: 'ruin-presence-refreshed' });
+        const verb = event.relation === 'caught_up' ? '已追平' : '已越过';
+        const taskNote = event.endedTasks.length
+          ? `；${event.endedTasks.length} 项未完墟境任务已标为结束`
+          : '';
+        emitTaskStatus(
+          'ruin',
+          'committed',
+          `墟境时间（${event.mergedTime}）${verb}现实锚点，已自动并回现实并保留全部遭遇${taskNote}；下一楼将由伊雍在正文中说明。`,
+          { phase: 'success', cancellable: false },
+        );
+      },
+    },
   );
   const canonMemory = new CanonMemoryChannel(runtime);
   let renderedMemoryBarrier = Promise.resolve();
@@ -654,7 +681,6 @@ async function bootstrap(): Promise<void> {
       beforeGeneration: async type => {
         const prepared = await lifecycle.beforeGeneration(type);
         await refreshCanonMemory('before-generation');
-        await alchemy?.refresh(type ?? 'normal');
         return prepared;
       },
       onUserMessageSent: messageId => lifecycle.onUserMessageSent(messageId),
@@ -666,12 +692,22 @@ async function bootstrap(): Promise<void> {
         if (!disposed && revision === contextRevision) {
           publishDataChanged({ views: ['ruin', 'timeline'], reason: 'ruin-presence-refreshed' });
           await refreshCanonMemory('message-committed');
-          await alchemy?.refresh();
+        }
+      },
+      onGenerationFinished: async stopped => {
+        const revision = contextRevision;
+        const settling = lifecycle.onGenerationFinished(stopped);
+        renderedMemoryBarrier = settling.then(() => undefined, () => undefined);
+        const settled = await settling;
+        if (!stopped && settled && !disposed && revision === contextRevision) {
+          publishDataChanged({ views: ['ruin', 'timeline'], reason: 'ruin-presence-refreshed' });
+          await refreshCanonMemory('message-committed');
         }
       },
       onChatChanged: async () => {
         contextRevision += 1;
-        const clearingAlchemy = alchemy?.contextChanged();
+        generator.invalidateProseRequests(true);
+        prosePreview.clear();
         retrievalShadow.clearObservations();
         clearPromptDiagnostics();
         renderedMemoryBarrier = Promise.resolve();
@@ -680,6 +716,7 @@ async function bootstrap(): Promise<void> {
         if (!disposed) void canonMemory.clear('chat-changed', Date.now());
         const revision = contextRevision;
         clearingContext += 1;
+        const clearingAlchemy = alchemy?.contextChanged();
         activeTasks.clear();
         const current = globalObject.EyonHistoryWorkbench as EyonHistoryWorkbenchFacade | undefined;
         if (current) current.contextRevision = contextRevision;
@@ -701,10 +738,14 @@ async function bootstrap(): Promise<void> {
   // internal.86（蓝图 §6 步 A）：蝴蝶记忆注入通道。
   // 让「当前分支仍有效的改写历史」直接进入正文模型（不再依赖世界书激活）；
   // 刷新时机：正文生成前（最准）/ 切聊天 / 删楼回退 / AI 楼渲染后 / 手动。
+  let pendingMemoryRefreshAfterGeneration = false;
   const loadCanonMemory = async (trigger: string) => {
     // Commit/background refreshes must not invalidate the awaited generation ticket.
     // The generation read already waits for the commit; CHAT_CHANGED still clears immediately.
-    if (trigger !== 'before-generation' && generationMemoryRefreshes > 0) return null;
+    if (trigger !== 'before-generation' && generationMemoryRefreshes > 0) {
+      pendingMemoryRefreshAfterGeneration = true;
+      return null;
+    }
     const namespace = scopeReader.getNamespace();
     const revision = contextRevision;
     const isCurrent = () => {
@@ -714,26 +755,102 @@ async function bootstrap(): Promise<void> {
     };
     const read = async () => {
       if (trigger === 'before-generation') await renderedMemoryBarrier;
-      const [records, tombstones, biographyRecords, branch] = await Promise.all([
+      const [
+        records,
+        tombstones,
+        biographyRecords,
+        worldSettingBiographyIds,
+        mutedBiographyIds,
+        branch,
+        shixiangExhibits,
+        worldSettingShixiangIds,
+        mutedShixiangIds,
+        mutedButterflyRunIds,
+        genealogyRecords,
+        worldSettingGenealogyNodes,
+        worldSettingGenealogyTrees,
+        memoryKeywordOverrides,
+        memoryLampModes,
+      ] = await Promise.all([
         butterflies.list(namespace),
         butterflies.listMemoryTombstones(namespace),
         biographies.list(namespace),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readWorldSettingBiographyIds
+          ? ruinReferences.readWorldSettingBiographyIds(namespace)
+          : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readMutedBiographyIds
+          ? ruinReferences.readMutedBiographyIds(namespace)
+          : Promise.resolve([]),
         canon.getBranch(namespace),
+        typeof shixiangRepository !== 'undefined' ? shixiangRepository.exhibits(namespace) : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readWorldSettingShixiangIds
+          ? ruinReferences.readWorldSettingShixiangIds(namespace)
+          : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readMutedShixiangIds
+          ? ruinReferences.readMutedShixiangIds(namespace)
+          : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readMutedButterflyRunIds
+          ? ruinReferences.readMutedButterflyRunIds(namespace)
+          : Promise.resolve([]),
+        typeof genealogies !== 'undefined' ? genealogies.list(namespace) : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readWorldSettingGenealogyNodes
+          ? ruinReferences.readWorldSettingGenealogyNodes(namespace)
+          : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readWorldSettingGenealogyTrees
+          ? ruinReferences.readWorldSettingGenealogyTrees(namespace)
+          : Promise.resolve([]),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readMemoryKeywordOverrides
+          ? ruinReferences.readMemoryKeywordOverrides(namespace)
+          : Promise.resolve({}),
+        typeof ruinReferences !== 'undefined' && ruinReferences.readMemoryLampModes
+          ? ruinReferences.readMemoryLampModes(namespace)
+          : Promise.resolve({}),
       ]);
       return {
         records,
         tombstones,
         biographies: biographyRecords,
+        worldSettingBiographyIds,
+        mutedBiographyIds,
+        shixiangExhibits,
+        worldSettingShixiangIds,
+        mutedShixiangIds,
+        mutedButterflyRunIds,
+        genealogies: genealogyRecords,
+        worldSettingGenealogyNodes,
+        worldSettingGenealogyTrees,
+        memoryKeywordOverrides,
+        memoryLampModes,
         branch,
         trigger,
         currentInput: readTavernComposerText(globalObject) ?? '',
         now: Date.now(),
       };
     };
-    if (trigger !== 'before-generation') return canonMemory.refreshFromSource(read, isCurrent);
+    if (trigger !== 'before-generation') {
+      const next = await canonMemory.refreshFromSource(read, isCurrent);
+      if (next && !disposed && revision === contextRevision && typeof publishDataChanged === 'function') {
+        publishDataChanged({ views: ['settings'], reason: 'canon-memory-refreshed' });
+      }
+      return next;
+    }
     generationMemoryRefreshes += 1;
-    try { return await canonMemory.refreshBeforeGeneration(read, isCurrent); }
-    finally { generationMemoryRefreshes -= 1; }
+    try {
+      const next = await canonMemory.refreshBeforeGeneration(read, isCurrent);
+      if (next && !disposed && revision === contextRevision && typeof publishDataChanged === 'function') {
+        publishDataChanged({ views: ['settings'], reason: 'canon-memory-refreshed' });
+      }
+      return next;
+    }
+    finally {
+      generationMemoryRefreshes -= 1;
+      if (generationMemoryRefreshes === 0 && pendingMemoryRefreshAfterGeneration) {
+        pendingMemoryRefreshAfterGeneration = false;
+        if (!disposed && revision === contextRevision) {
+          void refreshCanonMemory('post-generation-deferred');
+        }
+      }
+    }
   };
   const refreshCanonMemory = async (trigger: string): Promise<void> => {
     if (disposed) return;
@@ -805,7 +922,7 @@ async function bootstrap(): Promise<void> {
       const returnTaskWasRunning = activeTasks.has('butterfly') || activeReturnTurnController !== null;
       generator.cancel('butterfly');
       butterflyController.cancelPending();
-      void alchemy?.contextChanged().then(() => alchemy?.refresh()).catch(error => console.error('[Eyon alchemy] rollback refresh failed', error));
+      void alchemy?.contextChanged().catch(error => console.error('[Eyon alchemy] rollback reset failed', error));
       activeReturnTurnController?.abort(new Error('generation was cancelled'));
       activeReturnTurnController = null;
       ruinEntry.onMessageDeleted(id);
@@ -867,15 +984,46 @@ async function bootstrap(): Promise<void> {
     emitTaskStatus(taskType, 'cancelled', `${taskLabel(taskType)}已停止`, { phase: 'cancelled', cancellable: false });
     try {
     if (taskType === 'biography') {
-      biographyPreSend.cancel();
       await biographyController.cancelPending();
     } else if (taskType === 'genealogy') {
       genealogyController.cancelPending();
     } else if (taskType === 'ruin') {
       ruinController.cancelPending();
       await Promise.all([ruinTask.cancelPending(), ruinEntry.cancelPending()]);
+      // 兜底复位当前聊天中仍卡在 generating 态的候选史稿，确保停止后立刻恢复可重试按钮。
+      try {
+        const namespace = scopeReader.getNamespace();
+        const records = await ruins.list(namespace);
+        const now = Date.now();
+        let resetAny = false;
+        for (const record of records) {
+          let dirty = false;
+          const nextStates = { ...(record.candidateStates ?? {}) };
+          for (const candidate of record.result.candidates) {
+            const currentState = nextStates[candidate.id];
+            if (currentState?.status === 'generating') {
+              nextStates[candidate.id] = {
+                ...currentState,
+                status: 'failed',
+                updatedAt: now,
+                error: { phase: 'unknown', message: '已手动停止，可点击重新生成' },
+              };
+              dirty = true;
+            }
+          }
+          if (dirty) {
+            await ruins.replace({ ...record, candidateStates: nextStates });
+            resetAny = true;
+          }
+        }
+        if (resetAny) {
+          publishDataChanged({ views: ['ruin'], reason: 'ruin-cancelled' });
+        }
+      } catch {
+        // 无活动聊天或数据库读取失败时静默跳过。
+      }
     } else if (taskType === 'alchemy') {
-      alchemy?.cancel();
+      alchemy?.cancel({ silent: true });
     } else {
       activeReturnTurnController?.abort(new Error('generation was cancelled'));
       activeReturnTurnController = null;
@@ -896,8 +1044,14 @@ async function bootstrap(): Promise<void> {
     });
   };
   globalThis.addEventListener(WORKBENCH_CANCEL_TASK_EVENT, onCancelTask);
-  const updateSettings = (patch: Partial<import('./runtime/workbenchSettings.ts').WorkbenchSettings>) => {
+  const updateSettings = (patch: WorkbenchSettingsPatch) => {
     const next = settings.update(patch);
+    if (patch.proseTranslation?.enabled === false) generator.invalidateProseRequests();
+    else if (patch.proseTranslation?.modules) {
+      for (const module of PROSE_TRANSLATION_MODULES) {
+        if (patch.proseTranslation.modules[module] === false) generator.invalidateProseModule(module);
+      }
+    }
     globalThis.dispatchEvent(new CustomEvent(WORKBENCH_SETTINGS_CHANGED_EVENT, {
       detail: { settings: structuredClone(next) },
     }));
@@ -909,50 +1063,62 @@ async function bootstrap(): Promise<void> {
   const assertWorkbenchEnabled = (): void => {
     void settings.read().workbenchEnabled;
   };
+  const buildAlchemyContextEvidence: NonNullable<ConstructorParameters<typeof AlchemyController>[0]['contextEvidence']> = async (
+    chains,
+    preference,
+    shixiangForm,
+    shixiangDraw,
+  ) => {
+    const namespace = scopeReader.getNamespace();
+    const reality = shixiangForm ? await host.getRuinRuntimeSnapshot() : null;
+    const canonBranch = await canon.getBranch(namespace);
+    if (namespaceKey(namespace) !== namespaceKey(scopeReader.getNamespace())) throw new Error('聊天已切换，请在当前聊天重新炼成');
+    return assembleAlchemyContextWithEvidence(sources, {
+      chains, historicalPreference: preference, namespace, retrieval: retrievalShadow, canonBranch, shixiangForm, shixiangDraw,
+      shixiangReality: reality ? { time: reality.realityTime, location: reality.realityLocation } : undefined,
+      geography: shixiangForm ? dataBindings.getChatVariables().runtime_geo_compact_data : undefined,
+      ensureBaselineTime: currentTime => settings.ensureBaselineWorldTime(namespace, currentTime),
+    });
+  };
   alchemy = new AlchemyController({
     runtime, bindings: dataBindings, host, namespace: () => scopeReader.getNamespace(),
-    repository: alchemyRepository, biographies, generator,
+    repository: alchemyRepository, shixiangRepository, ruinReferences, biographies, generator,
+    readCanonBranch: ns => canon.getBranch(ns),
+    serializeReferences,
     provenance: async collection => resolveAlchemyProvenance({
       source: collection.source, sourceText: collection.sourceText, namespace: collection.namespace,
       branch: await canon.getBranch(collection.namespace),
       biography: collection.source.kind === 'biography' ? await biographies.get(collection.source.key) ?? undefined : undefined,
     }),
-    getPrices: () => settings.read().alchemyPrices,
-    savePrices: value => { updateSettings({ alchemyPrices: value }); },
     assertEnabled: () => { if (disposed || clearingContext) throw new Error('工作台正在切换或已关闭'); assertWorkbenchEnabled(); },
-    context: async (chains, kind, preference) => {
-      const namespace = scopeReader.getNamespace();
-      return assembleAlchemyContext(sources, { chains, kind, historicalPreference: preference, namespace, canonBranch: await canon.getBranch(namespace) });
-    },
-    enter: target => runTask('ruin', async assertActive => {
-      const current = await host.getRuinRuntimeSnapshot(); assertActive(); assertRuinGenerationAvailable(current);
-      const composerText = readTavernComposerText(globalObject);
-      if (composerText === null) throw new Error('读取酒馆输入框失败，未进入历史');
-      generator.cancel('butterfly'); lifecycle.resetReturnPreparation();
-      await butterflyController.onRuinEntered(); assertActive();
-      await ruinEntry.enterTarget(target, composerText); assertActive();
-      clearTavernComposerText(composerText, globalObject);
-    }),
+    contextEvidence: buildAlchemyContextEvidence,
+    context: async (chains, preference, shixiangForm, shixiangDraw) =>
+      (await buildAlchemyContextEvidence(chains, preference, shixiangForm, shixiangDraw)).text,
     changed: () => publishDataChanged({ views: ['alchemy'], reason: 'alchemy-changed' }),
+    onWorldSettingsChanged: () => {
+      publishDataChanged({ views: ['alchemy', 'settings'], reason: 'world-settings-changed' });
+      void refreshCanonMemory('world-settings-changed');
+    },
     status: (phase, detail) => emitTaskStatus('alchemy', phase === 'success' ? 'alchemy_ready' : phase, detail, { phase, cancellable: phase === 'running' }),
   });
-  const alchemyRefresh = () => { void alchemy?.refresh().then(() => publishDataChanged({ views: ['alchemy'], reason: 'alchemy-changed' })).catch(error => console.error('[Eyon alchemy] refresh failed', error)); };
-  const mvuAlchemy = resolveGlobalMvu(globalObject) as { events?: Record<string, string> } | null;
-  const mvuAlchemyUpdated = mvuAlchemy?.events?.VARIABLE_UPDATE_ENDED;
-  // Each subscription owns a distinct callback: the bridge tracks cleanup by
-  // callback identity, so reusing alchemyRefresh would leak older listeners.
-  const alchemyRefreshSubscriptions = [...new Set([mvuAlchemyUpdated, events.names.generationEnded, events.names.generationStopped])]
-    .filter((name): name is string => typeof name === 'string')
-    .map(name => {
-      const listener = () => alchemyRefresh();
-      events.bridge.on(name, listener);
-      return { name, listener };
-    });
+  const expandRuinCandidate = (recordKey: string, candidateId: string, retry = false) => runTask('ruin', async assertActive => {
+    assertWorkbenchEnabled();
+    const current = await host.getRuinRuntimeSnapshot();
+    assertActive();
+    assertRuinGenerationAvailable(current);
+    const record = retry
+      ? await ruinController.retryCandidate(recordKey, candidateId)
+      : await ruinController.expandCandidate(recordKey, candidateId);
+    assertActive();
+    publishDataChanged({ views: ['ruin'], reason: retry ? 'ruin-candidate-retried' : 'ruin-candidate-expanded' });
+    return record;
+  });
   const facade: EyonHistoryWorkbenchFacade = {
     alchemy,
     contextRevision,
     version: WORKBENCH_VERSION,
     resolveDisplayText: text => resolveWorkbenchDisplayText(text, globalObject),
+    getProsePreview: () => prosePreview.read(),
     getSettings: () => {
       const next = settings.read();
       try { next.ruinDraft = settings.getRuinDraft(scopeReader.getNamespace()); }
@@ -1097,7 +1263,22 @@ async function bootstrap(): Promise<void> {
       const current = await host.getRuinRuntimeSnapshot();
       assertActive();
       assertRuinGenerationAvailable(current);
-      const record = await ruinController.generateFromPanel(input);
+      const namespace = scopeReader.getNamespace();
+      const [liveRefs, exhibits, branch] = await Promise.all([
+        alchemy ? alchemy.listShixiangReferences() : ruinReferences.readShixiang(namespace),
+        shixiangRepository.exhibits(namespace),
+        canon.getBranch(namespace),
+      ]);
+      assertActive();
+      const validIds = new Set(
+        exhibits
+          .filter(item =>
+            (item.status === 'paid' || item.status === 'ready')
+            && assessShixiangExhibitCanon(item, branch) !== 'stale')
+          .map(item => item.id),
+      );
+      const refs = liveRefs.filter(ref => validIds.has(ref.exhibitId));
+      const record = await ruinController.generateFromPanel({ ...input, selectedShixiang: refs });
       assertActive();
       publishDataChanged({ views: ['ruin'], reason: 'ruin-generated' });
       return record;
@@ -1132,6 +1313,53 @@ async function bootstrap(): Promise<void> {
       const next = pruneStaleGenealogyReferences(current, requestIds, mvuId);
       // 已发起的本地写只作用于捕获的聊天；切换后不把旧结果写进新聊天设置。
       await ruinReferences.write(namespace, next);
+      const deletedRecordKeys = new Set(deleted.map(record => record.key));
+      const worldNodes = await ruinReferences.readWorldSettingGenealogyNodes?.(namespace) ?? [];
+      const prunedWorldNodes = worldNodes.filter(item => !deletedRecordKeys.has(item.recordKey));
+      let worldChanged = false;
+      if (prunedWorldNodes.length !== worldNodes.length) {
+        await ruinReferences.writeWorldSettingGenealogyNodes?.(namespace, prunedWorldNodes);
+        worldChanged = true;
+      }
+      const worldTrees = await ruinReferences.readWorldSettingGenealogyTrees?.(namespace) ?? [];
+      const prunedWorldTrees = worldTrees.filter(item => !deletedRecordKeys.has(item.recordKey));
+      if (prunedWorldTrees.length !== worldTrees.length) {
+        await ruinReferences.writeWorldSettingGenealogyTrees?.(namespace, prunedWorldTrees);
+        worldChanged = true;
+      }
+      const lampModes = await ruinReferences.readMemoryLampModes?.(namespace) ?? {};
+      const nextLampModes: Record<string, MemoryLampMode> = {};
+      let lampPruned = false;
+      for (const [key, value] of Object.entries(lampModes)) {
+        const belongsToDeleted = [...deletedRecordKeys].some(recKey => key.startsWith(`genealogy:${recKey}::`));
+        if (belongsToDeleted) {
+          lampPruned = true;
+          continue;
+        }
+        nextLampModes[key] = value;
+      }
+      if (lampPruned) {
+        await ruinReferences.writeMemoryLampModes?.(namespace, nextLampModes);
+        worldChanged = true;
+      }
+      const keywordOverrides = await ruinReferences.readMemoryKeywordOverrides?.(namespace) ?? {};
+      const nextOverrides: Record<string, string[]> = {};
+      let overridesPruned = false;
+      for (const [key, value] of Object.entries(keywordOverrides)) {
+        const belongsToDeleted = [...deletedRecordKeys].some(
+          recKey => key.startsWith(`genealogy:${recKey}::`) || key === `genealogy-tree:${recKey}`,
+        );
+        if (belongsToDeleted) {
+          overridesPruned = true;
+          continue;
+        }
+        nextOverrides[key] = value;
+      }
+      if (overridesPruned) {
+        await ruinReferences.writeMemoryKeywordOverrides?.(namespace, nextOverrides);
+        worldChanged = true;
+      }
+      if (worldChanged) void refreshCanonMemory('genealogy-cleared');
       assertActive();
       const draft = settings.getRuinDraft(namespace);
       if (draft) settings.setRuinDraft(namespace, {
@@ -1197,17 +1425,50 @@ async function bootstrap(): Promise<void> {
     fetchCustomApiModels: (apiurl, key) =>
       fetchCustomApiModels(globalObject, apiurl, key),
     listRuins: async () => ruins.list(scopeReader.getNamespace()),
-    retryRuinCandidate: (recordKey, candidateId) => runTask('ruin', async assertActive => {
+    expandRuinCandidate: (recordKey, candidateId) => expandRuinCandidate(recordKey, candidateId),
+    retryRuinCandidate: (recordKey, candidateId) => expandRuinCandidate(recordKey, candidateId, true),
+    generateBiography: directive => runTask('biography', async assertActive => {
+      const namespace = scopeReader.getNamespace();
       assertWorkbenchEnabled();
-      const current = await host.getRuinRuntimeSnapshot();
-      assertActive();
-      assertRuinGenerationAvailable(current);
-      const record = await ruinController.retryCandidate(recordKey, candidateId);
-      assertActive();
-      publishDataChanged({
-        views: ['ruin'], reason: 'ruin-candidate-retried',
+      requireCustomApiBaseUrl(settings.read().generation.biography.apiurl, '寻根溯源');
+      const trimmed = String(directive ?? '').trim();
+      if (!trimmed) throw new Error('请输入要寻根溯源的人物、地点或器物');
+      emitTaskStatus('biography', 'generating', '正在整理史料并撰写传记…', {
+        phase: 'running',
+        cancellable: true,
       });
-      return record;
+      try {
+        // 工作台内发起寻根溯源时直接对齐聊天最末楼（含最新一楼 AI 正文），不截在上一条玩家楼。
+        const last = runtime.getLastMessageId();
+        const triggerMessageId = Number.isInteger(last) && last >= 0 ? last : 0;
+        const record = await biographyWorkflow.generateInWorkbench(trimmed, {
+          scope: { namespace, triggerMessageId },
+          assertActive,
+          assertCurrent: async expected => {
+            assertActive();
+            if (namespaceKey(scopeReader.getNamespace()) !== namespaceKey(expected.namespace)) {
+              throw new Error('聊天已切换，已中止本次寻根溯源');
+            }
+          },
+        });
+        assertActive();
+        emitTaskStatus('biography', 'committed', '完整传记已收录至传记书库', {
+          phase: 'success',
+          cancellable: false,
+        });
+        publishDataChanged({ views: ['biography', 'ruin', 'settings'], reason: 'biography-generated' });
+        void refreshCanonMemory('biography-generated');
+        return record;
+      } catch (error) {
+        if (!isGenerationCancelledError(error)) {
+          const detail = error instanceof Error ? error.message : String(error);
+          emitTaskStatus('biography', 'failed', detail, {
+            phase: 'error',
+            cancellable: false,
+          });
+        }
+        throw error;
+      }
     }),
     listBiographies: async () => biographies.list(scopeReader.getNamespace()),
     deleteBiography: recordKey => mutateReferences(async () => {
@@ -1223,14 +1484,481 @@ async function bootstrap(): Promise<void> {
         namespace,
         references.filter(reference => reference.recordKey !== recordKey),
       );
+      const worldIds = await ruinReferences.readWorldSettingBiographyIds(namespace);
+      if (worldIds.includes(record.biographyId) || worldIds.includes(record.key)) {
+        await ruinReferences.writeWorldSettingBiographyIds(
+          namespace,
+          worldIds.filter(id => id !== record.biographyId && id !== record.key),
+        );
+      }
+      const mutedIds = await ruinReferences.readMutedBiographyIds(namespace);
+      if (mutedIds.includes(record.biographyId) || mutedIds.includes(record.key)) {
+        await ruinReferences.writeMutedBiographyIds(
+          namespace,
+          mutedIds.filter(id => id !== record.biographyId && id !== record.key),
+        );
+      }
+      const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+      const bioIdKey = `biography:${record.biographyId}`;
+      const bioRecordLampKey = `biography:${record.key}`;
+      if (Object.hasOwn(lampModes, bioIdKey) || Object.hasOwn(lampModes, bioRecordLampKey)) {
+        const nextModes = { ...lampModes };
+        delete nextModes[bioIdKey];
+        delete nextModes[bioRecordLampKey];
+        await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+      }
+      const keywordOverrides = await ruinReferences.readMemoryKeywordOverrides(namespace);
+      const nextOverrides: Record<string, string[]> = {};
+      let overridesPruned = false;
+      for (const [key, value] of Object.entries(keywordOverrides)) {
+        let belongsToDeleted = key === bioIdKey || key === bioRecordLampKey;
+        if (!belongsToDeleted && key.startsWith('[')) {
+          try {
+            const parsed = JSON.parse(key);
+            if (Array.isArray(parsed) && (parsed[0] === record.biographyId || parsed[0] === record.key)) {
+              belongsToDeleted = true;
+            }
+          } catch {
+            // Keep unparseable override keys untouched.
+          }
+        }
+        if (belongsToDeleted) {
+          overridesPruned = true;
+          continue;
+        }
+        nextOverrides[key] = value;
+      }
+      if (overridesPruned) {
+        await ruinReferences.writeMemoryKeywordOverrides(namespace, nextOverrides);
+      }
       publishDataChanged({
-        views: ['biography', 'ruin'],
+        views: ['biography', 'ruin', 'settings'],
         reason: 'biography-deleted',
       });
+      void refreshCanonMemory('biography-deleted');
       return true;
     }),
     listRuinBiographyReferences: () =>
       ruinReferences.readBiographies(scopeReader.getNamespace()),
+    listRuinShixiangReferences: () =>
+      ruinReferences.readShixiang(scopeReader.getNamespace()),
+    listWorldSettingBiographyIds: () =>
+      ruinReferences.readWorldSettingBiographyIds(scopeReader.getNamespace()),
+    toggleWorldSettingBiography: biographyRecordKey => mutateReferences(async () => {
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const record = await biographies.get(biographyRecordKey);
+      if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+        throw new Error('该传记不属于当前聊天');
+      }
+      if (record.status !== 'committed') {
+        throw new Error('只能将已归档的传记纳入主世界设定');
+      }
+      const current = await ruinReferences.readWorldSettingBiographyIds(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('biography');
+      const exists = current.includes(record.biographyId) || current.includes(record.key);
+      const next = exists
+        ? current.filter(id => id !== record.biographyId && id !== record.key)
+        : [...current, record.biographyId];
+      const saved = await ruinReferences.writeWorldSettingBiographyIds(namespace, next);
+      if (!exists) {
+        const muted = await ruinReferences.readMutedBiographyIds(namespace);
+        if (muted.includes(record.biographyId) || muted.includes(record.key)) {
+          await ruinReferences.writeMutedBiographyIds(
+            namespace,
+            muted.filter(id => id !== record.biographyId && id !== record.key),
+          );
+        }
+      }
+      const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+      const nextModes: Record<string, MemoryLampMode> = { ...lampModes };
+      delete nextModes[`biography:${record.key}`];
+      if (!exists) nextModes[`biography:${record.biographyId}`] = 'blue';
+      else delete nextModes[`biography:${record.biographyId}`];
+      await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+      if (context !== contextRevision) throw new GenerationCancelledError('biography');
+      publishDataChanged({ views: ['biography', 'settings'], reason: 'world-settings-changed' });
+      void refreshCanonMemory('world-settings-changed');
+      return saved;
+    }),
+    listMutedBiographyIds: () =>
+      ruinReferences.readMutedBiographyIds(scopeReader.getNamespace()),
+    toggleMutedBiography: biographyRecordKey => mutateReferences(async () => {
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const record = await biographies.get(biographyRecordKey);
+      if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+        throw new Error('该传记不属于当前聊天');
+      }
+      if (record.status !== 'committed') {
+        throw new Error('只能对已归档的传记设置红灯禁令');
+      }
+      const current = await ruinReferences.readMutedBiographyIds(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('biography');
+      const exists = current.includes(record.biographyId) || current.includes(record.key);
+      const next = exists
+        ? current.filter(id => id !== record.biographyId && id !== record.key)
+        : [...current, record.biographyId];
+      const saved = await ruinReferences.writeMutedBiographyIds(namespace, next);
+      if (!exists) {
+        const worldIds = await ruinReferences.readWorldSettingBiographyIds(namespace);
+        if (worldIds.includes(record.biographyId) || worldIds.includes(record.key)) {
+          await ruinReferences.writeWorldSettingBiographyIds(
+            namespace,
+            worldIds.filter(id => id !== record.biographyId && id !== record.key),
+          );
+        }
+      }
+      const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+      const nextModes: Record<string, MemoryLampMode> = { ...lampModes };
+      delete nextModes[`biography:${record.key}`];
+      if (!exists) nextModes[`biography:${record.biographyId}`] = 'red';
+      else delete nextModes[`biography:${record.biographyId}`];
+      await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+      if (context !== contextRevision) throw new GenerationCancelledError('biography');
+      publishDataChanged({ views: ['biography', 'settings'], reason: 'muted-changed' });
+      void refreshCanonMemory('muted-changed');
+      return saved;
+    }),
+    listMutedButterflyRunIds: () =>
+      ruinReferences.readMutedButterflyRunIds(scopeReader.getNamespace()),
+    toggleMutedButterfly: runId => mutateReferences(async () => {
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const all = await butterflies.list(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      if (!all.some(item => item.runId === runId)) {
+        throw new Error('当前聊天找不到这份蝴蝶效应档案');
+      }
+      const current = await ruinReferences.readMutedButterflyRunIds(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      const exists = current.includes(runId);
+      const next = exists ? current.filter(id => id !== runId) : [...current, runId];
+      const saved = await ruinReferences.writeMutedButterflyRunIds(namespace, next);
+      const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+      const nextModes: Record<string, MemoryLampMode> = { ...lampModes };
+      if (!exists) nextModes[`butterfly:${runId}`] = 'red';
+      else delete nextModes[`butterfly:${runId}`];
+      await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      publishDataChanged({ views: ['timeline', 'settings'], reason: 'muted-changed' });
+      void refreshCanonMemory('muted-changed');
+      return saved;
+    }),
+    listMemoryKeywordOverrides: () =>
+      ruinReferences.readMemoryKeywordOverrides
+        ? ruinReferences.readMemoryKeywordOverrides(scopeReader.getNamespace())
+        : Promise.resolve({}),
+    setMemoryKeywordOverride: (itemId, keywords) => mutateReferences(async () => {
+      const normalizedId = String(itemId ?? '').trim();
+      if (!normalizedId || normalizedId.startsWith('genealogy-tree:')
+        || normalizedId === '__proto__' || normalizedId === 'constructor' || normalizedId === 'prototype') {
+        throw new Error('该条目不支持自定义绿灯触发词');
+      }
+      if (!ruinReferences.readMemoryKeywordOverrides || !ruinReferences.writeMemoryKeywordOverrides) {
+        throw new Error('当前存储后端不支持自定义绿灯触发词');
+      }
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const current = await ruinReferences.readMemoryKeywordOverrides(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      const next: Record<string, string[]> = { ...current };
+      if (keywords === null) {
+        delete next[normalizedId];
+      } else {
+        next[normalizedId] = Array.isArray(keywords) ? keywords : [];
+      }
+      await ruinReferences.writeMemoryKeywordOverrides(namespace, next);
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      const memorySnapshot = await loadCanonMemory('manual');
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      if (!memorySnapshot) {
+        const fallback = canonMemory.snapshot();
+        if (fallback) return fallback;
+        throw new Error('已保存触发词；当前正在刷新正文记忆，请稍后刷新查看');
+      }
+      if (canonMemory.lastFailure()) throw new Error(canonMemory.lastFailure());
+      return memorySnapshot;
+    }),
+    listMemoryLampModes: () =>
+      ruinReferences.readMemoryLampModes(scopeReader.getNamespace()),
+    setMemoryLampMode: (itemId, mode) => mutateReferences(async () => {
+      const normalizedId = String(itemId ?? '').trim();
+      if (!normalizedId || normalizedId === '__proto__' || normalizedId === 'constructor' || normalizedId === 'prototype') {
+        throw new Error('无效的记忆条目标识');
+      }
+      if (mode !== 'blue' && mode !== 'green' && mode !== 'red') {
+        throw new Error('无效的记忆灯色');
+      }
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      let affectedView: 'timeline' | 'alchemy' | 'genealogy' | 'biography';
+      if (normalizedId.startsWith('genealogy-tree:')) {
+        const recordKeyValue = normalizedId.slice('genealogy-tree:'.length).trim();
+        const record = await genealogies.get(recordKeyValue);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+          throw new Error('当前聊天找不到这份谱系记录');
+        }
+        const currentTrees = await ruinReferences.readWorldSettingGenealogyTrees(namespace);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const exists = currentTrees.some(item => item.recordKey === recordKeyValue);
+        if (mode === 'blue') {
+          const view = buildGenealogyLocalView(record, await canon.getBranch(namespace));
+          if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+          if (!view.nodes.length) {
+            throw new Error('该谱系暂无属于当前历史分支的有效人物，无法开启整树总览');
+          }
+          if (!exists) {
+            await ruinReferences.writeWorldSettingGenealogyTrees(namespace, [
+              ...currentTrees,
+              {
+                referenceId: `tree:${recordKeyValue}`,
+                recordKey: recordKeyValue,
+                focusName: record.result.focusCharacterName,
+                requestId: record.requestId,
+              },
+            ]);
+          }
+        } else if (exists) {
+          await ruinReferences.writeWorldSettingGenealogyTrees(
+            namespace,
+            currentTrees.filter(item => item.recordKey !== recordKeyValue),
+          );
+        }
+        affectedView = 'genealogy';
+      } else if (normalizedId.startsWith('genealogy:')) {
+        if (mode === 'blue') {
+          throw new Error('宗族单人仅支持绿灯触发或红灯禁用');
+        }
+        const rest = normalizedId.slice('genealogy:'.length);
+        const sep = rest.lastIndexOf('::');
+        if (sep <= 0 || sep >= rest.length - 2) {
+          throw new Error('无效的谱系人物标识');
+        }
+        const recordKeyValue = rest.slice(0, sep);
+        const nodeId = rest.slice(sep + 2);
+        const record = await genealogies.get(recordKeyValue);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+          throw new Error('当前聊天找不到这份谱系记录');
+        }
+        const view = buildGenealogyLocalView(record, await canon.getBranch(namespace));
+        const node = view.nodes.find(item => item.id === nodeId);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        if (!node) {
+          throw new Error('该人物已不属于当前历史分支，无法切换灯色');
+        }
+        const [currentNodes, currentModes] = await Promise.all([
+          ruinReferences.readWorldSettingGenealogyNodes(namespace),
+          ruinReferences.readMemoryLampModes(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const referenceId = `${recordKeyValue}::${nodeId}`;
+        const matches = (item: { referenceId: string; recordKey: string; nodeId: string }) =>
+          item.referenceId === referenceId || (item.recordKey === recordKeyValue && item.nodeId === nodeId);
+        const exists = currentNodes.some(matches);
+        if (mode === 'red' && exists) {
+          await ruinReferences.writeWorldSettingGenealogyNodes(namespace, currentNodes.filter(item => !matches(item)));
+        } else if (mode !== 'red' && !exists) {
+          await ruinReferences.writeWorldSettingGenealogyNodes(namespace, [
+            ...currentNodes,
+            { referenceId, recordKey: recordKeyValue, nodeId, name: node.name, requestId: record.requestId },
+          ]);
+        }
+        await ruinReferences.writeMemoryLampModes(namespace, { ...currentModes, [normalizedId]: mode });
+        affectedView = 'genealogy';
+      } else if (normalizedId.startsWith('shixiang:')) {
+        const exhibitId = normalizedId.slice('shixiang:'.length).trim();
+        const [exhibits, branch] = await Promise.all([
+          shixiangRepository.exhibits(namespace),
+          canon.getBranch(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const exhibit = exhibits.find(item => item.id === exhibitId && (item.status === 'paid' || item.status === 'ready'));
+        if (!exhibit) {
+          throw new Error('当前聊天找不到这份事相藏品');
+        }
+        if (assessShixiangExhibitCanon(exhibit, branch) === 'stale') {
+          throw new Error('该事相已不属于当前历史分支，无法切换灯色');
+        }
+        const [worldIds, mutedIds, currentModes] = await Promise.all([
+          ruinReferences.readWorldSettingShixiangIds(namespace),
+          ruinReferences.readMutedShixiangIds(namespace),
+          ruinReferences.readMemoryLampModes(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const nextWorld = mode === 'red'
+          ? worldIds.filter(id => id !== exhibitId)
+          : (worldIds.includes(exhibitId) ? worldIds : [...worldIds, exhibitId]);
+        const nextMuted = mode === 'red'
+          ? (mutedIds.includes(exhibitId) ? mutedIds : [...mutedIds, exhibitId])
+          : mutedIds.filter(id => id !== exhibitId);
+        await ruinReferences.writeWorldSettingShixiangIds(namespace, nextWorld);
+        await ruinReferences.writeMutedShixiangIds(namespace, nextMuted);
+        await ruinReferences.writeMemoryLampModes(namespace, { ...currentModes, [normalizedId]: mode });
+        affectedView = 'alchemy';
+      } else if (normalizedId.startsWith('butterfly:')) {
+        const runId = normalizedId.slice('butterfly:'.length).trim();
+        const [allRecords, allTombstones] = await Promise.all([
+          butterflies.list(namespace),
+          butterflies.listMemoryTombstones(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        if (!allRecords.some(item => item.runId === runId) && !allTombstones.some(item => item.runId === runId)) {
+          throw new Error('当前聊天找不到这份蝴蝶效应档案');
+        }
+        const [mutedRuns, currentModes] = await Promise.all([
+          ruinReferences.readMutedButterflyRunIds(namespace),
+          ruinReferences.readMemoryLampModes(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const nextMuted = mode === 'red'
+          ? (mutedRuns.includes(runId) ? mutedRuns : [...mutedRuns, runId])
+          : mutedRuns.filter(id => id !== runId);
+        await ruinReferences.writeMutedButterflyRunIds(namespace, nextMuted);
+        await ruinReferences.writeMemoryLampModes(namespace, { ...currentModes, [normalizedId]: mode });
+        affectedView = 'timeline';
+      } else {
+        let bioId = '';
+        if (normalizedId.startsWith('biography:')) {
+          bioId = normalizedId.slice('biography:'.length).trim();
+        } else {
+          try {
+            const parsed = JSON.parse(normalizedId) as unknown;
+            if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
+              bioId = parsed[0].trim();
+            }
+          } catch {
+            bioId = '';
+          }
+        }
+        if (!bioId) {
+          throw new Error('不支持的记忆条目类型');
+        }
+        const allBiographies = await biographies.list(namespace);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const record = allBiographies.find(item =>
+          item.status === 'committed' && (item.biographyId === bioId || item.key === bioId));
+        if (!record) {
+          throw new Error('当前聊天找不到这份已归档传记');
+        }
+        const [worldIds, mutedIds, currentModes] = await Promise.all([
+          ruinReferences.readWorldSettingBiographyIds(namespace),
+          ruinReferences.readMutedBiographyIds(namespace),
+          ruinReferences.readMemoryLampModes(namespace),
+        ]);
+        if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+        const filteredWorld = worldIds.filter(id => id !== record.biographyId && id !== record.key);
+        const filteredMuted = mutedIds.filter(id => id !== record.biographyId && id !== record.key);
+        await ruinReferences.writeWorldSettingBiographyIds(
+          namespace,
+          mode === 'blue' ? [...filteredWorld, record.biographyId] : filteredWorld,
+        );
+        await ruinReferences.writeMutedBiographyIds(
+          namespace,
+          mode === 'red' ? [...filteredMuted, record.biographyId] : filteredMuted,
+        );
+        const nextModes: Record<string, MemoryLampMode> = { ...currentModes };
+        delete nextModes[`biography:${record.key}`];
+        nextModes[`biography:${record.biographyId}`] = mode;
+        await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+        affectedView = 'biography';
+      }
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      const memorySnapshot = await loadCanonMemory('manual');
+      if (context !== contextRevision) throw new GenerationCancelledError('butterfly');
+      publishDataChanged({ views: [affectedView, 'settings'], reason: 'world-settings-changed' });
+      if (!memorySnapshot) {
+        const fallback = canonMemory.snapshot();
+        if (fallback) return fallback;
+        throw new Error('已保存灯色设置；当前正在刷新正文记忆，请稍后刷新查看');
+      }
+      if (canonMemory.lastFailure()) throw new Error(canonMemory.lastFailure());
+      return memorySnapshot;
+    }),
+    listWorldSettingGenealogyTrees: () =>
+      ruinReferences.readWorldSettingGenealogyTrees(scopeReader.getNamespace()),
+    toggleWorldSettingGenealogyTree: genealogyRecordKey => mutateReferences(async () => {
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const record = await genealogies.get(genealogyRecordKey);
+      if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+        throw new Error('Genealogy record does not belong to the current chat');
+      }
+      const view = buildGenealogyLocalView(record, await canon.getBranch(namespace));
+      if (!view.nodes.length) throw new Error('该谱系暂无属于当前历史分支的有效人物，无法纳入主世界设定');
+      const current = await ruinReferences.readWorldSettingGenealogyTrees(namespace);
+      if (context !== contextRevision) throw new GenerationCancelledError('genealogy');
+      const exists = current.some(item => item.recordKey === genealogyRecordKey);
+      const next = exists
+        ? current.filter(item => item.recordKey !== genealogyRecordKey)
+        : [
+            ...current,
+            {
+              referenceId: `tree:${genealogyRecordKey}`,
+              recordKey: genealogyRecordKey,
+              focusName: record.result.focusCharacterName,
+              requestId: record.requestId,
+            },
+          ];
+      const saved = await ruinReferences.writeWorldSettingGenealogyTrees(namespace, next);
+      if (context !== contextRevision) throw new GenerationCancelledError('genealogy');
+      publishDataChanged({ views: ['genealogy', 'settings'], reason: 'world-settings-changed' });
+      void refreshCanonMemory('world-settings-changed');
+      return saved;
+    }),
+    listWorldSettingGenealogyNodes: () =>
+      ruinReferences.readWorldSettingGenealogyNodes(scopeReader.getNamespace()),
+    toggleWorldSettingGenealogyNode: (genealogyRecordKey, nodeId) => mutateReferences(async () => {
+      const context = contextRevision;
+      const namespace = scopeReader.getNamespace();
+      const record = await genealogies.get(genealogyRecordKey);
+      if (!record || namespaceKey(record.namespace) !== namespaceKey(namespace)) {
+        throw new Error('Genealogy record does not belong to the current chat');
+      }
+      const view = buildGenealogyLocalView(record, await canon.getBranch(namespace));
+      const node = view.nodes.find(item => item.id === nodeId);
+      if (!node) throw new Error('该人物已不属于当前历史分支，无法纳入主世界设定');
+      const [current, currentTrees, lampModes] = await Promise.all([
+        ruinReferences.readWorldSettingGenealogyNodes(namespace),
+        ruinReferences.readWorldSettingGenealogyTrees(namespace),
+        ruinReferences.readMemoryLampModes(namespace),
+      ]);
+      if (context !== contextRevision) throw new GenerationCancelledError('genealogy');
+      const referenceId = `${genealogyRecordKey}::${nodeId}`;
+      const lampKey = `genealogy:${referenceId}`;
+      const matches = (item: { referenceId: string; recordKey: string; nodeId: string }) =>
+        item.referenceId === referenceId || (item.recordKey === genealogyRecordKey && item.nodeId === nodeId);
+      const exists = current.some(matches);
+      const inTree = currentTrees.some(item => item.recordKey === genealogyRecordKey);
+      const explicit = resolveExplicitLampMode(lampModes, lampKey);
+      const normalizedExplicit: MemoryLampMode | null = explicit === 'blue' ? 'green' : explicit;
+      const currentLamp: MemoryLampMode = normalizedExplicit ?? (exists || inTree ? 'green' : 'red');
+      const adding = currentLamp === 'red';
+      const next = adding
+        ? (exists ? current : [...current, { referenceId, recordKey: genealogyRecordKey, nodeId, name: node.name, requestId: record.requestId }])
+        : current.filter(item => !matches(item));
+      const saved = await ruinReferences.writeWorldSettingGenealogyNodes(namespace, next);
+      const nextModes: Record<string, MemoryLampMode> = { ...lampModes };
+      if (adding) nextModes[lampKey] = 'green';
+      else if (inTree) nextModes[lampKey] = 'red';
+      else delete nextModes[lampKey];
+      await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+      if (context !== contextRevision) throw new GenerationCancelledError('genealogy');
+      publishDataChanged({ views: ['genealogy', 'settings'], reason: 'world-settings-changed' });
+      void refreshCanonMemory('world-settings-changed');
+      return saved;
+    }),
+    removeRuinShixiangReference: exhibitId => mutateReferences(async () => {
+      const namespace = scopeReader.getNamespace();
+      const revision = contextRevision;
+      const refs = await ruinReferences.readShixiang(namespace);
+      if (revision !== contextRevision || namespaceKey(scopeReader.getNamespace()) !== namespaceKey(namespace)) throw new GenerationCancelledError('ruin');
+      const saved = await ruinReferences.writeShixiang(namespace, refs.filter(reference => reference.exhibitId !== exhibitId));
+      publishDataChanged({ views: ['alchemy', 'ruin'], reason: 'ruin-references' });
+      return saved;
+    }),
     toggleBiographyRuinReference: recordKey => mutateReferences(async () => {
       const namespace = scopeReader.getNamespace();
       const record = await biographies.get(recordKey);
@@ -1285,7 +2013,28 @@ async function bootstrap(): Promise<void> {
       }) ?? undefined;
       const deleted = await butterflies.deleteRun(namespace, runId, tombstone);
       if (!deleted) return false;
-      publishDataChanged({ views: ['timeline', 'genealogy', 'ruin'], reason: 'butterfly-deleted' });
+      if (!tombstone) {
+        await serializeReferences(namespace, async () => {
+          const mutedRuns = await ruinReferences.readMutedButterflyRunIds(namespace);
+          if (mutedRuns.includes(runId)) {
+            await ruinReferences.writeMutedButterflyRunIds(namespace, mutedRuns.filter(id => id !== runId));
+          }
+          const lampKey = `butterfly:${runId}`;
+          const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+          if (Object.hasOwn(lampModes, lampKey)) {
+            const nextModes = { ...lampModes };
+            delete nextModes[lampKey];
+            await ruinReferences.writeMemoryLampModes(namespace, nextModes);
+          }
+          const keywordOverrides = await ruinReferences.readMemoryKeywordOverrides(namespace);
+          if (Object.hasOwn(keywordOverrides, lampKey)) {
+            const nextOverrides = { ...keywordOverrides };
+            delete nextOverrides[lampKey];
+            await ruinReferences.writeMemoryKeywordOverrides(namespace, nextOverrides);
+          }
+        });
+      }
+      publishDataChanged({ views: ['timeline', 'genealogy', 'ruin', 'settings'], reason: 'butterfly-deleted' });
       refreshCanonMemory('butterfly-archive-deleted');
       return true;
     },
@@ -1332,6 +2081,7 @@ async function bootstrap(): Promise<void> {
       const namespace = scopeReader.getNamespace();
       const references = await ruinReferences.read(namespace);
       const biographyReferences = await ruinReferences.readBiographies(namespace);
+      const shixiangReferences = await ruinReferences.readShixiang(namespace);
       const runtime = await host.getRuinRuntimeSnapshot();
       if (context !== contextRevision) throw new GenerationCancelledError('ruin');
       if (activeTasks.size > 0 || runtime.flowState !== 'idle') {
@@ -1340,33 +2090,93 @@ async function bootstrap(): Promise<void> {
       ruinController.cancelPending();
       genealogyController.cancelPending();
       butterflyController.cancelPending();
+      await biographyController.cancelPending();
+      alchemy?.cancel({ silent: true });
       generator.cancel('butterfly');
       lifecycle.resetReturnPreparation();
       settings.setRuinDraft(namespace, null);
       settings.clearButterflyReferences(namespace);
       const butterflyPending = await butterflies.listPending(namespace);
-      const [genealogiesCleared, ruinsCleared] = await Promise.all([
+      const [
+        genealogiesCleared,
+        ruinsCleared,
+        biographiesCleared,
+        shixiangCleared,
+        alchemyCleared,
+      ] = await Promise.all([
         genealogies.clear(namespace),
         ruins.clear(namespace),
+        biographies.clear(namespace),
+        shixiangRepository.clear(namespace),
+        alchemyRepository.clear(namespace),
         ...butterflyPending.map(item =>
           butterflies.deletePending(item.key).catch(() => false)
         ),
       ]);
+      await alchemy?.clearLegacyPrompt().catch(() => {});
       await ruinReferences.write(namespace, []);
       await ruinReferences.writeBiographies(namespace, []);
+      await ruinReferences.writeShixiang(namespace, []);
+      await ruinReferences.writeWorldSettingGenealogyNodes(namespace, []);
+      await ruinReferences.writeWorldSettingGenealogyTrees(namespace, []);
+      await ruinReferences.writeWorldSettingBiographyIds(namespace, []);
+      await ruinReferences.writeWorldSettingShixiangIds(namespace, []);
+      await ruinReferences.writeMutedBiographyIds(namespace, []);
+      await ruinReferences.writeMutedShixiangIds(namespace, []);
+      const lampModes = await ruinReferences.readMemoryLampModes(namespace);
+      const nextLampModes: Record<string, MemoryLampMode> = {};
+      let lampPruned = false;
+      for (const [key, value] of Object.entries(lampModes)) {
+        if (
+          key.startsWith('genealogy:')
+          || key.startsWith('genealogy-tree:')
+          || key.startsWith('biography:')
+          || key.startsWith('shixiang:')
+        ) {
+          lampPruned = true;
+          continue;
+        }
+        nextLampModes[key] = value;
+      }
+      if (lampPruned) {
+        await ruinReferences.writeMemoryLampModes(namespace, nextLampModes);
+      }
+      const keywordOverrides = await ruinReferences.readMemoryKeywordOverrides(namespace);
+      const nextOverrides: Record<string, string[]> = {};
+      let overridesPruned = false;
+      for (const [key, value] of Object.entries(keywordOverrides)) {
+        if (
+          key.startsWith('genealogy:')
+          || key.startsWith('genealogy-tree:')
+          || key.startsWith('biography:')
+          || key.startsWith('shixiang:')
+        ) {
+          overridesPruned = true;
+          continue;
+        }
+        nextOverrides[key] = value;
+      }
+      if (overridesPruned) {
+        await ruinReferences.writeMemoryKeywordOverrides(namespace, nextOverrides);
+      }
       if (context !== contextRevision) throw new GenerationCancelledError('ruin');
       publishRuinReferences([]);
       publishDataChanged({
-        views: ['genealogy', 'ruin', 'settings', 'timeline'],
+        views: ['genealogy', 'ruin', 'biography', 'alchemy', 'settings', 'timeline'],
         reason: 'cache-cleared',
       });
+      void refreshCanonMemory('cache-cleared');
       return {
         ruinDraftCleared: true,
-        ruinReferencesCleared: references.length + biographyReferences.length,
+        ruinReferencesCleared: references.length + biographyReferences.length + shixiangReferences.length,
         genealogiesCleared,
         ruinsCleared,
         // internal.81 v19：缓存清理一并清除蝴蝶待结算快照（失败/残留/未归档）。
         butterflyPendingCleared: butterflyPending.length,
+        biographiesCleared,
+        shixiangCleared,
+        alchemyCardsCleared: alchemyCleared.cardsCleared,
+        alchemyCollectionsCleared: alchemyCleared.collectionsCleared,
       };
     }),
     clearErrorLog: () => settings.clearErrorLog(),
@@ -1477,7 +2287,6 @@ async function bootstrap(): Promise<void> {
       if (disposed) return;
       disposed = true;
       floorButtons?.dispose();
-      for (const { name, listener } of alchemyRefreshSubscriptions) events.bridge.off?.(name, listener);
       void alchemy?.contextChanged();
       contextRevision += 1;
       globalThis.removeEventListener(WORKBENCH_CANCEL_TASK_EVENT, onCancelTask);
@@ -1489,7 +2298,6 @@ async function bootstrap(): Promise<void> {
       }
       void canonMemory.clear('dispose', Date.now());
       clearP4DerivedCache('dispose');
-      biographyPreSend.dispose();
       registration.dispose();
       timeKernel.dispose();
       disposeHostStatusToast();
@@ -1517,7 +2325,7 @@ async function bootstrap(): Promise<void> {
   // F-03（internal.83）：就绪清扫（Y 入口）——补掉「上次会话期间消息已消失但
   // 事件缺失/未处理」的跨会话孤儿残留。namespace 未就绪时内部跳过。
   runCanonOrphanReconcile();
-  alchemyRefresh();
+  void alchemy?.clearLegacyPrompt().catch(() => {});
 }
 
 async function fetchCustomApiModels(
@@ -1800,6 +2608,15 @@ async function collectCurrentData(
     pendingButterflies,
     canonMemoryTombstones,
     references,
+    worldSettingShixiangIds,
+    worldSettingBiographyIds,
+    worldSettingGenealogyNodes,
+    worldSettingGenealogyTrees,
+    mutedShixiangIds,
+    mutedBiographyIds,
+    mutedButterflyRunIds,
+    memoryKeywordOverrides,
+    memoryLampModes,
   ] = await Promise.all([
     biographies.list(namespace),
     genealogies.list(namespace),
@@ -1808,6 +2625,15 @@ async function collectCurrentData(
     butterflies.listPending(namespace),
     butterflies.listMemoryTombstones(namespace),
     ruinReferences.read(namespace),
+    ruinReferences.readWorldSettingShixiangIds(namespace),
+    ruinReferences.readWorldSettingBiographyIds(namespace),
+    ruinReferences.readWorldSettingGenealogyNodes(namespace),
+    ruinReferences.readWorldSettingGenealogyTrees(namespace),
+    ruinReferences.readMutedShixiangIds(namespace),
+    ruinReferences.readMutedBiographyIds(namespace),
+    ruinReferences.readMutedButterflyRunIds(namespace),
+    ruinReferences.readMemoryKeywordOverrides(namespace),
+    ruinReferences.readMemoryLampModes(namespace),
   ]);
   return {
     biographies: biographyRecords,
@@ -1817,9 +2643,17 @@ async function collectCurrentData(
     pendingButterflies,
     canonMemoryTombstones,
     ruinReferences: references,
+    worldSettingShixiangIds,
+    worldSettingBiographyIds,
+    worldSettingGenealogyNodes,
+    worldSettingGenealogyTrees,
+    mutedShixiangIds,
+    mutedBiographyIds,
+    mutedButterflyRunIds,
+    memoryKeywordOverrides,
+    memoryLampModes,
     ...(alchemyRepository ? {
       alchemyCollections: await alchemyRepository.collections(namespace),
-      alchemyArtifacts: await alchemyRepository.artifacts(namespace),
     } : {}),
   };
 }

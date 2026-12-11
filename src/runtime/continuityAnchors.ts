@@ -59,6 +59,8 @@ export function buildContinuityViewSafely(input: {
   query: string;
   targetView?: CanonResolvedView | ArtifactCanonAssessmentTargetView;
   branch?: CanonBranch;
+  /** 被红灯禁用的产物 ID；命中关系簇时整簇抑制，避免只透出单侧叙事。 */
+  excludedArtifactIds?: ReadonlySet<string>;
   /** 全文复核专用：只附所选锚的原文与同一作品现状，不回扫整本传记。 */
   includeCommittedProse?: boolean;
   cacheScope?: {
@@ -140,10 +142,33 @@ export function buildContinuityViewSafely(input: {
     const cached = readP4DerivedCache(cacheScope, value => isContinuityView(value, empty().queryScopeHash));
     if (cached) return cached;
 
+    const blockedByExcluded = new Set<string>();
+    if (input.excludedArtifactIds && input.excludedArtifactIds.size > 0) {
+      for (const anchor of preferredAnchors) {
+        if (input.excludedArtifactIds.has(anchor.producer.artifactId)) {
+          blockedByExcluded.add(anchor.anchorId);
+        }
+      }
+      if (blockedByExcluded.size > 0) {
+        for (const cluster of relationClusters(currentRelations)) {
+          if (cluster.memberIds.some(id => blockedByExcluded.has(id))) {
+            cluster.memberIds.forEach(id => blockedByExcluded.add(id));
+          }
+        }
+      }
+    }
+    const eligibleImpactAnchors = blockedByExcluded.size > 0
+      ? impactAnchors.filter(anchor => !blockedByExcluded.has(anchor.anchorId))
+      : impactAnchors;
+    const activeImpactRelations = blockedByExcluded.size > 0
+      ? impactRelations.filter(relation =>
+        relation.memberAnchorIds.every(id => !blockedByExcluded.has(id)))
+      : impactRelations;
+
     // “同 revision”是第一道边界；现有 P2-B Canon 评估是第二道边界。
     // 只评估影响窗内的锚。评估失败只跳过该锚，不阻断传记或墟境生成。
     const anchors = input.targetView
-      ? impactAnchors.filter(anchor => {
+      ? eligibleImpactAnchors.filter(anchor => {
         const binding = findProducerBinding(input.records, anchor);
         if (!binding) return false;
         try {
@@ -161,7 +186,7 @@ export function buildContinuityViewSafely(input: {
           return false;
         }
       })
-      : impactAnchors;
+      : eligibleImpactAnchors;
     const byId = new Map(anchors.map(anchor => [anchor.anchorId, anchor]));
     // 同一冻结事件只保留最早提交的一个锚，避免回忆/重复传记占满预算。
     const relevant: GeneratedContinuityAnchor[] = [];
@@ -173,7 +198,7 @@ export function buildContinuityViewSafely(input: {
       relevant.push(anchor);
     }
 
-    const selection = selectRelationAwareAnchors(relevant, anchors, impactRelations);
+    const selection = selectRelationAwareAnchors(relevant, anchors, activeImpactRelations);
     const handles = new Map(selection.selected.map((anchor, index) => [anchor.anchorId, `C${index + 1}`]));
     const view: ContinuityView = {
       ...empty(),
@@ -263,6 +288,7 @@ function continuityCacheScope(
     anchorSetHash: fingerprintText(JSON.stringify({
       producerState,
       relationState,
+      excludedArtifactIds: input.excludedArtifactIds ? [...input.excludedArtifactIds].sort() : [],
       includeCommittedProse: Boolean(input.includeCommittedProse),
     })),
   };

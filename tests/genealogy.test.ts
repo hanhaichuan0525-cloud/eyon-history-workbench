@@ -688,8 +688,53 @@ test('宗族结果要求人物短传；错误生卒由权威资料校准，不�
       input,
       context: makeContext(),
     }),
-    /性格侧写和经历短传/u,
+    /性格侧写和经历短传.*马克西姆三世/u,
   );
+
+  // 少数边缘节点缺 profile 或把字段扁平写在外层时，应归一化并本地回退，不中断整棵谱系
+  const tolerant = structuredClone(makeResult()) as unknown as {
+    nodes: Array<Record<string, unknown>>;
+    edges: Array<Record<string, unknown>>;
+  };
+  tolerant.nodes.push({
+    ...structuredClone(tolerant.nodes[1]),
+    id: 'grandpa',
+    name: '马克西姆二世',
+    generation: -2,
+    provenance: 'generated',
+    birth: life('known', 398, '约复兴纪元398年'),
+    death: life('deceased', 456, '约复兴纪元456年'),
+    relationToFocus: '祖父',
+    summary: '在旧帝国边境长期镇守的老皇帝。',
+    profile: { personality: '', lifeExperience: '' },
+    sourceRefs: [],
+  });
+  tolerant.edges.push({
+    id: 'e-grandpa',
+    from: 'grandpa',
+    to: 'father',
+    relationType: 'parent',
+    label: '父子',
+    sourceRefs: [],
+  });
+  const flattenedFather = tolerant.nodes[1];
+  delete flattenedFather.profile;
+  flattenedFather.personality = '审慎而重视秩序。';
+  flattenedFather.life_experience = '长期维系皇室与旧贵族的平衡。';
+  const warnings: string[] = [];
+  const normalized = parseAndValidateGenealogy(JSON.stringify(tolerant), {
+    requestId,
+    input,
+    context: makeContext(),
+    onWarning: warning => warnings.push(warning),
+  });
+  const fatherNode = normalized.nodes.find(node => node.id === 'father');
+  const grandpaNode = normalized.nodes.find(node => node.name === '马克西姆二世');
+  assert.equal(fatherNode?.profile.personality, '审慎而重视秩序。');
+  assert.equal(fatherNode?.profile.lifeExperience, '长期维系皇室与旧贵族的平衡。');
+  assert.equal(grandpaNode?.profile.personality, '性格侧写待考');
+  assert.equal(grandpaNode?.profile.lifeExperience, '在旧帝国边境长期镇守的老皇帝。');
+  assert.ok(warnings.includes('profile-fallback-filled:grandpa'));
 
   const invalidAge = structuredClone(makeResult());
   invalidAge.nodes[1].birth = life('known', 460, '约复兴纪元460年');
@@ -748,6 +793,9 @@ test('家庭展开合同在初次与纠正生成中保留人数目标，并隔�
       assert.match(prompt, /人数不足不新增错误输出/u);
       assert.match(prompt, /两套家族分别计数/u);
       assert.match(prompt, /不编新纪元/u);
+      assert.match(prompt, /<WORLD_REGISTER>/u);
+      assert.match(prompt, /<LEXICON>/u);
+      assert.match(prompt, /书吏、文吏.*→书记员/u);
     }
   }
 });
@@ -1447,4 +1495,46 @@ test('R-02：谱系 prompt 不再二次选源，sources 与 sourceIndex（receip
       source.sourceId === 'S3'),
     '低相关条目也不得被谱系 prompt 二次排名丢弃',
   );
+});
+
+test('宗族校验自动补齐模型省略的机械布尔与空数组字段', () => {
+  const raw = makeResult() as Record<string, any>;
+  for (const node of raw.nodes) {
+    delete node.isFocus;
+    delete node.isMvuCharacter;
+    delete node.viewable;
+    delete node.canInjectToRuin;
+  }
+  delete raw.nodes[1].mvuId;
+  delete raw.nodes[1].identities;
+  delete raw.nodes[1].lifeLevel;
+  delete raw.nodes[1].provenance;
+  delete raw.nodes[1].aliases;
+  delete raw.nodes[1].sourceRefs;
+  delete raw.edges[0].sourceRefs;
+  delete raw.referenceSummary.familyNames;
+  delete raw.qualityChecks;
+
+  const parsed = parseAndValidateGenealogy(JSON.stringify(raw), {
+    requestId,
+    input,
+    context: makeContext(),
+  });
+  assert.equal(parsed.nodes[0].isFocus, true);
+  assert.equal(parsed.nodes[0].isMvuCharacter, true);
+  assert.equal(parsed.nodes[0].viewable, true);
+  assert.equal(parsed.nodes[0].canInjectToRuin, true);
+  assert.equal(parsed.nodes[1].mvuId, '');
+  assert.equal(parsed.nodes[1].isFocus, false);
+  assert.equal(parsed.nodes[1].isMvuCharacter, false);
+  // father 命中事实锁 roster：脚本按契约重新判定为 explicit 并补回来源，不再补成 generated。
+  assert.equal(parsed.nodes[1].provenance, 'explicit');
+  assert.ok(parsed.nodes[1].sourceRefs.length > 0, '事实锁人物应恢复 roster 来源');
+  assert.deepEqual(parsed.nodes[1].identities, []);
+  assert.equal(parsed.nodes[1].lifeLevel, '');
+  assert.deepEqual(parsed.nodes[1].aliases, []);
+  // 该关系边连接事实锁人物，脚本同样补回了 roster 来源。
+  assert.ok(parsed.edges[0].sourceRefs.length > 0, '事实锁关系边应恢复来源');
+  assert.deepEqual(parsed.referenceSummary.familyNames, []);
+  assert.equal(parsed.qualityChecks.focusIsMvuCharacter, true);
 });

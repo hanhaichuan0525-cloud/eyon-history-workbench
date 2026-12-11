@@ -115,9 +115,9 @@ export function buildQualifiedEvidenceView(input: {
         }
         return roles;
       }, []);
-      const allowedUses = allowedNarrativeUses(temporal.fit, geographic.fit, entityRoles);
+      const allowedUses = allowedNarrativeUses(temporal.fit, geographic.fit, entityRoles, passage.sourceType);
       const forbiddenUses = [
-        ...forbiddenNarrativeUses(temporal.fit, geographic.fit, revision.fit),
+        ...forbiddenNarrativeUses(temporal.fit, geographic.fit, revision.fit, passage.sourceType),
       ];
       return {
         passageId: passage.passageId,
@@ -290,13 +290,16 @@ function allowedNarrativeUses(
   temporal: EvidenceTemporalFit,
   geographic: EvidenceGeographicFit,
   entityRoles: QualifiedEvidencePassage['entityRoles'],
+  sourceType?: EvidencePassage['sourceType'],
 ): EvidenceNarrativeUse[] {
   const uses = new Set<EvidenceNarrativeUse>(['background', 'reference']);
   const hasRequiredActor = entityRoles.some(role =>
     role.disposition === 'required' || role.disposition === 'group-required');
+  const offStageChat = sourceType === 'chat' && !['stage', 'inside-scope'].includes(geographic) && !hasRequiredActor;
   // 年代未知的当代人物、组织、官职或家族不能仅因“被检索到”就成为历史演员；
+  // 与目标地点无关的近期聊天正文（chat）同样只作背景/参照，不授予历史演员资格；
   // 玩家明确要求的角色仍由 CastManifest 保持在场资格。
-  if (entityRoles.length > 0 && (temporal !== 'unknown' || hasRequiredActor)) {
+  if (entityRoles.length > 0 && !offStageChat && (temporal !== 'unknown' || hasRequiredActor)) {
     uses.add('actor');
   }
   if (temporal === 'antecedent') uses.add('cause');
@@ -309,8 +312,12 @@ function forbiddenNarrativeUses(
   temporal: EvidenceTemporalFit,
   geographic: EvidenceGeographicFit,
   revision: EvidenceRevisionFit,
+  sourceType?: EvidencePassage['sourceType'],
 ): string[] {
   const forbidden: string[] = [];
+  if (sourceType === 'chat' && !['stage', 'inside-scope'].includes(geographic)) {
+    forbidden.push('不得将近期聊天楼层中的在场人物直接挪用为本轮历史或异地演员');
+  }
   if (geographic === 'external') {
     forbidden.push('不得仅凭相关性把该来源地点写成本轮事件发生地');
   }

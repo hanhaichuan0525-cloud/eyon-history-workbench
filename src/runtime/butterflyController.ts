@@ -63,6 +63,11 @@ export class ButterflyController {
   private readonly replayingRequests = new Set<string>();
   private cancellation = new AbortController();
   private epoch = 0;
+  private settlePoll: {
+    messageId: number;
+    epoch: number;
+    timer: ReturnType<typeof setInterval>;
+  } | null = null;
 
   constructor(dependencies: {
     assembler: TavernButterflyContextAssembler;
@@ -378,21 +383,46 @@ export class ButterflyController {
     return pending;
   }
 
-  async commitRendered(messageId: number): Promise<ButterflyRecord | null> {
+  async commitRendered(
+    messageId: number,
+    options?: { trustGenerationEnded?: boolean },
+  ): Promise<ButterflyRecord | null> {
     // 清理伪面板会触发一次受影响楼层重绘；同楼重入只负责显示刷新，不能
     // 并发启动第二次归档。外层互斥覆盖清理、结算与正式面板写回全过程。
     if (this.renderedCommits.has(messageId)) return null;
     const token = Symbol('commit');
     this.renderedCommits.set(messageId, token);
     try {
-      return await awaitTaskCancellation(this.commitRenderedOnce(messageId), this.cancellation.signal);
+      return await awaitTaskCancellation(this.commitRenderedOnce(messageId, options), this.cancellation.signal);
     } finally {
       if (this.renderedCommits.get(messageId) === token) this.renderedCommits.delete(messageId);
     }
   }
 
-  private async commitRenderedOnce(messageId: number): Promise<ButterflyRecord | null> {
+  private async commitRenderedOnce(
+    messageId: number,
+    options?: { trustGenerationEnded?: boolean },
+  ): Promise<ButterflyRecord | null> {
     const epoch = this.epoch;
+    const assistant = this.runtime
+      .getChatMessages(messageId, { include_swipes: false })
+      .find(item => item.message_id === messageId);
+    if (!assistant || assistant.role !== 'assistant' || assistant.is_hidden) return null;
+    const stillGenerating = !options?.trustGenerationEnded && this.runtime.isGenerating?.() === true;
+    if (stillGenerating || !assistant.message.trim()) {
+      const pendingList = await this.repository.listPending(currentNamespace(this.runtime));
+      this.assertActive(epoch);
+      const hasMatchingPending = pendingList.some(record =>
+        isLatestVisibleTurnPair(this.runtime, record.request.trigger.userMessageId, messageId)
+      );
+      if (hasMatchingPending) {
+        await this.narrativeShell.clearActive();
+        this.assertActive(epoch);
+        if (stillGenerating) this.ensureSettlePoll(messageId, epoch);
+      }
+      return null;
+    }
+    this.stopSettlePoll();
     // 显示正则只认识 <butterfly_panel> 标签，无法判断标签来自脚本还是模型。
     // 因此在任何归档判断之前先做楼层授权：普通正文里由模型仿写的面板会
     // 被剥离；正式面板必须带脚本写入且属于当前 swipe 的请求元数据。
@@ -531,6 +561,7 @@ export class ButterflyController {
 
   cancelPending(): void {
     this.epoch += 1;
+    this.stopSettlePoll();
     this.cancellation.abort(new GenerationCancelledError('butterfly'));
     this.cancellation = new AbortController();
     // 取消后允许同一玩家楼立即重试。旧 Promise 的 finally 必须以身份
@@ -593,6 +624,59 @@ export class ButterflyController {
   async onRuinEntered(): Promise<void> {
     this.cancelPending();
     await this.narrativeShell.clearActive();
+  }
+
+  async onGenerationFinished(stopped = false): Promise<ButterflyRecord | null> {
+    const hadPendingPoll = this.settlePoll !== null;
+    const targetId = this.settlePoll?.messageId ?? this.runtime.getLastMessageId();
+    this.stopSettlePoll();
+    if (stopped) {
+      await this.narrativeShell.clearActive().catch(() => undefined);
+      if (hadPendingPoll) {
+        this.hooks.onStatus?.('butterfly_pending', '遣返正文已停止，请重新生成或重试本轮结算');
+      }
+      return null;
+    }
+    if (!Number.isInteger(targetId) || targetId < 0) return null;
+    const assistant = this.runtime
+      .getChatMessages(targetId, { include_swipes: false })
+      .find(item => item.message_id === targetId);
+    if (!assistant || assistant.role !== 'assistant' || assistant.is_hidden || !assistant.message.trim()) {
+      return null;
+    }
+    return this.commitRendered(targetId, { trustGenerationEnded: true });
+  }
+
+  private ensureSettlePoll(messageId: number, epoch: number): void {
+    if (this.settlePoll && this.settlePoll.messageId === messageId && this.settlePoll.epoch === epoch) return;
+    this.stopSettlePoll();
+    let checks = 0;
+    const timer = setInterval(() => {
+      checks += 1;
+      if (this.epoch !== epoch) {
+        this.stopSettlePoll();
+        return;
+      }
+      if (this.runtime.isGenerating?.() !== true) {
+        this.stopSettlePoll();
+        void this.commitRendered(messageId).catch(error => {
+          console.error('[Eyon History Workbench] butterfly settle commit failed', error);
+        });
+        return;
+      }
+      if (checks >= 600) {
+        this.stopSettlePoll();
+        this.hooks.onStatus?.('butterfly_pending', '等待遣返正文结束超时，请刷新后重试本轮结算');
+      }
+    }, 500);
+    (timer as { unref?: () => void }).unref?.();
+    this.settlePoll = { messageId, epoch, timer };
+  }
+
+  private stopSettlePoll(): void {
+    if (!this.settlePoll) return;
+    clearInterval(this.settlePoll.timer);
+    this.settlePoll = null;
   }
 
   async releaseStaleNarrative(latestUserMessageId: number): Promise<void> {

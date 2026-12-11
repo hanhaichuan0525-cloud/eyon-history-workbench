@@ -12,12 +12,19 @@ import {
   requireCustomApiBaseUrl,
   requireCustomApiKey,
 } from './customApiCredentials.ts';
+import { buildArchiveToolDefinition, type ToolTransportMessage } from './toolTransport.ts';
+import {
+  buildWorkbenchJsonTool,
+  WORKBENCH_JSON_TOOL_NAME,
+  type JsonSchemaObject,
+} from './toolSchemas.ts';
 
 interface TavernHostBindings {
   getCurrentCharacterName(): string | null;
   getCurrentChatId(): string;
   getLastMessageId(): number;
   isGenerating?(): boolean | undefined;
+  getLiveMessageExtra?(messageId: number): Record<string, unknown> | undefined;
   getChatMessages(
     range: number | string,
     options?: { include_swipes?: boolean },
@@ -49,6 +56,7 @@ interface TavernHostBindings {
     custom_api: RuntimeCustomApi;
     signal?: AbortSignal;
     timeoutMs?: number;
+    stream?: boolean;
     deepseekStructured?: boolean;
   }): Promise<unknown>;
 }
@@ -56,7 +64,8 @@ interface TavernHostBindings {
 export type CustomApiFailureKind =
   | 'transport'
   | 'provider_http'
-  | 'empty_response';
+  | 'empty_response'
+  | 'content_blocked';
 
 /**
  * 中转 API 请求超时兜底（毫秒）。设置项 customApiTimeoutMs 缺省时使用。
@@ -132,13 +141,17 @@ export class TavernRuntimeAdapter implements TavernRuntime {
       ) {
         return [];
       }
+      const rawExtra = isRecord(raw.extra) ? raw.extra : undefined;
+      const extra = options?.include_swipes === true
+        ? rawExtra
+        : mergeLiveMessageExtra(this.readLiveExtra(messageId), rawExtra);
       return [{
         message_id: messageId,
         role,
         message: typeof raw.message === 'string' ? raw.message : '',
         is_hidden: raw.is_hidden === true,
         data: isRecord(raw.data) ? raw.data : undefined,
-        extra: isRecord(raw.extra) ? raw.extra : undefined,
+        extra,
         swipe_id: typeof raw.swipe_id === 'number' ? raw.swipe_id : undefined,
         swipeInfo: Array.isArray(raw.swipe_info)
           ? raw.swipe_info.map(slot =>
@@ -158,7 +171,24 @@ export class TavernRuntimeAdapter implements TavernRuntime {
     }>,
     options?: { refresh?: 'none' | 'affected' | 'all' },
   ): Promise<void> {
-    await this.host.setChatMessages(messages, options);
+    const normalized = messages.map(update => {
+      if (!isRecord(update.extra)) return update;
+      const extra = preserveLiveReasoningExtra(
+        this.readLiveExtra(update.message_id),
+        update.extra,
+      );
+      return extra === update.extra ? update : { ...update, extra };
+    });
+    await this.host.setChatMessages(normalized, options);
+  }
+
+  private readLiveExtra(messageId: number): Record<string, unknown> | undefined {
+    try {
+      const extra = this.host.getLiveMessageExtra?.(messageId);
+      return isRecord(extra) ? extra : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async setExtensionPrompt(
@@ -199,13 +229,7 @@ export class TavernRuntimeAdapter implements TavernRuntime {
     return this.host.generateRaw(config);
   }
 
-  generateCustomRaw(config: {
-    messages: RuntimePrompt[];
-    custom_api: RuntimeCustomApi;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-    deepseekStructured?: boolean;
-  }): Promise<unknown> {
+  generateCustomRaw(config: Parameters<NonNullable<TavernRuntime['generateCustomRaw']>>[0]): Promise<unknown> {
     if (!this.host.generateCustomRaw) {
       throw new Error('Direct custom API channel is unavailable');
     }
@@ -335,6 +359,7 @@ export function createGlobalTavernRuntime(
         return undefined;
       }
     },
+    getLiveMessageExtra: messageId => readLiveMessageExtra(sillyTavern, messageId),
     getChatMessages,
     setChatMessages,
     setExtensionPrompt: requireFunction(
@@ -364,6 +389,50 @@ export function createGlobalTavernRuntime(
   });
 }
 
+const WORKBENCH_TOOL_CHOICE = {
+  type: 'function',
+  function: { name: WORKBENCH_JSON_TOOL_NAME },
+} as const;
+
+type CachedToolFloor = 'archive-generic' | 'tools-generic' | 'no-archive' | 'plain';
+const TOOL_MODE_FLOOR_BY_HOST = new WeakMap<object, Map<string, CachedToolFloor>>();
+
+function getHostToolModeCache(globalObject: Record<string, unknown>): Map<string, CachedToolFloor> {
+  let cache = TOOL_MODE_FLOOR_BY_HOST.get(globalObject);
+  if (!cache) {
+    cache = new Map<string, CachedToolFloor>();
+    TOOL_MODE_FLOOR_BY_HOST.set(globalObject, cache);
+  }
+  return cache;
+}
+
+const WORKBENCH_TOOL_DISPATCH_NOTE = [
+  '<tool_dispatch_protocol>',
+  `若当前接口已挂载函数工具 \`${WORKBENCH_JSON_TOOL_NAME}\`，请直接调用该工具：把契约要求的完整 JSON 对象本身填入 \`document\` 参数（不要再包成字符串；简短自检可填 \`reasoning\`）；若网关拒绝对象参数，则把完整 JSON 文本填入 \`json_payload\`。不要在工具外输出解释、Markdown 或多余文本。若工具不可用，则直接输出单个纯 JSON 对象。`,
+  '</tool_dispatch_protocol>',
+].join('\n');
+
+interface DispatchableMessage {
+  role: string;
+  content: string | null;
+}
+
+/** 工具投递说明挂在最后一条 user 上；普通布局与档案布局共用这一处。 */
+function appendToolDispatchNote<T extends DispatchableMessage>(messages: T[]): T[] {
+  if (!messages.length) return messages;
+  const copy = messages.map(message => ({ ...message }));
+  for (let i = copy.length - 1; i >= 0; i -= 1) {
+    if (copy[i]?.role === 'user') {
+      copy[i] = {
+        ...copy[i]!,
+        content: `${copy[i]!.content ?? ''}\n\n${WORKBENCH_TOOL_DISPATCH_NOTE}`,
+      };
+      return copy;
+    }
+  }
+  return [...copy, { role: 'user', content: WORKBENCH_TOOL_DISPATCH_NOTE } as unknown as T];
+}
+
 export async function requestCustomChatCompletion(
   globalObject: Record<string, unknown>,
   config: {
@@ -371,8 +440,18 @@ export async function requestCustomChatCompletion(
     custom_api: RuntimeCustomApi;
     signal?: AbortSignal;
     timeoutMs?: number;
+    stream?: boolean;
     /** DeepSeek 一键结构化：json_object + thinking disabled + 输出上限 8192 */
     deepseekStructured?: boolean;
+    /** ToolCall 结构化输出：附带函数工具定义，400/422 不兼容时自动降级退回普通 JSON。 */
+    toolCallStructured?: boolean;
+    /** 按模块契约生成的输出工具 document 参数 Schema；网关拒绝深层 Schema 时自动降级到通用对象 Schema。 */
+    toolDocumentSchema?: JsonSchemaObject;
+    /**
+     * 只读档案布局（上下文工具化）。给了就优先尝试：
+     * archive（工具档案） → tools（带模块 Schema 工具） → tools-generic（通用工具） → plain（纯 JSON）。
+     */
+    archiveMessages?: ToolTransportMessage[];
   },
 ): Promise<unknown> {
   const endpoint = requireCustomApiBaseUrl(config.custom_api.apiurl ?? '');
@@ -392,43 +471,68 @@ export async function requestCustomChatCompletion(
   const key = requireCustomApiKey(config.custom_api.key);
   let maxTokens = config.custom_api.max_tokens;
   let responseFormat = config.custom_api.response_format;
-  let includeBody = '';
+  const includeLines: string[] = [];
   if (config.deepseekStructured) {
     // DeepSeek 一键结构化：强制 json_object，禁用思考模式（reasoning_content
     // 会污染 json_object 解析），输出上限压到官方硬上限 8192（更大直接 400）。
     responseFormat = responseFormat ?? { type: 'json_object' };
-    includeBody = 'thinking:\n  type: disabled';
+    includeLines.push('thinking:\n  type: disabled');
     if (maxTokens === undefined || maxTokens > 8_192) maxTokens = 8_192;
   }
-  const requestBody: Record<string, unknown> = {
-    messages: config.messages,
-    model: config.custom_api.model ?? '',
-    stream: false,
-    chat_completion_source: 'custom',
-    group_names: [],
-    include_reasoning: false,
-    custom_prompt_post_processing: 'strict',
-    reverse_proxy: endpoint,
-    proxy_password: key,
-    custom_url: endpoint,
-    custom_include_headers: customAuthorizationHeader(key),
-    custom_exclude_body: '',
+  const useStream = config.stream ?? true;
+  type DispatchMode = 'archive' | 'archive-generic' | 'tools' | 'tools-generic' | 'plain';
+  const buildRequestBody = (mode: DispatchMode): Record<string, unknown> => {
+    const useTools = mode !== 'plain';
+    const useArchive = (mode === 'archive' || mode === 'archive-generic') && Boolean(config.archiveMessages?.length);
+    const sourceMessages: DispatchableMessage[] = useArchive
+      ? config.archiveMessages!
+      : config.messages;
+    const outgoingMessages = useTools ? appendToolDispatchNote(sourceMessages) : sourceMessages;
+    const body: Record<string, unknown> = {
+      messages: outgoingMessages,
+      model: config.custom_api.model ?? '',
+      stream: useStream,
+      chat_completion_source: 'custom',
+      group_names: [],
+      include_reasoning: false,
+      // archive 布局包含 assistant(tool_calls) + role: 'tool'，关闭 strict 避免中转合并/改写工具消息。
+      custom_prompt_post_processing: useArchive ? 'none' : 'strict',
+      reverse_proxy: endpoint,
+      proxy_password: key,
+      custom_url: endpoint,
+      custom_include_headers: customAuthorizationHeader(key),
+      custom_exclude_body: '',
+    };
+    if (maxTokens !== undefined) {
+      body.max_tokens = maxTokens;
+    }
+    if (config.custom_api.temperature !== undefined) {
+      body.temperature = config.custom_api.temperature;
+    }
+    const bodyIncludeLines = [...includeLines];
+    if (useTools) {
+      // 经 custom_include_body 透传 OpenAI 标准 tools/tool_choice；
+      // 首发开启工具调用时暂不叠加 response_format，避免部分网关因两者同时存在返回 400。
+      const useGenericSchema = mode === 'archive-generic' || mode === 'tools-generic';
+      const outputTool = buildWorkbenchJsonTool(
+        useGenericSchema ? undefined : config.toolDocumentSchema,
+      );
+      const tools = useArchive
+        ? [buildArchiveToolDefinition(), outputTool]
+        : [outputTool];
+      bodyIncludeLines.push(`tools: ${JSON.stringify(tools)}`);
+      bodyIncludeLines.push(`tool_choice: ${JSON.stringify(WORKBENCH_TOOL_CHOICE)}`);
+    } else if (responseFormat !== undefined) {
+      // response_format 走顶层字段（ST 原生支持）。custom_include_body 只用于
+      // 补充模型专用参数（如 thinking），不再重复注入 response_format，
+      // 避免同一参数双写导致后端 merge 冲突。
+      body.response_format = responseFormat;
+    }
+    if (bodyIncludeLines.length) {
+      body.custom_include_body = bodyIncludeLines.join('\n');
+    }
+    return body;
   };
-  if (maxTokens !== undefined) {
-    requestBody.max_tokens = maxTokens;
-  }
-  if (config.custom_api.temperature !== undefined) {
-    requestBody.temperature = config.custom_api.temperature;
-  }
-  if (responseFormat !== undefined) {
-    // response_format 走顶层字段（ST 原生支持）。custom_include_body 只用于
-    // 补充模型专用参数（如 thinking），不再重复注入 response_format，
-    // 避免同一参数双写导致后端 merge 冲突。
-    requestBody.response_format = responseFormat;
-    if (includeBody) requestBody.custom_include_body = includeBody;
-  } else if (includeBody) {
-    requestBody.custom_include_body = includeBody;
-  }
 
   // 挂起保护：中转 API 上游可能既不返回也不报错（连接僵死、上游排队、半开连接），
   // 没有超时会导致生成任务无限等待、并发池槽位被永久占用。
@@ -451,14 +555,13 @@ export async function requestCustomChatCompletion(
   if (config.signal?.aborted) onExternalAbort();
   else config.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  let response: Response;
-  let rawBody = '';
-  try {
+  const executeAttempt = async (mode: DispatchMode): Promise<{ response: Response; rawBody: string }> => {
+    let res: Response;
     try {
-      response = await fetchFunction('/api/backends/chat-completions/generate', {
+      res = await fetchFunction('/api/backends/chat-completions/generate', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify(buildRequestBody(mode)),
         signal: timeoutController.signal,
       });
     } catch (cause) {
@@ -471,17 +574,98 @@ export async function requestCustomChatCompletion(
       );
     }
 
+    let bodyText = '';
     try {
-      rawBody = await response.text();
+      bodyText = await readResponseText(res);
     } catch (cause) {
       if (config.signal?.aborted) throw cause;
       if (timedOut) throw timeoutError;
       throw new CustomApiRequestError(
         'transport',
         `Custom API response stream closed prematurely: ${errorMessage(cause)}`,
-        { status: response.status, cause },
+        { status: res.status, cause },
       );
     }
+    return { response: res, rawBody: bodyText };
+  };
+
+  let response: Response;
+  let rawBody = '';
+  try {
+    // 阶梯：工具档案（模块 Schema） → 工具档案（通用 Schema） → 仅工具（模块 Schema） → 仅工具（通用 Schema） → 纯 JSON。
+    // 每一级只在「网关不接受该级参数」（400/422）或 HTTP 200 空回/畸形工具调用时下降，
+    // 并在当前宿主会话内按接口+模型记住降级结果，避免每次请求重复空回一次。
+    const hostCache = getHostToolModeCache(globalObject);
+    const modelKey = `${endpoint}::${config.custom_api.model ?? ''}`;
+    const archiveBlockedKey = `${modelKey}::no-archive`;
+    const schemaKey = config.toolDocumentSchema
+      ? `${modelKey}::${config.toolDocumentSchema.description ?? 'schema'}`
+      : '';
+    const plainOnly = hostCache.get(modelKey) === 'plain';
+    const archiveBlocked = hostCache.get(archiveBlockedKey) === 'no-archive';
+    const schemaFloor = schemaKey ? hostCache.get(schemaKey) : undefined;
+    const genericOnlyForSchema = schemaFloor === 'archive-generic' || schemaFloor === 'tools-generic';
+
+    const planned: DispatchMode[] = [];
+    if (config.toolCallStructured === true && !plainOnly) {
+      const canArchive = Boolean(config.archiveMessages?.length) && !archiveBlocked;
+      if (canArchive) {
+        if (!genericOnlyForSchema) planned.push('archive');
+        if (config.toolDocumentSchema || genericOnlyForSchema) planned.push('archive-generic');
+      }
+      if (!genericOnlyForSchema) planned.push('tools');
+      if (config.toolDocumentSchema || genericOnlyForSchema) planned.push('tools-generic');
+    }
+    planned.push('plain');
+    let index = 0;
+    let attempt = await executeAttempt(planned[index]!);
+    while (index < planned.length - 1) {
+      const httpRejected = !attempt.response.ok
+        && (attempt.response.status === 400 || attempt.response.status === 422);
+      const emptyToolResult = attempt.response.ok && planned[index] !== 'plain'
+        ? inspectEmptyToolPayload(attempt.rawBody, attempt.response.headers?.get?.('content-type') ?? '')
+        : null;
+      if (!httpRejected && !emptyToolResult?.empty) break;
+      const current = planned[index]!;
+      const next = planned[index + 1]!;
+      const label = current === 'archive'
+        ? '工具档案布局'
+        : current === 'archive-generic'
+          ? '通用工具档案布局'
+          : current === 'tools' && config.toolDocumentSchema
+            ? '模块 ToolCall Schema'
+            : 'ToolCall 参数';
+      const nextLabel = next === 'plain'
+        ? '标准 JSON'
+        : next === 'archive-generic'
+          ? '通用对象档案 ToolCall'
+          : next === 'tools-generic'
+            ? '通用对象 ToolCall'
+            : '仅工具调用';
+      const causeText = httpRejected
+        ? `返回 HTTP ${attempt.response.status}，不支持${label}`
+        : `在${label}下返回 HTTP ${attempt.response.status} 空响应（${emptyToolResult!.reason}）`;
+      console.warn(`[伊雍工作台] 当前接口${causeText}，已自动降级为 ${nextLabel}`);
+      if ((current === 'archive' || current === 'archive-generic') && (next === 'tools' || next === 'tools-generic')) {
+        hostCache.set(archiveBlockedKey, 'no-archive');
+      }
+      if (next === 'archive-generic' && schemaKey) {
+        hostCache.set(schemaKey, 'archive-generic');
+      } else if (next === 'tools-generic' && schemaKey) {
+        hostCache.set(schemaKey, 'tools-generic');
+      } else if (next === 'plain') {
+        hostCache.set(modelKey, 'plain');
+      }
+      index += 1;
+      attempt = await executeAttempt(next);
+    }
+    // 若 archive / archive-generic 因网关拒绝档案消息而失败，但降级到带模块 Schema 的 tools 成功，
+    // 说明模块 Schema 本身可用，撤销临时写入的 archive-generic 标记，仅保留 no-archive 标记。
+    if (planned[index] === 'tools' && schemaKey && hostCache.get(schemaKey) === 'archive-generic') {
+      hostCache.delete(schemaKey);
+    }
+    response = attempt.response;
+    rawBody = attempt.rawBody;
   } finally {
     if (timeoutTimer !== null) clearTimeout(timeoutTimer);
     config.signal?.removeEventListener('abort', onExternalAbort);
@@ -504,7 +688,16 @@ export async function requestCustomChatCompletion(
     );
   }
 
+  const contentType = response.headers?.get?.('content-type') ?? '';
+  const isSse = /text\/event-stream/iu.test(contentType) || /^\s*(?:data:|event:|:\s)/mu.test(rawBody);
   const payload = parseBackendResponse(rawBody);
+  if (isSse && typeof payload === 'string') {
+    throw new CustomApiRequestError(
+      'empty_response',
+      `API response is empty (HTTP ${response.status}, empty SSE stream)`,
+      { status: response.status },
+    );
+  }
   const apiError = extractApiError(payload);
   if (apiError) {
     if (isAuthenticationFailure(apiError)) {
@@ -520,7 +713,55 @@ export async function requestCustomChatCompletion(
     }
     throw new Error(`Custom API error: ${apiError}`);
   }
-  return payload;
+  const blockReason = extractContentBlockReason(payload);
+  if (blockReason) {
+    throw new CustomApiRequestError(
+      'content_blocked',
+      `模型触发内容安全拦截（${blockReason}）`,
+      { status: response.status },
+    );
+  }
+  return config.toolCallStructured === true
+    ? normalizeToolCallFinishReasons(payload)
+    : payload;
+}
+
+const TOOL_FINISH_REASON_RE = /^(?:tool_calls|function_call|tool_use)$/iu;
+
+/**
+ * 伪装工具投递结束后，将上游返回的 tool_calls / function_call / tool_use 结束原因归一为 stop，
+ * 避免上游或诊断层将其误判为“等待工具回填/异常中断”。不触碰 length、content_filter 等异常原因。
+ */
+export function normalizeToolCallFinishReasons<T>(payload: T, depth = 0): T {
+  if (payload === null || typeof payload !== 'object' || depth > 5) return payload;
+  if (Array.isArray(payload)) {
+    let changed = false;
+    const mapped = payload.map(item => {
+      const next = normalizeToolCallFinishReasons(item, depth + 1);
+      if (next !== item) changed = true;
+      return next;
+    });
+    return (changed ? mapped : payload) as T;
+  }
+  const record = payload as Record<string, unknown>;
+  let nextRecord: Record<string, unknown> | null = null;
+  const setField = (key: string, value: unknown) => {
+    if (!nextRecord) nextRecord = { ...record };
+    nextRecord[key] = value;
+  };
+  for (const key of ['finish_reason', 'finishReason', 'stop_reason'] as const) {
+    const val = record[key];
+    if (typeof val === 'string' && TOOL_FINISH_REASON_RE.test(val.trim())) {
+      setField(key, 'stop');
+    }
+  }
+  for (const nestedKey of ['choices', 'candidates', 'delta'] as const) {
+    if (record[nestedKey] !== undefined) {
+      const normalized = normalizeToolCallFinishReasons(record[nestedKey], depth + 1);
+      if (normalized !== record[nestedKey]) setField(nestedKey, normalized);
+    }
+  }
+  return (nextRecord ?? payload) as T;
 }
 
 export function resolveTavernHelperFunction<T extends (...args: never[]) => unknown>(
@@ -582,6 +823,69 @@ function hostGlobalCandidates(
   return candidates;
 }
 
+function isPreservedHostExtraKey(key: string): boolean {
+  return key === 'reasoning' || key.startsWith('reasoning_') || key === 'display_text';
+}
+
+function isMissingPreservedValue(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
+}
+
+function readLiveMessageExtra(
+  sillyTavern: Record<string, unknown>,
+  messageId: number,
+): Record<string, unknown> | undefined {
+  if (!Number.isInteger(messageId) || messageId < 0) return undefined;
+  if (typeof sillyTavern.getContext !== 'function') return undefined;
+  try {
+    const context = (sillyTavern.getContext as () => unknown).call(sillyTavern);
+    if (!isRecord(context) || !Array.isArray(context.chat)) return undefined;
+    const entry = context.chat[messageId];
+    if (!isRecord(entry) || !isRecord(entry.extra)) return undefined;
+    return entry.extra;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 部分预设脚本仅将解析后的原生推理字段写入顶层 `chat[id].extra`，未同步到
+ * `swipe_info[swipe_id].extra`。读取当前消息页时以顶层 `extra` 为基底合并，
+ * 并在推理/display_text 键上优先采用顶层非空值，避免后续展开回写清空思维链。
+ */
+function mergeLiveMessageExtra(
+  liveExtra: Record<string, unknown> | undefined,
+  rawExtra: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!liveExtra) return rawExtra;
+  const merged: Record<string, unknown> = { ...liveExtra, ...(rawExtra ?? {}) };
+  for (const [key, value] of Object.entries(liveExtra)) {
+    if (isPreservedHostExtraKey(key) && !isMissingPreservedValue(value)) {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+/**
+ * 写回 `extra` 时的竞态兜底：仅补回缺失的宿主推理与 `display_text` 字段，
+ * 不做全量顶层合并，以免复活调用方主动解构删除的工作台键（如 `eyonButterflyRequest`）。
+ */
+function preserveLiveReasoningExtra(
+  liveExtra: Record<string, unknown> | undefined,
+  updateExtra: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!liveExtra) return updateExtra;
+  let patched: Record<string, unknown> | null = null;
+  for (const [key, value] of Object.entries(liveExtra)) {
+    if (!isPreservedHostExtraKey(key) || isMissingPreservedValue(value)) continue;
+    if (!isMissingPreservedValue(updateExtra[key])) continue;
+    if (!patched) patched = { ...updateExtra };
+    patched[key] = value;
+  }
+  return patched ?? updateExtra;
+}
+
 function readCurrentChatId(sillyTavern: Record<string, unknown>): string {
   if (typeof sillyTavern.getCurrentChatId === 'function') {
     return String((sillyTavern.getCurrentChatId as () => unknown)() ?? '');
@@ -619,6 +923,152 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const SSE_DONE_LINE_RE = /(?:^|\r?\n)\s*data:\s*\[DONE\]\s*(?:\r?\n|$)/u;
+
+async function readResponseText(response: Response): Promise<string> {
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    return response.text();
+  }
+  const contentType = response.headers?.get?.('content-type') ?? '';
+  let isSse = /text\/event-stream/iu.test(contentType);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let tail = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (value) {
+      const text = decoder.decode(value, { stream: true });
+      chunks.push(text);
+      if (!isSse && chunks.length <= 3 && /^\s*(?:data:|event:|:\s)/mu.test(text)) {
+        isSse = true;
+      }
+      if (isSse) {
+        const probe = `${tail}${text}`;
+        if (SSE_DONE_LINE_RE.test(probe)) {
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        tail = probe.slice(-64);
+      }
+    }
+  }
+  chunks.push(decoder.decode());
+  return chunks.join('');
+}
+
+const TOOL_ONLY_AUDIT_KEYS = new Set(['audit', '_audit', 'reasoning', 'think', 'notes']);
+
+function hasMeaningfulToolArgs(args: unknown): boolean {
+  let obj: Record<string, unknown> | null = null;
+  if (typeof args === 'string') {
+    const trimmed = args.trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (isRecord(parsed)) obj = parsed;
+      else return trimmed.length > 0;
+    } catch {
+      // 半截 JSON 交给上层或 finish_reason 判断；此处只认非空非孤括号。
+      return trimmed !== '{' && trimmed !== '{}';
+    }
+  } else if (isRecord(args)) {
+    obj = args;
+  } else {
+    return false;
+  }
+  const businessKeys = Object.keys(obj).filter(key => !TOOL_ONLY_AUDIT_KEYS.has(key));
+  if (!businessKeys.length) return false;
+  if (businessKeys.length === 1 && (businessKeys[0] === 'document' || businessKeys[0] === 'json_payload')) {
+    const inner = obj[businessKeys[0]];
+    if (typeof inner === 'string') return inner.trim().length > 0 && inner.trim() !== '{}';
+    if (isRecord(inner)) return Object.keys(inner).length > 0;
+    return false;
+  }
+  return true;
+}
+
+function inspectEmptyToolPayload(
+  rawBody: string,
+  contentType: string,
+): { empty: boolean; reason: string } {
+  if (!rawBody.trim()) return { empty: true, reason: 'empty body' };
+  const isSse = /text\/event-stream/iu.test(contentType) || /^\s*(?:data:|event:|:\s)/mu.test(rawBody);
+  const parsed = parseBackendResponse(rawBody);
+  if (isSse && typeof parsed === 'string') {
+    return { empty: true, reason: 'empty SSE stream' };
+  }
+  if (extractApiError(parsed) || extractContentBlockReason(parsed)) {
+    return { empty: false, reason: '' };
+  }
+  const reasons = collectPayloadFinishReasons(parsed);
+  if (reasons.some(reason => /^malformed_function_call$/iu.test(reason))) {
+    return { empty: true, reason: `finish_reason=${reasons.join('|')}` };
+  }
+  if (payloadHasTextOrToolArgs(parsed)) {
+    return { empty: false, reason: '' };
+  }
+  return {
+    empty: true,
+    reason: reasons.length ? `finish_reason=${reasons.join('|')}` : 'no content or tool_calls',
+  };
+}
+
+function payloadHasTextOrToolArgs(value: unknown, depth = 0): boolean {
+  if (value === null || value === undefined || depth > 6) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.some(item => payloadHasTextOrToolArgs(item, depth + 1));
+  if (typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  for (const key of ['content', 'text', 'partial_json'] as const) {
+    const val = record[key];
+    if (typeof val === 'string' && val.trim().length > 0) return true;
+  }
+  if (Array.isArray(record.tool_calls)) {
+    for (const call of record.tool_calls) {
+      if (!isRecord(call) || !isRecord(call.function)) continue;
+      if (hasMeaningfulToolArgs(call.function.arguments)) return true;
+    }
+  }
+  if (isRecord(record.function_call) && hasMeaningfulToolArgs(record.function_call.arguments)) {
+    return true;
+  }
+  if (record.type === 'tool_use' && hasMeaningfulToolArgs(record.input)) {
+    return true;
+  }
+  if (isRecord(record.functionCall) && hasMeaningfulToolArgs(record.functionCall.args)) {
+    return true;
+  }
+  for (const nestedKey of ['choices', 'message', 'delta', 'candidates', 'parts'] as const) {
+    if (record[nestedKey] !== undefined && payloadHasTextOrToolArgs(record[nestedKey], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function collectPayloadFinishReasons(value: unknown, depth = 0): string[] {
+  if (value === null || typeof value !== 'object' || depth > 4) return [];
+  if (Array.isArray(value)) {
+    return [...new Set(value.flatMap(item => collectPayloadFinishReasons(item, depth + 1)))];
+  }
+  const record = value as Record<string, unknown>;
+  const own: string[] = [];
+  for (const key of ['finish_reason', 'finishReason', 'stop_reason'] as const) {
+    const val = record[key];
+    if (typeof val === 'string' && val.trim()) own.push(val.trim());
+  }
+  return [
+    ...new Set([
+      ...own,
+      ...collectPayloadFinishReasons(record.choices, depth + 1),
+      ...collectPayloadFinishReasons(record.candidates, depth + 1),
+      ...collectPayloadFinishReasons(record.delta, depth + 1),
+    ]),
+  ];
+}
+
 function parseBackendResponse(rawBody: string): unknown {
   try {
     return JSON.parse(rawBody) as unknown;
@@ -641,6 +1091,13 @@ function parseBackendResponse(rawBody: string): unknown {
 }
 
 function extractApiError(payload: unknown): string {
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const nested = extractApiError(item);
+      if (nested) return nested;
+    }
+    return '';
+  }
   if (!isRecord(payload) || payload.error === undefined) return '';
   if (typeof payload.error === 'string') return payload.error.slice(0, 800);
   if (isRecord(payload.error)) {
@@ -648,6 +1105,75 @@ function extractApiError(payload: unknown): string {
     if (typeof message === 'string') return message.slice(0, 800);
   }
   return JSON.stringify(payload.error).slice(0, 800);
+}
+
+const BLOCK_FINISH_REASONS = /^(?:SAFETY|PROHIBITED_CONTENT|BLOCKLIST|RECITATION|SPII|IMAGE_SAFETY)$/iu;
+
+function extractContentBlockReason(payload: unknown): string {
+  if (typeof payload === 'string') {
+    const compact = payload.replace(/\s+/gu, ' ').trim();
+    return /^blockReason(?:\s*[:=：]|\b)/iu.test(compact) ? compact.slice(0, 300) : '';
+  }
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const nested = extractContentBlockReason(item);
+      if (nested) return nested;
+    }
+    return '';
+  }
+  if (!isRecord(payload)) return '';
+  if (typeof payload.blockReason === 'string' && payload.blockReason.trim()) {
+    return `blockReason=${payload.blockReason.trim().slice(0, 160)}`;
+  }
+  if (isRecord(payload.promptFeedback) && typeof payload.promptFeedback.blockReason === 'string' && payload.promptFeedback.blockReason.trim()) {
+    const detail = typeof payload.promptFeedback.blockReasonMessage === 'string' && payload.promptFeedback.blockReasonMessage.trim()
+      ? `: ${payload.promptFeedback.blockReasonMessage.trim().slice(0, 160)}`
+      : '';
+    return `blockReason=${payload.promptFeedback.blockReason.trim()}${detail}`;
+  }
+  if (Array.isArray(payload.candidates)) {
+    for (const candidate of payload.candidates) {
+      if (!isRecord(candidate)) continue;
+      const reason = typeof candidate.finishReason === 'string' ? candidate.finishReason.trim() : '';
+      if (reason && BLOCK_FINISH_REASONS.test(reason)) {
+        return `finishReason=${reason}`;
+      }
+    }
+  }
+  if (Array.isArray(payload.choices)) {
+    for (const choice of payload.choices) {
+      if (!isRecord(choice)) continue;
+      const reason = typeof choice.finish_reason === 'string' ? choice.finish_reason.trim() : '';
+      if (/^content_filter$/iu.test(reason) && !choiceHasText(choice)) {
+        return `finish_reason=${reason}`;
+      }
+    }
+  }
+  return '';
+}
+
+function choiceHasText(choice: Record<string, unknown>): boolean {
+  if (typeof choice.text === 'string' && choice.text.trim()) return true;
+  if (isRecord(choice.message)) {
+    if (typeof choice.message.content === 'string' && choice.message.content.trim()) return true;
+    if (Array.isArray(choice.message.tool_calls) && choice.message.tool_calls.some(call =>
+      isRecord(call) && isRecord(call.function) && typeof call.function.arguments === 'string' && call.function.arguments.trim())) {
+      return true;
+    }
+    if (isRecord(choice.message.function_call)
+      && typeof choice.message.function_call.arguments === 'string'
+      && choice.message.function_call.arguments.trim()) {
+      return true;
+    }
+  }
+  if (isRecord(choice.delta)) {
+    if (typeof choice.delta.content === 'string' && choice.delta.content.trim()) return true;
+    if (Array.isArray(choice.delta.tool_calls) && choice.delta.tool_calls.some(call =>
+      isRecord(call) && isRecord(call.function) && typeof call.function.arguments === 'string' && call.function.arguments.length > 0)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

@@ -275,6 +275,7 @@ function authorityFor(sourceType: SourceSnapshot['sourceType']): EvidenceAuthori
   if (sourceType === 'mvu') return [{ dimension: 'current-state', tier: 'primary' }, { dimension: 'identity', tier: 'supporting' }];
   if (sourceType === 'genealogy') return [{ dimension: 'relationship', tier: 'primary' }];
   if (sourceType === 'butterfly') return [{ dimension: 'causality', tier: 'primary' }];
+  if (sourceType === 'shixiang') return [{ dimension: 'setting', tier: 'supporting' }, { dimension: 'identity', tier: 'supporting' }, { dimension: 'chronology', tier: 'supporting' }];
   return [{ dimension: 'identity', tier: 'supporting' }, { dimension: 'chronology', tier: 'supporting' }];
 }
 

@@ -1,5 +1,6 @@
 import type { RuntimeChatMessage, TavernRuntime } from './contracts.ts';
-import type { TavernDataBindings } from './tavernHost.ts';
+import { isTerminalRuinTaskStatus, type TavernDataBindings } from './tavernHost.ts';
+import { compareWorldTimes } from '../retrieval/temporal.ts';
 import { isWorkbenchReturnAuthorized } from './butterflyReturnAuthorization.ts';
 import { fingerprintText } from './transactionIdentity.ts';
 import { resolveGlobalMvu } from './globalBindings.ts';
@@ -21,6 +22,38 @@ type PatchOperation = {
 };
 
 const ACTIVE_FLOWS = new Set(['exploring', 'anchored', 'returning']);
+const NATURAL_EXIT_MODE = 'timeline_catchup';
+const RUIN_TASK_NAME_RE = /^\[墟境任务[·・](个人|团队)\]/u;
+const NATURAL_EXIT_TASK_NOTE = '墟境时间已追平或越过现实锚点，已自动并回现实，任务随之结束，未另行结算。';
+
+type NaturalExitDetection =
+  | { kind: 'exit'; mergedTime: string; mergedLocation: string; relation: 'caught_up' | 'surpassed' }
+  | { kind: 'blocked' }
+  | { kind: 'none' };
+
+type NormalizeOutcome = {
+  changed: boolean;
+  naturalExit: RuinNaturalExitNotice | null;
+  transitioned: boolean;
+};
+
+export interface RuinNaturalExitNotice {
+  runId: string;
+  realityAnchorTime: string;
+  realityAnchorLocation: string;
+  mergedTime: string;
+  mergedLocation: string;
+  relation: 'caught_up' | 'surpassed';
+  endedTasks: string[];
+}
+
+export interface RuinNaturalExitEvent extends RuinNaturalExitNotice {
+  messageId: number;
+}
+
+export interface RuinTimeKernelOptions {
+  onNaturalExit?: (event: RuinNaturalExitEvent) => void;
+}
 /**
  * 时间内核接受的运行状态字段白名单(单一真源)。
  * 进入特异点注入的变量更新规则段据此生成/校验,禁止与注入文本漂移。
@@ -114,6 +147,7 @@ export function registerRuinTimeKernel(
   runtime: TavernRuntime,
   bindings: TavernDataBindings,
   globalObject: Record<string, unknown> = globalThis as Record<string, unknown>,
+  options: RuinTimeKernelOptions = {},
 ): RuinTimeKernelRegistration {
   const mvu = asRecord(resolveGlobalMvu(globalObject));
   const events = asRecord(mvu.events);
@@ -132,6 +166,8 @@ export function registerRuinTimeKernel(
   let saving = false;
   let lastCarriedUserId = -1;
   const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+  const pendingNaturalExits = new Set<string>();
+  const notifiedNaturalExits = new Set<string>();
   let contextRevision = 0;
   const readNamespace = (): string | null => {
     try {
@@ -152,6 +188,30 @@ export function registerRuinTimeKernel(
     frozenReturn = null;
     pendingTimers.forEach(clearTimeout);
     pendingTimers.clear();
+    pendingNaturalExits.clear();
+    notifiedNaturalExits.clear();
+  };
+  const naturalExitFloorKey = (
+    context: { namespace: string; revision: number },
+    messageId: number,
+    swipeId: number | null,
+  ): string => `${context.namespace}:${context.revision}:${messageId}:${swipeId ?? 'null'}`;
+  const emitNaturalExitOnce = (
+    context: { namespace: string; revision: number },
+    messageId: number,
+    swipeId: number | null,
+    notice: RuinNaturalExitNotice,
+  ): void => {
+    const floorKey = naturalExitFloorKey(context, messageId, swipeId);
+    pendingNaturalExits.delete(floorKey);
+    const dedupeKey = `${floorKey}:${notice.runId}:${notice.mergedTime}`;
+    if (notifiedNaturalExits.has(dedupeKey)) return;
+    notifiedNaturalExits.add(dedupeKey);
+    try {
+      options.onNaturalExit?.({ messageId, ...notice });
+    } catch (error) {
+      console.warn('[Eyon History Workbench] natural exit listener failed', error);
+    }
   };
   const captureContext = () => {
     if (disposed) return null;
@@ -249,24 +309,36 @@ export function registerRuinTimeKernel(
 
     const current = structuredClone(getMessage(messageId) ?? {});
     let changed = false;
+    let naturalExitToNotify: RuinNaturalExitNotice | null = null;
     if (message.role === 'user') {
       const previous = previousAssistant(messageId);
       if (!previous) return false;
       const prior = getMessage(previous.message_id);
       changed = carryPlayerFloor(current, prior);
     } else if (message.role === 'assistant') {
-      if (frozenReturnFor(messageId) && !isRecord(current.stat_data)) return false;
+      const frozen = frozenReturnFor(messageId);
+      if (frozen && !isRecord(current.stat_data)) return false;
       const previous = previousAssistant(messageId);
       const prior = previous ? getMessage(previous.message_id) : null;
-      changed = normalizeRuinVariables(
+      const outcome = normalizeRuinVariablesInternal(
         current,
         prior,
         message.message,
-        !!frozenReturnFor(messageId) || returnAuthorized(messageId),
-        frozenReturnFor(messageId) ?? undefined,
+        !!frozen || returnAuthorized(messageId),
+        frozen ?? undefined,
       );
+      changed = outcome.changed;
+      const floorKey = naturalExitFloorKey(context, messageId, expected.swipeId);
+      if (outcome.naturalExit && (outcome.transitioned || pendingNaturalExits.has(floorKey))) {
+        naturalExitToNotify = outcome.naturalExit;
+      }
     }
-    if (!changed) return true;
+    if (!changed) {
+      if (naturalExitToNotify) {
+        emitNaturalExitOnce(context, messageId, expected.swipeId, naturalExitToNotify);
+      }
+      return true;
+    }
     // Message APIs target the current chat, not the chat at scheduling time.
     // No await is permitted between this guard and invoking the host write.
     if (!isCurrent(context)) return false;
@@ -275,6 +347,9 @@ export function registerRuinTimeKernel(
       await replaceMessage(messageId, current);
     } finally {
       if (isCurrent(context)) saving = false;
+    }
+    if (naturalExitToNotify && isCurrent(context)) {
+      emitNaturalExitOnce(context, messageId, expected.swipeId, naturalExitToNotify);
     }
     return true;
   };
@@ -319,39 +394,58 @@ export function registerRuinTimeKernel(
   });
 
   subscribe(events.BEFORE_MESSAGE_UPDATE, (...args) => {
-    if (!captureContext()) return;
+    const context = captureContext();
+    if (!context) return;
     const event = args.find(value => isRecord(value));
     if (!event) return;
     const messageId = runtime.getLastMessageId();
+    const message = runtime
+      .getChatMessages(messageId, { include_swipes: false })
+      .find(item => item.message_id === messageId);
     const variables = isRecord(event.variables) ? event.variables : undefined;
-    const text = typeof event.message_content === 'string'
+    const content = typeof event.message_content === 'string'
       ? event.message_content
       : undefined;
-    if (variables) normalizeRuinVariables(
-      variables,
-      previousVariables(runtime, bindings, messageId),
-      text ?? '',
-      !!frozenReturnFor(messageId) || returnAuthorized(messageId),
-      frozenReturnFor(messageId) ?? undefined,
-    );
+    const frozen = frozenReturnFor(messageId);
+    if (variables && message?.role === 'assistant') {
+      const outcome = normalizeRuinVariablesInternal(
+        variables,
+        previousVariables(runtime, bindings, messageId),
+        content ?? '',
+        !!frozen || returnAuthorized(messageId),
+        frozen ?? undefined,
+      );
+      if (outcome.transitioned && outcome.naturalExit) {
+        pendingNaturalExits.add(
+          naturalExitFloorKey(context, messageId, runtime.getMessageSwipeId(messageId)),
+        );
+      }
+    }
     scheduleNormalize(messageId);
   });
 
   subscribe(events.VARIABLE_UPDATE_ENDED, (...args) => {
-    if (!captureContext()) return;
+    const context = captureContext();
+    if (!context) return;
     const variables = args.find(value => isRecord(value));
     const messageId = runtime.getLastMessageId();
     const message = runtime
       .getChatMessages(messageId, { include_swipes: false })
       .find(item => item.message_id === messageId);
+    const frozen = frozenReturnFor(messageId);
     if (variables && message?.role === 'assistant') {
-      normalizeRuinVariables(
+      const outcome = normalizeRuinVariablesInternal(
         variables,
         previousVariables(runtime, bindings, messageId),
         message.message,
-        !!frozenReturnFor(messageId) || returnAuthorized(messageId),
-        frozenReturnFor(messageId) ?? undefined,
+        !!frozen || returnAuthorized(messageId),
+        frozen ?? undefined,
       );
+      if (outcome.transitioned && outcome.naturalExit) {
+        pendingNaturalExits.add(
+          naturalExitFloorKey(context, messageId, runtime.getMessageSwipeId(messageId)),
+        );
+      }
     }
     scheduleNormalize(messageId);
   });
@@ -447,10 +541,38 @@ export function normalizeRuinVariables(
   returnAuthorized = false,
   frozenReturn?: FrozenReturn,
 ): boolean {
+  return normalizeRuinVariablesInternal(
+    variables,
+    previousVariablesValue,
+    assistantText,
+    returnAuthorized,
+    frozenReturn,
+  ).changed;
+}
+
+function normalizeRuinVariablesInternal(
+  variables: Variables,
+  previousVariablesValue: Variables | null,
+  assistantText: string,
+  returnAuthorized = false,
+  frozenReturn?: FrozenReturn,
+): NormalizeOutcome {
+  const previousState = runtimeState(previousVariablesValue);
+  const previousActive = previousState !== null && isCompleteActive(previousState);
+  const initialStat = readRecord(variables.stat_data);
+  const initialRoot = readRecord(initialStat.墟境系统);
+  const initialState = readRecord(initialRoot.运行状态);
+  const hadInitialFlow = Object.prototype.hasOwnProperty.call(initialState, '墟境流程状态');
+  const hadInitialLock = Object.prototype.hasOwnProperty.call(initialState, '墟境任务规则锁定');
+  const beforeDigest = previousActive && !returnAuthorized
+    ? serializeTrackedSections(variables.stat_data)
+    : '';
+  const wasAlreadyNaturalExit = previousActive && previousState !== null && !returnAuthorized
+    && matchExistingNaturalExit(initialStat, initialRoot, initialState, previousState) !== null;
+
   const stat = ensureRecord(variables, 'stat_data');
   const root = ensureRecord(stat, '墟境系统');
   ensureRuntime(root);
-  const previousState = runtimeState(previousVariablesValue);
   const operations = extractRuinPatchOperations(assistantText);
   let changed = applyPatchOperations(stat, operations);
   const refreshedRoot = ensureRecord(stat, '墟境系统');
@@ -458,13 +580,63 @@ export function normalizeRuinVariables(
   // MVU先结束、渲染先结束、迟到回放均消费同一按钮事务；上一楼只作旧档兼容。
   if (returnAuthorized && frozenReturn) {
     if (ACTIVE_FLOWS.has(text(current.墟境流程状态))
-      && text(current.墟境轮次) && text(current.墟境轮次) !== frozenReturn.runId) return changed;
+      && text(current.墟境轮次) && text(current.墟境轮次) !== frozenReturn.runId) {
+      return { changed, naturalExit: null, transitioned: false };
+    }
     restoreFrozenReturn(variables, frozenReturn);
-    return true;
+    return { changed: true, naturalExit: null, transitioned: false };
   }
-  const previousActive = previousState && isCompleteActive(previousState);
-  const authorizedReturn = !!previousActive && returnAuthorized;
-  if (previousActive && !authorizedReturn) {
+  const authorizedReturn = previousActive && returnAuthorized;
+  if (previousActive && previousState !== null && !authorizedReturn) {
+    const existingExit = matchExistingNaturalExit(stat, refreshedRoot, current, previousState);
+    if (existingExit) {
+      const notice = convergeNaturalExit(
+        stat,
+        refreshedRoot,
+        current,
+        previousState,
+        readRecord(previousVariablesValue?.stat_data),
+        existingExit,
+      );
+      return {
+        changed: serializeTrackedSections(stat) !== beforeDigest,
+        naturalExit: notice,
+        transitioned: !wasAlreadyNaturalExit,
+      };
+    }
+    const detection = detectNaturalTimelineExit(stat, current, previousState, {
+      hasExplicitFlow: hadInitialFlow
+        || operations.some(operation => operation.path === '/墟境系统/运行状态/墟境流程状态'),
+      hasExplicitLock: hadInitialLock
+        || operations.some(operation => operation.path === '/墟境系统/运行状态/墟境任务规则锁定'),
+      patchedWorldTime: operations.some(operation => operation.path === '/世界/时间'),
+    });
+    if (detection.kind === 'exit') {
+      const notice = convergeNaturalExit(
+        stat,
+        refreshedRoot,
+        current,
+        previousState,
+        readRecord(previousVariablesValue?.stat_data),
+        detection,
+      );
+      return {
+        changed: serializeTrackedSections(stat) !== beforeDigest,
+        naturalExit: notice,
+        transitioned: !wasAlreadyNaturalExit,
+      };
+    }
+    if (detection.kind === 'blocked') {
+      // 疑似未经授权的假遣返：把被跳到现实锚点的墟境当前时地一并拉回上一楼，防止污染下一楼触发误退。
+      if (current.墟境当前时间 !== previousState.墟境当前时间) {
+        current.墟境当前时间 = structuredClone(previousState.墟境当前时间);
+        changed = true;
+      }
+      if (current.墟境当前地点 !== previousState.墟境当前地点) {
+        current.墟境当前地点 = structuredClone(previousState.墟境当前地点);
+        changed = true;
+      }
+    }
     for (const key of ACTIVE_CARRY_FIELDS) {
       const shouldCarry = key === '墟境流程状态'
         ? !ACTIVE_FLOWS.has(text(current[key]))
@@ -488,7 +660,7 @@ export function normalizeRuinVariables(
   }
 
 
-  if (previousActive && authorizedReturn) {
+  if (previousActive && previousState !== null && authorizedReturn) {
     archivePreviousRun(current, previousState);
     const world = ensureRecord(stat, '世界');
     const realityTime = text(previousState.本轮现实时间)
@@ -505,7 +677,7 @@ export function normalizeRuinVariables(
     }
     clearActiveRun(current);
     changed = syncSnapshot(refreshedRoot, current, false) || changed || true;
-    return changed;
+    return { changed, naturalExit: null, transitioned: false };
   }
 
   if (isCompleteActive(current)) {
@@ -527,10 +699,56 @@ export function normalizeRuinVariables(
       changed = true;
     }
     changed = syncSnapshot(refreshedRoot, current, true) || changed;
-    return changed;
+    return { changed, naturalExit: null, transitioned: false };
   }
 
-  return changed;
+  return { changed, naturalExit: null, transitioned: false };
+}
+
+/**
+ * 若当前生成请求紧邻的上一可见 AI 楼刚刚因时间追平/越过现实锚点而自动退出墟境，
+ * 返回该次自然并回的过渡信息（用于下一楼一次性正文说明，重抽该楼仍可复用）。
+ */
+export function readPendingNaturalExit(
+  runtime: Pick<TavernRuntime, 'getChatMessages' | 'getLastMessageId'>,
+  getMessageVariables: NonNullable<TavernDataBindings['getMessageVariables']>,
+  triggerMessageId?: number,
+): RuinNaturalExitNotice | null {
+  const upperBound = triggerMessageId !== undefined && Number.isInteger(triggerMessageId)
+    ? triggerMessageId - 1
+    : runtime.getLastMessageId();
+  if (upperBound < 1) return null;
+  const assistants = runtime
+    .getChatMessages(`0-${upperBound}`, { include_swipes: false })
+    .filter(message => !message.is_hidden && message.role === 'assistant')
+    .sort((left, right) => left.message_id - right.message_id);
+  const latestAssistant = assistants.at(-1);
+  const priorAssistant = assistants.at(-2);
+  if (!latestAssistant || !priorAssistant) return null;
+  const latestVars = getMessageVariables(latestAssistant.message_id);
+  const priorVars = getMessageVariables(priorAssistant.message_id);
+  const priorState = runtimeState(priorVars);
+  if (!priorState || !isCompleteActive(priorState)) return null;
+  const latestStat = readRecord(latestVars?.stat_data);
+  const latestRoot = readRecord(latestStat.墟境系统);
+  const latestState = readRecord(latestRoot.运行状态);
+  const matched = matchExistingNaturalExit(latestStat, latestRoot, latestState, priorState);
+  if (!matched) return null;
+  const realityAnchorTime = text(latestState.归档现实时间)
+    || text(priorState.本轮现实时间)
+    || text(priorState.墟境进入前时间);
+  const realityAnchorLocation = text(latestState.归档现实地点)
+    || text(priorState.本轮现实地点)
+    || text(priorState.墟境进入前地点);
+  return {
+    runId: text(priorState.墟境轮次),
+    realityAnchorTime,
+    realityAnchorLocation,
+    mergedTime: matched.mergedTime,
+    mergedLocation: matched.mergedLocation,
+    relation: matched.relation,
+    endedTasks: collectNaturallyEndedTasks(readRecord(priorVars?.stat_data), latestStat),
+  };
 }
 
 function restoreFrozenReturn(variables: Variables, pending: FrozenReturn): void {
@@ -726,10 +944,224 @@ function clearActiveRun(state: RuntimeState): void {
   });
 }
 
+function matchExistingNaturalExit(
+  stat: Variables,
+  root: Variables,
+  state: RuntimeState,
+  previousState: RuntimeState,
+): { mergedTime: string; mergedLocation: string; relation: 'caught_up' | 'surpassed' } | null {
+  const runId = text(previousState.墟境轮次);
+  const guide = readRecord(root.虚嗣指南快照);
+  if (
+    !runId
+    || text(state.墟境流程状态) !== 'idle'
+    || text(state.归档轮次) !== runId
+    || text(guide.archiveRunId) !== runId
+    || text(guide.archiveExitMode) !== NATURAL_EXIT_MODE
+  ) return null;
+  const realityTime = text(previousState.本轮现实时间) || text(previousState.墟境进入前时间);
+  const realityLocation = text(previousState.本轮现实地点) || text(previousState.墟境进入前地点);
+  const previousRuinLocation = text(previousState.墟境当前地点);
+  const mergedTime = text(readRecord(stat.世界).时间);
+  const mergedLocation = text(readRecord(stat.世界).地点)
+    || text(state.归档墟境离开地点)
+    || previousRuinLocation;
+  const order = compareWorldTimes(mergedTime, realityTime);
+  if (order === null || order < 0) return null;
+  if (isRealityLocationSnap(mergedLocation, previousRuinLocation, realityLocation)) return null;
+  return {
+    mergedTime,
+    mergedLocation,
+    relation: order === 0 ? 'caught_up' : 'surpassed',
+  };
+}
+
+function detectNaturalTimelineExit(
+  stat: Variables,
+  current: RuntimeState,
+  previousState: RuntimeState,
+  signals: {
+    hasExplicitFlow: boolean;
+    hasExplicitLock: boolean;
+    patchedWorldTime: boolean;
+  },
+): NaturalExitDetection {
+  const previousRunId = text(previousState.墟境轮次);
+  const rawRunId = text(current.墟境轮次);
+  if (rawRunId && rawRunId !== previousRunId) return { kind: 'none' };
+  const realityTime = text(previousState.本轮现实时间) || text(previousState.墟境进入前时间);
+  const realityLocation = text(previousState.本轮现实地点) || text(previousState.墟境进入前地点);
+  const previousRuinTime = text(previousState.墟境当前时间);
+  const previousRuinLocation = text(previousState.墟境当前地点);
+  const world = readRecord(stat.世界);
+  const rawWorldTime = text(world.时间);
+  const rawWorldLocation = text(world.地点);
+  const rawRuinTime = text(current.墟境当前时间);
+  const rawRuinLocation = text(current.墟境当前地点);
+  const ruinTimeUpdated = !!rawRuinTime && rawRuinTime !== previousRuinTime;
+  const worldTimeUpdated = !!rawWorldTime && rawWorldTime !== previousRuinTime;
+  if (!signals.hasExplicitFlow && !ruinTimeUpdated && !signals.patchedWorldTime) {
+    return { kind: 'none' };
+  }
+  const candidateTime = ruinTimeUpdated
+    ? rawRuinTime
+    : (worldTimeUpdated ? rawWorldTime : rawRuinTime);
+  if (!candidateTime) return { kind: 'none' };
+  const order = compareWorldTimes(candidateTime, realityTime);
+  if (order === null || order < 0) return { kind: 'none' };
+
+  const snappedToRealityLocation = isRealityLocationSnap(rawWorldLocation, previousRuinLocation, realityLocation)
+    || isRealityLocationSnap(rawRuinLocation, previousRuinLocation, realityLocation);
+  const rawFlowState = text(current.墟境流程状态);
+  const triedUnauthorizedIdle = (signals.hasExplicitFlow && rawFlowState !== '' && !ACTIVE_FLOWS.has(rawFlowState))
+    || (signals.hasExplicitLock && !isEmpty(current.墟境任务规则锁定) && Number(current.墟境任务规则锁定) !== 1);
+  const unauthorizedReturnSuspected = snappedToRealityLocation
+    || (triedUnauthorizedIdle && (
+      !ruinTimeUpdated
+      || order === 0
+      || !realityLocation
+      || sameOrBareLeafLocation(previousRuinLocation, realityLocation)
+    ));
+  if (unauthorizedReturnSuspected) return { kind: 'blocked' };
+
+  const ruinLocationUpdated = !!rawRuinLocation && rawRuinLocation !== previousRuinLocation;
+  const worldLocationUpdated = !!rawWorldLocation && rawWorldLocation !== previousRuinLocation;
+  const mergedLocation = ruinLocationUpdated
+    ? rawRuinLocation
+    : (worldLocationUpdated
+      ? rawWorldLocation
+      : (rawRuinLocation || rawWorldLocation || previousRuinLocation));
+  return {
+    kind: 'exit',
+    mergedTime: candidateTime,
+    mergedLocation,
+    relation: order === 0 ? 'caught_up' : 'surpassed',
+  };
+}
+
+function convergeNaturalExit(
+  stat: Variables,
+  root: Variables,
+  current: RuntimeState,
+  previousState: RuntimeState,
+  previousStat: Variables,
+  exit: { mergedTime: string; mergedLocation: string; relation: 'caught_up' | 'surpassed' },
+): RuinNaturalExitNotice {
+  const realityAnchorTime = text(previousState.本轮现实时间) || text(previousState.墟境进入前时间);
+  const realityAnchorLocation = text(previousState.本轮现实地点) || text(previousState.墟境进入前地点);
+  Object.assign(current, {
+    归档轮次: text(previousState.墟境轮次),
+    归档现实时间: realityAnchorTime,
+    归档现实地点: realityAnchorLocation,
+    归档墟境进入时间: text(previousState.本轮墟境进入时间),
+    归档墟境进入地点: text(previousState.本轮墟境进入地点),
+    归档墟境离开时间: exit.mergedTime,
+    归档墟境离开地点: exit.mergedLocation,
+    蝴蝶效应锚定计数: Math.max(
+      Number(current.蝴蝶效应锚定计数) || 0,
+      Number(previousState.蝴蝶效应锚定计数) || 0,
+    ),
+  });
+  const world = ensureRecord(stat, '世界');
+  world.时间 = exit.mergedTime;
+  if (exit.mergedLocation) world.地点 = exit.mergedLocation;
+  const terminatedNow = terminateActiveRuinTasks(stat);
+  clearActiveRun(current);
+  syncSnapshot(root, current, false, NATURAL_EXIT_MODE);
+  const endedTasks = [...new Set([
+    ...terminatedNow,
+    ...collectNaturallyEndedTasks(previousStat, stat),
+  ])];
+  return {
+    runId: text(previousState.墟境轮次),
+    realityAnchorTime,
+    realityAnchorLocation,
+    mergedTime: exit.mergedTime,
+    mergedLocation: exit.mergedLocation,
+    relation: exit.relation,
+    endedTasks,
+  };
+}
+
+function terminateActiveRuinTasks(stat: Variables): string[] {
+  const tasks = readRecord(stat.任务列表);
+  const ended: string[] = [];
+  for (const [name, value] of Object.entries(tasks)) {
+    if (!RUIN_TASK_NAME_RE.test(name) || !isRecord(value)) continue;
+    if (isTerminalRuinTaskStatus(text(value.状态))) continue;
+    value.状态 = '已结束';
+    const existingProgress = text(value.进展);
+    if (!existingProgress) {
+      value.进展 = NATURAL_EXIT_TASK_NOTE;
+    } else if (!existingProgress.includes(NATURAL_EXIT_TASK_NOTE)) {
+      value.进展 = `${existingProgress}；${NATURAL_EXIT_TASK_NOTE}`;
+    }
+    ended.push(name);
+  }
+  return ended;
+}
+
+function collectNaturallyEndedTasks(
+  priorStat: Variables,
+  latestStat: Variables,
+): string[] {
+  const priorTasks = readRecord(priorStat.任务列表);
+  const latestTasks = readRecord(latestStat.任务列表);
+  const ended: string[] = [];
+  for (const [name, latestValue] of Object.entries(latestTasks)) {
+    if (!RUIN_TASK_NAME_RE.test(name) || !isRecord(latestValue)) continue;
+    if (text(latestValue.状态) !== '已结束') continue;
+    const priorValue = priorTasks[name];
+    const wasAlreadyTerminal = isRecord(priorValue) && isTerminalRuinTaskStatus(text(priorValue.状态));
+    if (!wasAlreadyTerminal && (isRecord(priorValue) || text(latestValue.进展).includes(NATURAL_EXIT_TASK_NOTE))) {
+      ended.push(name);
+    }
+  }
+  return ended;
+}
+
+function locationLeaf(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  const parts = trimmed.split(/[-/－／]/u).map(part => part.trim()).filter(Boolean);
+  return parts.at(-1) ?? trimmed;
+}
+
+function sameOrBareLeafLocation(value: string, reality: string): boolean {
+  const a = value.trim();
+  const b = reality.trim();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (!/[-/－／]/u.test(a) && a.length >= 2) {
+    return locationLeaf(b) === a;
+  }
+  return false;
+}
+
+function isRealityLocationSnap(
+  candidate: string,
+  previousRuin: string,
+  reality: string,
+): boolean {
+  if (!candidate || !reality) return false;
+  if (sameOrBareLeafLocation(previousRuin, reality)) return false;
+  return sameOrBareLeafLocation(candidate, reality);
+}
+
+function serializeTrackedSections(statLike: unknown): string {
+  const stat = readRecord(statLike);
+  return JSON.stringify([
+    stat.世界 ?? null,
+    stat.墟境系统 ?? null,
+    stat.任务列表 ?? null,
+  ]);
+}
+
 function syncSnapshot(
   root: Variables,
   state: RuntimeState,
   active: boolean,
+  archiveExitMode?: typeof NATURAL_EXIT_MODE,
 ): boolean {
   const next = {
     flowState: active ? text(state.墟境流程状态) : 'idle',
@@ -761,6 +1193,7 @@ function syncSnapshot(
     archiveEntryRuinLocation: text(state.归档墟境进入地点),
     archiveExitRuinTime: text(state.归档墟境离开时间),
     archiveExitRuinLocation: text(state.归档墟境离开地点),
+    ...(archiveExitMode === NATURAL_EXIT_MODE ? { archiveExitMode } : {}),
   };
   const previous = readRecord(root.虚嗣指南快照);
   const changed = JSON.stringify(previous) !== JSON.stringify(next);

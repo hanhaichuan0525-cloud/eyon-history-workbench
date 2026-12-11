@@ -96,10 +96,18 @@ export class RuinController {
     recordKey: string,
     candidateId: string,
   ): Promise<RuinCandidateRecord> {
+    return this.expandCandidate(recordKey, candidateId, true);
+  }
+
+  async expandCandidate(
+    recordKey: string,
+    candidateId: string,
+    retry = false,
+  ): Promise<RuinCandidateRecord> {
     const message = this.latestVisibleMessage();
     const identity = this.identityFor(message.message_id);
     const key = [
-      'manual-retry', namespaceKey(identity.namespace), recordKey, candidateId,
+      namespaceKey(identity.namespace), recordKey, candidateId,
       identity.lifecycleEpoch,
     ].join('::');
     const existing = this.expansionInFlight.get(key);
@@ -107,10 +115,10 @@ export class RuinController {
     if (this.inFlight.size || this.expansionInFlight.size) throw new Error('墟境正在生成，请等待或停止当前任务');
     const task = (async () => {
       try {
-        this.hooks.onStatus?.('retrying_candidate', '原稿仍在，正在单独补全这条历史岔路');
-        const record = await this.workflow.retryCandidate(
-          recordKey, candidateId, identity,
-        );
+        this.hooks.onStatus?.('retrying_candidate', '正在展开这份墟境史稿');
+        const record = retry
+          ? await this.workflow.retryCandidate(recordKey, candidateId, identity)
+          : await this.workflow.expandCandidate(recordKey, candidateId, identity);
         this.transactionGuard.assertCurrent(identity.lifecycleEpoch);
         this.hooks.onStatus?.('ready', '这段墟境史稿已经补全');
         return record;
@@ -150,7 +158,7 @@ export class RuinController {
     const task = (async () => {
       try {
         this.hooks.onStatus?.('assembling_context', '正在对齐本次探查的时间、地点与参考史料');
-        this.hooks.onStatus?.('generating_candidates', '已找到历史切口，正在展开候选岔路');
+        this.hooks.onStatus?.('generating_candidates', '已找到历史切口，正在编排候选大纲');
         const record = await this.workflow.generate(command, input, identity);
         this.transactionGuard.assertCurrent(identity.lifecycleEpoch);
         const ready = record.result.candidates.filter(candidate =>
@@ -159,7 +167,8 @@ export class RuinController {
           'ready',
           ready === record.result.candidates.length
             ? '候选墟境史稿已经全部完成'
-            : `已完成${ready}份候选史稿，其余可单独重试`,
+            : ready === 0 ? '候选大纲已就绪，可选择一份展开'
+            : `已完成${ready}份候选史稿，其余可单独展开或重试`,
           { current: ready, total: record.result.candidates.length },
         );
         return record;

@@ -15,6 +15,7 @@ import {
   renderActiveEvidenceBlock,
   requestedEraFromText,
 } from './activeEvidence.ts';
+import { WORLD_REGISTER_JAPANESE_DRAFT, WORLD_REGISTER_MAIN_CHAT } from './worldRegister.ts';
 
 
 export interface GenealogyRuleSet {
@@ -29,7 +30,7 @@ interface GenealogyPromptInput {
   rules: GenealogyRuleSet;
 }
 
-export function buildGenealogyApiPrompt(input: GenealogyPromptInput): string {
+export function buildGenealogyApiPrompt(input: GenealogyPromptInput, japaneseDraft = false): string {
   const registry = genealogyCitationRegistry(input);
   return maskTaskCitationIdentifiers([
     '<GENEALOGY_TASK>',
@@ -38,10 +39,11 @@ export function buildGenealogyApiPrompt(input: GenealogyPromptInput): string {
     '<GENEALOGY_RULES>',
     input.rules.generationContract.trim(),
     '</GENEALOGY_RULES>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
     ...genealogyActiveEvidenceBlock(input),
     ...renderGenealogyCharacterSources(input),
     buildReferenceDataSection(input),
-    buildMandatoryOutputContract(input),
+    buildMandatoryOutputContract(input, japaneseDraft),
   ].join('\n\n'), registry);
 }
 
@@ -68,13 +70,25 @@ function genealogyActiveEvidenceBlock(input: GenealogyPromptInput): string[] {
     '5. 已验证的非 MVU 节点同样可供墟境参考；canInjectToRuin 填 true。实际可复用性由当前历史版本判断，旧 onlyMvuNodesCanInjectToRuin 仅为兼容字段。',
     '6. historyRefs 可以省略或填 []；传记内部标识由脚本关联，禁止自行编造。',
     '</GENEALOGY_STRICT_CHRONOLOGY>',
+    '<GENEALOGY_NAMING_CONTRACT>',
+    '原创补全亲属的姓名必须贴合中心人物的阶层、族群、时代与文化圈，遵守以下分级规范：',
+    '1. 事实锁与世界书优先：genealogyEvidenceRoster、世界书、MVU 与当前 Canon 已有的人名、姓氏、世系号与称号必须逐字保留，禁止改写或强行补姓；若本次检索资料包含《角色命名指导》或对应种族/地域命名条目，原创亲属的音节风格、姓氏形态与构词规则严格以其为准',
+    '2. 按阶层与身份区分命名形制：',
+    '- 皇室、君主与世袭大贵族：主支统一承袭家族姓氏或王朝名（保持与中心人物一致的间隔号写法，如「名·家姓」）；曾实际登基或正式承袭主爵位/宗主位的直系先祖，可按传统加注世系序数（如「奥古斯都三世」「海因里希二世·家姓」）；未继位的旁支、早夭者或尚未继位的当代继承人不得加「几世」；同一谱系内同名继位者的序数必须按代际严格递增，不得倒挂或重号',
+    '- 地方绅士、骑士与有姓市民：沿用中心人物的家姓或当地常见姓氏，不无故拔高成皇室复姓或王室冠词',
+    '- 平民、工匠与无姓阶层：若中心人物无姓氏（仅单名），其平民亲属亦以单名为主，不强行编造显赫家族姓氏',
+    '- 尊号、爵位、绰号与谥号（如「铁血女皇」「红狮公爵」「铁算盘」）写入 aliases 或 identities，不拼进 name 字段（除非世系号本身即通行正名，如「某某三世」）',
+    '3. 家族延续、联姻与去重：同宗直系与同脉旁支（父、祖父、叔伯姑、兄弟姐妹、堂亲）默认延续同一家姓（母系传承族群则随母姓）；嫁入或入赘的配偶及外亲（母亲原生家庭、外祖父母、舅姨、表亲）原则上来自不同姓氏家庭，不得与主家同姓；贵族谱系允许隔代沿用先祖名（体现家族命名传统，继位者以世系号区分），但直系父子及同代兄弟姐妹避免重名；新拟西幻人名须有音韵区分度，避免在同一棵谱系树中扎堆复用高频大众译名（如反复出现艾琳、莉莉丝、巴尔顿、奥托、亚瑟、玛莎、格雷格等）',
+    '4. 族群、文化圈与特殊谱系例外：精灵、矮人、兽人、龙裔等异族按世界书对应族群习惯命名，不全部套用普通人类西欧译名；东方大陆或东方文化背景人物严格沿用东方姓名体系（适用 WORLD_REGISTER 东方例外），不得西式音译化；西幻本土家族亦不得混入中式字辈或古风名号；跨世界穿越、夺舍或转生人物的 soul 轨原世界家族，须沿用原世界语境命名，不强行西幻化；构装体/造物按创造者风格或既有铭名体系命名，不硬套人类血缘姓氏',
+    '5. 字段分工：node.name 仅放干净的正名（本名 / 本名·家姓 / 本名+世系号），便于谱系节点清晰展示；婚前旧姓、曾用名、爵称、外号统一放入 node.aliases',
+    '</GENEALOGY_NAMING_CONTRACT>',
     ...renderContinuityView(input.context.continuityView),
   ];
 }
 
 export function buildGenealogyRepairPrompt(input: GenealogyPromptInput & {
   validationError: string;
-}): string {
+}, japaneseDraft = false): string {
   const registry = genealogyCitationRegistry(input);
   return maskTaskCitationIdentifiers([
     '<GENEALOGY_REPAIR_TASK>',
@@ -85,10 +99,11 @@ export function buildGenealogyRepairPrompt(input: GenealogyPromptInput & {
     '<GENEALOGY_RULES>',
     input.rules.generationContract.trim(),
     '</GENEALOGY_RULES>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
     ...genealogyActiveEvidenceBlock(input),
     ...renderGenealogyCharacterSources(input),
     buildReferenceDataSection(input),
-    buildMandatoryOutputContract(input),
+    buildMandatoryOutputContract(input, japaneseDraft),
   ].join('\n\n'), registry);
 }
 
@@ -174,7 +189,7 @@ function projectActiveSources(input: GenealogyPromptInput): ContextSource[] {
 function buildMandatoryOutputContract(input: {
   requestId: string;
   generationInput: GenealogyGenerationInput;
-}): string {
+}, japaneseDraft = false): string {
   const { focusCharacter, depth } = input.generationInput;
   const fixedHeader = {
     schema: 'eyon.genealogy.v2',
@@ -194,7 +209,9 @@ function buildMandatoryOutputContract(input: {
     '禁止输出 target、clan、origins、members、relationships、record_conflicts 或任何其他顶层字段。',
     'nodes、edges 必须是数组；referenceSummary、qualityChecks 必须是对象。',
     '每个 node 必须完整包含 GENEALOGY_RULES 中列出的全部字段，不得缩写。',
-    '每个 node 必须包含 profile:{personality,lifeExperience}；两项均为简短、具体、可供传记与墟境参考的非空文本。',
+    japaneseDraft
+      ? '每个 node 必须包含 profile:{personality,lifeExperience}；两项及 referenceSummary.brief 按 WORLD_REGISTER 写出具体性格、生平和家系活动，采用日文原稿。任何 node 的两项都不得留空、不得写“不详”“待考”或通用占位；资料不足时依已有身份、职业、时代、关系与 summary 写出可成立的具体内容（低权推断也可），中心人物尤其不得为空。'
+      : '每个 node 必须包含 profile:{personality,lifeExperience}；两项及 referenceSummary.brief 均须遵守 WORLD_REGISTER 与 LEXICON 现代西幻语体规范（东方例外仅保留原有专名与设定），写清具体性格与生平，不使用中式古风、文言虚词、宅斗姻亲称谓或中式官吏行话。任何 node 的两项都不得留空、不得写“不详”“待考”或通用占位；资料不足时依已有身份、职业、时代、关系与 summary 写出可成立的具体内容（低权推断也可），中心人物尤其不得为空。',
     '建立关系前按 identityPolicy 与资料判定谱系：native、same-world-travel、cross-world-travel、possession、reincarnation、adoption、creation。特殊人物填可选 identity:{lineageKind,body?:{name?,world?,birth?,death?},soul?:{name?,world?,birth?,death?},arrival?,activation?,incarnation?,identityEnd?,originAge?:{years,at},note?}；不详的可选信息省略。日期沿用 LifeDate，body.birth 是肉身出生，soul.birth 是原身份原点，arrival/activation/incarnation 不覆盖出生。body.death 只约束该肉身，identityEnd 仅记录明确的当前身份终止，原身份或旧身体死亡不等于当前人格死亡。',
     'edge 可选 track:body/soul/social/creation 与 period:{from?,to?}；日期未知则不填 period，不为完成结构编时间。创造者用 creator/creation，主人用 owner/owned，具体前代个体用 predecessor/successor，同源独立个体用 sameSource；灵魂来源用 soulOrigin/incarnation，原身份的父母子女仍用 parent/child 并标 soul。同一个人可同时是创造者与主人：只建一个 node、保留两条边。设计继承、核心复用、记忆继承不等于身份连续；抽象型号和组织只写 summary，不伪造人物节点。',
     '构装体按有意义的源流展开，不应因没有血缘只剩本人：优先可信创造者、主人、具体前代、同源个体和允许的后继，并沿各自关系续写上游或传承；空白可有限补全兼容的具体个体，但设定明确不存在时不补。不追溯创造者/主人的父母来充当造物祖辈。上游 generation<0 表示来源层，主人/同源个体放0，后继>0；创造者与具体前代分线，不合成一对父母，不为人数目标硬造血亲、抽象型号节点或不存在的造物。',
@@ -209,5 +226,39 @@ function buildMandatoryOutputContract(input: {
     'birth/death 的月份或日期未知时必须写 null，禁止用 0；professions 不得为空数组，无法判断时写 ["职业不详"]。',
     '所有非空 sourceRefs 只能引用 TASK_CITATION_CONTRACT_V2.allowedSourceRefs 中实际列出的 S 句柄。事实锁人物/关系引用对应 roster 来源；generated 人物与原创关系必须使用空 sourceRefs。脚本会按是否命中事实锁重新判定 provenance，不要为通过校验伪造来源。',
     '</MANDATORY_FINAL_OUTPUT_CONTRACT>',
+  ].join('\n');
+}
+
+export interface GenealogyProfileTopUpPerson {
+  name: string;
+  isFocus?: boolean;
+  generation?: number;
+  identities?: readonly string[];
+  professions?: readonly string[];
+  relationToFocus?: string;
+  summary?: string;
+}
+
+/**
+ * 局部补写提示：只补缺失人物的 profile，不重掷整棵树。
+ * 请求体刻意很短——不带世界书正文，也不带其它人物，避免再次触发内容审查。
+ */
+export function buildGenealogyProfileTopUpPrompt(input: {
+  requestId: string;
+  people: readonly GenealogyProfileTopUpPerson[];
+}): string {
+  return [
+    '<GENEALOGY_PROFILE_TOPUP>',
+    '同一份谱系的局部补写：上一版只缺少下列人物的 profile，不要重排或重写其它人物、关系与生卒。',
+    `requestId: ${input.requestId}`,
+    '为下列每个人补写 profile.personality 与 profile.lifeExperience：',
+    JSON.stringify(input.people, null, 2),
+    '要求：',
+    '1. 两项都必须非空且具体；禁止写“不详/待考/性格资料不详”，也不得用一项顶替另一项。',
+    '2. 以给出的身份、职业、摘要、代际与关系为依据；资料不足时写低权推断，但仍要具体可读。',
+    '3. 用现代标准简体中文的西幻语体，不用中式古风、文言虚词或宅斗姻亲称谓。',
+    '4. isFocus 为 true 的人物同样必须补，不得省略。',
+    '只返回 JSON：{"profiles":[{"name":"","personality":"","lifeExperience":""}]}；name 逐字复制上面的人名，不返回其它字段。',
+    '</GENEALOGY_PROFILE_TOPUP>',
   ].join('\n');
 }

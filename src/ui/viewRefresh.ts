@@ -15,6 +15,19 @@ export class ViewRefreshGuard {
 
 /** 重建受信模板时保留玩家的编辑/阅读状态，不回写业务资料。 */
 export function preserveDomState(root: ShadowRoot): () => void {
+  const ancestors: Array<{ element: Element; top: number; left: number }> = [];
+  let current: Node | null = root.host;
+  while (current) {
+    if (current instanceof Element && (current.scrollTop !== 0 || current.scrollLeft !== 0)) {
+      ancestors.push({ element: current, top: current.scrollTop, left: current.scrollLeft });
+    }
+    current = current.parentNode ?? (current instanceof ShadowRoot ? current.host : null);
+  }
+  const docScroller = root.host.ownerDocument?.scrollingElement;
+  if (docScroller && !ancestors.some(item => item.element === docScroller)
+    && (docScroller.scrollTop !== 0 || docScroller.scrollLeft !== 0)) {
+    ancestors.push({ element: docScroller, top: docScroller.scrollTop, left: docScroller.scrollLeft });
+  }
   const elements = Array.from(root.querySelectorAll<HTMLElement>('*'));
   const key = (element: HTMLElement, index: number): string => JSON.stringify([
     element.tagName, element.id, element.getAttribute('name'),
@@ -45,5 +58,9 @@ export function preserveDomState(root: ShadowRoot): () => void {
         try { (element as HTMLInputElement).setSelectionRange(selection[0], selection[1]); } catch { /* number/select 无文本光标 */ }
       }
     });
+    for (const ancestor of ancestors) {
+      ancestor.element.scrollTop = ancestor.top;
+      ancestor.element.scrollLeft = ancestor.left;
+    }
   };
 }

@@ -59,7 +59,7 @@ export const WORKBENCH_VIEWS: WorkbenchViewDefinition[] = [
     kicker: 'CAUSAL ALCHEMY',
     context: '收藏经历，炼出新的故事',
     title: '因果炼金',
-    subtitle: '从聊天楼层或传记中整理因果，炼成可推进的事件链，或一场发生在历史中的怪物挑战。',
+    subtitle: '从聊天楼层或传记中整理因果，拆解为因果卡并在归一之台熔铸事相，收存至事相博物馆。',
   },
   {
     id: 'biography',

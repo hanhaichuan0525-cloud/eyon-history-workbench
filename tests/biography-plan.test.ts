@@ -1308,3 +1308,75 @@ test('P0-A：规划与扩写消费同一 PersonCanonView factId，不受旧 1500
   }
   assert.match(expansionPrompt, /<QUALIFIED_EVIDENCE_VIEW>/u);
 });
+
+test('阶段类型与事件用途支持中文/大小写归一化', () => {
+  const plan = makePlan();
+  const stages = plan.stages as unknown as Array<Record<string, unknown>>;
+  stages[0]!.type = '稳定期';
+  stages[1]!.type = '动荡期';
+  stages[2]!.type = '过渡期';
+  stages[3]!.type = '稳定期';
+  const assignments = plan.eventAssignments as unknown as Array<Record<string, unknown>>;
+  assignments[0]!.usage = '发生';
+  assignments[1]!.usage = '余波';
+  assignments[2]!.usage = '回忆';
+  assignments[3]!.usage = '证据';
+  assignments[4]!.usage = '背景';
+
+  const parsed = parseAndValidateBiographyPlan(JSON.stringify(plan), {
+    requestId,
+    directive,
+    stagePlan: makeStagePlan(),
+    context: makeContext(),
+  });
+  assert.deepEqual(
+    parsed.stages.slice(0, 4).map(stage => stage.type),
+    ['stable', 'turbulent', 'transition', 'stable'],
+  );
+  assert.deepEqual(
+    parsed.eventAssignments.slice(0, 5).map(item => item.usage),
+    ['occurs', 'aftermath', 'recollection', 'evidence', 'background'],
+  );
+});
+
+test('规划 eventId 漏写 invented 前缀或误填 SELF 时按本篇 passageId 规范化', () => {
+  const plan = makePlan();
+  const stageOne = plan.eventAssignments.find(item => item.passageId === 'stage-1')!;
+  const stageTwo = plan.eventAssignments.find(item => item.passageId === 'stage-2')!;
+  const stageThree = plan.eventAssignments.find(item => item.passageId === 'stage-3')!;
+  stageOne.eventId = 'SELF';
+  stageOne.usage = 'occurs';
+  stageTwo.eventId = 'stage-2:forest_detour_discovery';
+  stageTwo.usage = 'occurs';
+  stageThree.eventId = 'stage-2:forest_detour_discovery';
+  stageThree.usage = 'aftermath';
+
+  const parsed = parseAndValidateBiographyPlan(JSON.stringify(plan), {
+    requestId,
+    directive,
+    stagePlan: makeStagePlan(),
+    context: makeContext(),
+  });
+  assert.equal(parsed.eventAssignments.find(item => item.passageId === 'stage-1')?.eventId, 'invented:stage-1:event');
+  assert.equal(parsed.eventAssignments.find(item => item.passageId === 'stage-2')?.eventId, 'invented:stage-2:forest_detour_discovery');
+  assert.equal(parsed.eventAssignments.find(item => item.passageId === 'stage-3')?.eventId, 'invented:stage-2:forest_detour_discovery');
+});
+
+test('规划 eventId 编造 F 句柄时仍报 PLAN_CITATION_HANDLE_NOT_FOUND 并附修复指引', () => {
+  const plan = makePlan();
+  plan.eventAssignments.find(item => item.passageId === 'stage-2')!.eventId = 'F99';
+  assert.throws(
+    () => parseAndValidateBiographyPlan(JSON.stringify(plan), {
+      requestId,
+      directive,
+      stagePlan: makeStagePlan(),
+      context: makeContext(),
+    }),
+    (error: unknown) =>
+      error instanceof Error
+      && 'code' in error
+      && (error as { code: unknown }).code === 'PLAN_CITATION_HANDLE_NOT_FOUND'
+      && /Unknown fact citation handle: F99/u.test(error.message)
+      && /invented:<passageId>:<短标识>/u.test(error.message),
+  );
+});

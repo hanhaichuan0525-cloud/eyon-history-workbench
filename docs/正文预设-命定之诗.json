@@ -1,0 +1,18 @@
+{
+  "format": "jingyi-processing-profile",
+  "version": 1,
+  "profile": {
+    "name": "命定之诗 · 酒馆正文",
+    "settings": {
+      "bodyTags": ["gametxt"],
+      "bodyStartMarkers": ["</tp>"],
+      "excludedTags": [
+        "tp", "item_info", "task_info", "char_info", "action_info", "scene_info",
+        "fief_domain", "fief_build", "fief_report", "recorder_after_format", "span",
+        "analysis", "think", "thinking", "UpdateVariable", "JSONPatch", "summary",
+        "title_name", "title_notice", "butterfly_panel", "ruin_task_panel"
+      ]
+    },
+    "regexScripts": []
+  }
+}

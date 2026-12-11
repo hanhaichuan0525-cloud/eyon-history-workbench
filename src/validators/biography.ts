@@ -1,8 +1,8 @@
 import type { BiographyContextBundle, ContextSource } from '../core/context.ts';
 import { parseSingleJsonObject } from '../core/json.ts';
 import {
+  BiographyContinuityPatchSchema,
   BiographyErrorSchema,
-  BiographyPassageBatchSchema,
   BiographyPassageResponseSchema,
   BiographyPlanSchema,
   BiographySchema,
@@ -22,6 +22,7 @@ import {
   resolveTaskCitationValues,
   taskCitationRegistry,
 } from '../retrieval/citations.ts';
+import { normalizeRawExplorationClues } from '../core/explorationClues.ts';
 import { absoluteYear } from '../retrieval/temporal.ts';
 
 export class BiographyValidationError extends Error {
@@ -391,8 +392,9 @@ function biographyPassageExpansionGuidance(chars: number): string {
 
 function normalizeBiographyModelOutput(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  const { presentation: rawPresentation, ...rest } = value;
+  const { presentation: rawPresentation, explorationClues: rawClues, ...rest } = value;
   const presentation = normalizeBiographyPresentation(rawPresentation);
+  const explorationClues = normalizeRawExplorationClues(rawClues);
   const stages = Array.isArray(value.stages)
     ? value.stages.map(stage => normalizeBiographyStage(stage))
     : value.stages;
@@ -415,6 +417,7 @@ function normalizeBiographyModelOutput(value: unknown): unknown {
       'themes',
       'potentialRuinLinks',
     ]),
+    ...(explorationClues ? { explorationClues } : {}),
     qualityChecks: normalizeQualityChecks(value.qualityChecks, [
       'playerDirectionFulfilled',
       'hardTimeScopeRespected',
@@ -434,8 +437,9 @@ function normalizeBiographyModelOutput(value: unknown): unknown {
  */
 function normalizeBiographyPlan(value: unknown, directive: string): unknown {
   if (!isRecord(value)) return value;
-  const { presentation: rawPresentation, ...rest } = value;
+  const { presentation: rawPresentation, explorationClues: rawClues, ...rest } = value;
   const presentation = normalizeBiographyPresentation(rawPresentation);
+  const explorationClues = normalizeRawExplorationClues(rawClues);
   const target = normalizeTarget(value.target);
   const targetName = isRecord(target) ? normalizeNarrativeText(target.name) : '';
   const compatibilityText = directive.trim() || targetName;
@@ -466,6 +470,7 @@ function normalizeBiographyPlan(value: unknown, directive: string): unknown {
         if (!isRecord(stage)) return stage;
         return {
           ...stage,
+          type: normalizeStageType(stage.type),
           span: normalizeBiographyStageSpan(stage.span),
           introduced: normalizeStringList(stage.introduced),
           stalled: normalizeBooleanField(stage.stalled),
@@ -481,12 +486,14 @@ function normalizeBiographyPlan(value: unknown, directive: string): unknown {
           ...item,
           passageId: normalizeNarrativeText(item.passageId),
           eventId: normalizeNarrativeText(item.eventId),
+          usage: normalizeEventUsage(item.usage),
           summary: normalizeNarrativeText(item.summary),
           sourceRefs: normalizeSourceRefs(item.sourceRefs).refs,
         };
       })
       : value.eventAssignments,
     sourceRefs: normalizeSourceRefs(value.sourceRefs).refs,
+    ...(explorationClues ? { explorationClues } : {}),
     qualityChecks: {
       playerDirectionFulfilled: false,
       hardTimeScopeRespected: false,
@@ -536,9 +543,20 @@ function normalizeTarget(value: unknown): unknown {
     '制度': 'concept',
   };
   const key = typeof container.type === 'string' ? container.type.trim() : '';
+  const { inference: rawInference, playerReference: rawPlayerRef, ...rest } = container;
+  const hasInference =
+    rawInference !== undefined
+    && rawInference !== null
+    && !(typeof rawInference === 'string' && !rawInference.trim());
+  const playerReference =
+    rawPlayerRef === undefined || rawPlayerRef === null
+      ? undefined
+      : normalizeNarrativeText(rawPlayerRef);
   return {
-    ...container,
+    ...rest,
     type: typeMap[key] ?? 'object',
+    ...(playerReference !== undefined ? { playerReference } : {}),
+    ...(hasInference ? { inference: normalizeInference(rawInference) } : {}),
   };
 }
 
@@ -555,12 +573,51 @@ function normalizePlayerDirective(value: unknown): unknown {
   };
 }
 
-/** 自检/质量布尔字段归一化：字符串布尔、0/1 收窄为 boolean；含混值保守 false。 */
-function normalizeQualityChecks(value: unknown, keys: string[]): unknown {
-  if (!isRecord(value)) return value;
-  const next: Record<string, unknown> = { ...value };
-  for (const key of keys) next[key] = normalizeBooleanField(value[key]);
+/** 自检/质量布尔字段归一化：字符串布尔、0/1 收窄为 boolean；缺省或非对象兜底全 false。 */
+function normalizeQualityChecks(value: unknown, keys: string[]): Record<string, boolean> {
+  const source = isRecord(value) ? value : {};
+  const next: Record<string, boolean> = {};
+  for (const key of keys) next[key] = normalizeBooleanField(source[key]);
   return next;
+}
+
+function normalizeStageType(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const key = value.normalize('NFKC').trim().toLowerCase();
+  const map: Record<string, 'stable' | 'transition' | 'turbulent'> = {
+    stable: 'stable',
+    '稳定期': 'stable',
+    '稳定': 'stable',
+    transition: 'transition',
+    '过渡期': 'transition',
+    '过渡': 'transition',
+    turbulent: 'turbulent',
+    '动荡期': 'turbulent',
+    '动荡': 'turbulent',
+  };
+  return map[key] ?? value.trim();
+}
+
+function normalizeEventUsage(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const key = value.normalize('NFKC').trim().toLowerCase();
+  const map: Record<string, 'occurs' | 'aftermath' | 'recollection' | 'evidence' | 'background'> = {
+    occurs: 'occurs',
+    '发生': 'occurs',
+    '亲历': 'occurs',
+    aftermath: 'aftermath',
+    '余波': 'aftermath',
+    '后续': 'aftermath',
+    recollection: 'recollection',
+    '回忆': 'recollection',
+    '追忆': 'recollection',
+    evidence: 'evidence',
+    '证据': 'evidence',
+    '佐证': 'evidence',
+    background: 'background',
+    '背景': 'background',
+  };
+  return map[key] ?? value.trim();
 }
 
 function normalizeBooleanField(value: unknown): boolean {
@@ -599,6 +656,7 @@ function normalizeBiographyPassageResponse(value: unknown): unknown {
     sourceRefs: normalizeSourceRefs(value.sourceRefs).refs,
     biographyUsage: normalizeObjectList(value.biographyUsage),
     eventId: normalizeNarrativeText(value.eventId),
+    eventUsage: normalizeEventUsage(value.eventUsage),
     inference: normalizeInference(value.inference),
     elementChecklist: normalizeQualityChecks(value.elementChecklist, [
       'sceneGrounded',
@@ -1068,20 +1126,29 @@ export function parseAndValidateBiographyPlan(
   );
   plan.target.sourceRefs = resolvePlanSources(plan.target.sourceRefs);
   plan.sourceRefs = resolvePlanSources(plan.sourceRefs);
-  plan.eventAssignments = plan.eventAssignments.map(item => ({
-    ...item,
-    eventId: item.eventId.startsWith('invented:')
-      ? item.eventId
-      : resolveBiographyCitationRefs(
-        citationRegistry,
-        'fact',
-        [item.eventId],
-        (expected.context.evidenceBundle.personCanonViews ?? [])
-          .flatMap(view => view.facts.map(fact => fact.factId)),
-        'PLAN_CITATION_HANDLE_NOT_FOUND',
-      )[0] ?? item.eventId,
-    sourceRefs: resolvePlanSources(item.sourceRefs),
-  }));
+  const knownPassageIds = new Set<string>([
+    'origin',
+    ...expected.stagePlan.stages.map(stage => stage.id),
+    'status',
+  ]);
+  const knownFactIds = (expected.context.evidenceBundle.personCanonViews ?? [])
+    .flatMap(view => view.facts.map(fact => fact.factId));
+  plan.eventAssignments = plan.eventAssignments.map(item => {
+    const normalizedEventId = normalizeBiographyEventId(item.eventId, item.passageId, knownPassageIds);
+    return {
+      ...item,
+      eventId: normalizedEventId.startsWith('invented:')
+        ? normalizedEventId
+        : resolveBiographyCitationRefs(
+          citationRegistry,
+          'fact',
+          [normalizedEventId],
+          knownFactIds,
+          'PLAN_CITATION_HANDLE_NOT_FOUND',
+        )[0] ?? normalizedEventId,
+      sourceRefs: resolvePlanSources(item.sourceRefs),
+    };
+  });
   plan.stages = plan.stages.map(stage => ({
     ...stage,
     sourceRefs: resolvePlanSources(stage.sourceRefs),
@@ -1185,6 +1252,14 @@ function describeBiographyPassageSchemaFailure(
     );
   }
   const passage = result.data;
+  const expectedEventPassagePrefix = expected.eventId.startsWith('invented:')
+    ? expected.eventId.slice('invented:'.length).split(':')[0] ?? ''
+    : '';
+  passage.eventId = normalizeBiographyEventId(
+    passage.eventId,
+    expected.passageId,
+    new Set([expected.passageId, ...(expectedEventPassagePrefix ? [expectedEventPassagePrefix] : [])]),
+  );
   if (expected.citationRegistry) {
     passage.sourceRefs = resolveBiographyCitationRefs(
       expected.citationRegistry,
@@ -1239,6 +1314,84 @@ function describeBiographyPassageSchemaFailure(
   return passage;
 }
 
+export type BiographyBatchPassageInspection =
+  | { ok: true; passage: BiographyPassageResponse }
+  | { ok: false; error: BiographyValidationError };
+
+export function inspectBiographyPassageBatch(
+  raw: string,
+  expected: {
+    requestId: string;
+    passages: Array<{
+      passageId: string;
+      kind: 'origin' | 'stage' | 'status';
+      eventId: string;
+      eventUsage: BiographyPassageResponse['eventUsage'];
+    }>;
+    knownSources: Set<string>;
+    citationRegistry?: TaskCitationRegistry;
+    directive?: string;
+    targetName?: string;
+    currentSceneLocation?: string;
+  },
+): BiographyBatchPassageInspection[] {
+  let parsed: unknown;
+  try {
+    parsed = parseSingleJsonObject(raw, {
+      schema: 'eyon.biography.passage.batch.v1',
+      discriminators: { requestId: expected.requestId },
+    });
+  } catch (error) {
+    throw new BiographyValidationError(
+      error instanceof Error ? error.message : 'Biography passage batch is not valid JSON',
+      'BATCH_JSON_PARSE_FAILED',
+    );
+  }
+
+  const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+  if (
+    !record
+    || record.schema !== 'eyon.biography.passage.batch.v1'
+    || typeof record.requestId !== 'string'
+    || !record.requestId.trim()
+    || !Array.isArray(record.passages)
+    || record.passages.length < 1
+    || record.passages.length > BIOGRAPHY_CONTRACT.batchSize
+  ) {
+    throw new BiographyValidationError('Invalid biography passage batch envelope', 'BATCH_SCHEMA_INVALID');
+  }
+  const rawPassages = record.passages;
+
+  if (rawPassages.length !== expected.passages.length) {
+    throw new BiographyValidationError('Batch passage count mismatch', 'BATCH_COUNT_MISMATCH');
+  }
+
+  return rawPassages.map((passage, index) => {
+    try {
+      const validated = parseAndValidateBiographyPassage(JSON.stringify(passage), {
+        requestId: expected.requestId,
+        passageId: expected.passages[index].passageId,
+        kind: expected.passages[index].kind,
+        eventId: expected.passages[index].eventId,
+        eventUsage: expected.passages[index].eventUsage,
+        knownSources: expected.knownSources,
+        citationRegistry: expected.citationRegistry,
+        directive: expected.directive,
+        targetName: expected.targetName,
+        currentSceneLocation: expected.currentSceneLocation,
+      });
+      return { ok: true, passage: validated };
+    } catch (error) {
+      if (error instanceof BiographyValidationError) {
+        return { ok: false, error };
+      }
+      throw error;
+    }
+  });
+}
+
 export function parseAndValidateBiographyPassageBatch(
   raw: string,
   expected: {
@@ -1256,43 +1409,82 @@ export function parseAndValidateBiographyPassageBatch(
     currentSceneLocation?: string;
   },
 ): BiographyPassageResponse[] {
-  let parsed: unknown;
-  try {
-    parsed = parseSingleJsonObject(raw, {
-      schema: 'eyon.biography.passage.batch.v1',
-      discriminators: { requestId: expected.requestId },
+  return inspectBiographyPassageBatch(raw, expected).map(item => {
+    if (!item.ok) throw item.error;
+    return item.passage;
+  });
+}
+
+export function applyBiographyContinuityPatch(
+  raw: string,
+  drafts: readonly BiographyPassageResponse[],
+  expected: Omit<Parameters<typeof parseAndValidateBiographyPassage>[1], 'passageId' | 'kind' | 'eventId' | 'eventUsage'>,
+) {
+  const selector = { schema: 'eyon.biography.continuity-patch.v1', discriminators: { requestId: expected.requestId } };
+  const response = BiographyContinuityPatchSchema.parse(parseSingleJsonObject(raw, selector));
+  if (response.requestId !== expected.requestId) throw new BiographyValidationError('Continuity patch requestId mismatch');
+  const patches = new Map(response.patches.map(patch => [patch.passageId, patch]));
+  const draftById = new Map(drafts.map(draft => [draft.passageId, draft]));
+  if (patches.size !== response.patches.length || [...patches.keys()].some(id => !draftById.has(id))) {
+    throw new BiographyValidationError('Continuity patch passageId is unknown or repeated');
+  }
+
+  const passages = drafts.map(draft => {
+    const patch = patches.get(draft.passageId);
+    if (!patch) return draft;
+    const replacements = patch.replacements.map(({ from, to }) => {
+      const start = draft.content.indexOf(from);
+      if (!from.trim() || start < 0 || from === draft.content || draft.content.indexOf(from, start + 1) !== -1) {
+        throw new BiographyValidationError(`Continuity patch does not identify one local span in ${draft.passageId}`);
+      }
+      return { start, end: start + from.length, text: to };
+    }).sort((left, right) => left.start - right.start);
+
+    let content = '';
+    let cursor = 0;
+    for (const replacement of replacements) {
+      if (replacement.start < cursor) throw new BiographyValidationError(`Continuity patches overlap in ${draft.passageId}`);
+      content += draft.content.slice(cursor, replacement.start) + replacement.text;
+      cursor = replacement.end;
+    }
+    content += draft.content.slice(cursor);
+    if (content === draft.content) return draft;
+    return parseAndValidateBiographyPassage(JSON.stringify({ ...draft, ...patch.indexes, content }), {
+      ...expected, passageId: draft.passageId, kind: draft.kind, eventId: draft.eventId, eventUsage: draft.eventUsage,
     });
-  } catch (error) {
-    throw new BiographyValidationError(
-      error instanceof Error ? error.message : 'Biography passage batch is not valid JSON',
-      'BATCH_JSON_PARSE_FAILED',
-    );
-  }
+  });
+  const revisedById = new Map(passages.map(passage => [passage.passageId, passage]));
+  const unresolved = response.unresolved.filter(({ passageId, quote }) => {
+    const content = revisedById.get(passageId)?.content;
+    return content !== undefined && content.includes(quote) && content.indexOf(quote) === content.lastIndexOf(quote);
+  });
+  return { passages, unresolved };
+}
 
-  const result = BiographyPassageBatchSchema.safeParse(parsed);
-  if (!result.success) {
-    throw new BiographyValidationError(result.error.message, 'BATCH_SCHEMA_INVALID');
+/**
+ * 仅对明确属于原创命名空间的 eventId 补齐 invented: 前缀：
+ * - 误用共用契约中的占位词 SELF → invented:<passageId>:event
+ * - 漏写前缀的 <passageId>:<短标识>（前缀必须是本篇锁定的 passageId）→ invented:<raw>
+ * 绝不吞掉伪造的 F 句柄或 fact: 主键（交由严格引用校验拒绝）。
+ */
+function normalizeBiographyEventId(
+  rawEventId: string,
+  passageId: string,
+  knownPassageIds: ReadonlySet<string>,
+): string {
+  const trimmed = rawEventId.trim();
+  if (!trimmed || trimmed.startsWith('invented:') || trimmed.startsWith('fact:')) return trimmed;
+  if (trimmed === 'SELF' && passageId.trim()) {
+    return `invented:${passageId.trim()}:event`;
   }
-  const batch = result.data;
-
-  if (batch.passages.length !== expected.passages.length) {
-    throw new BiographyValidationError('Batch passage count mismatch', 'BATCH_COUNT_MISMATCH');
+  const colonIndex = trimmed.indexOf(':');
+  if (colonIndex > 0 && colonIndex < trimmed.length - 1) {
+    const prefix = trimmed.slice(0, colonIndex);
+    if (knownPassageIds.has(prefix)) {
+      return `invented:${trimmed}`;
+    }
   }
-
-  return batch.passages.map((passage, index) =>
-    parseAndValidateBiographyPassage(JSON.stringify(passage), {
-      requestId: expected.requestId,
-      passageId: expected.passages[index].passageId,
-      kind: expected.passages[index].kind,
-      eventId: expected.passages[index].eventId,
-      eventUsage: expected.passages[index].eventUsage,
-      knownSources: expected.knownSources,
-      citationRegistry: expected.citationRegistry,
-      directive: expected.directive,
-      targetName: expected.targetName,
-      currentSceneLocation: expected.currentSceneLocation,
-    }),
-  );
+  return trimmed;
 }
 
 function resolveBiographyCitationRefs(
@@ -1307,8 +1499,11 @@ function resolveBiographyCitationRefs(
     const label = code === 'PLAN_SOURCE_NOT_FOUND'
       ? 'Plan unknown source reference'
       : `Unknown ${kind} citation handle`;
+    const detail = kind === 'fact'
+      ? '（复用 Canon 事实时只能逐字填写 allowedFactRefs 列出的 F 句柄；凡原创/未复用 Canon 的事件都必须使用 invented:<passageId>:<短标识>，不要填裸事件名或 SELF）'
+      : '';
     throw new BiographyValidationError(
-      `${label}: ${resolved.unknownRefs[0]}`,
+      `${label}: ${resolved.unknownRefs[0]}${detail}`,
       code,
     );
   }

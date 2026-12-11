@@ -44,6 +44,7 @@ export function companionPresentation(
   if (status === 'ruin_task_draft_ready') return { title: '任务草案已拟好，请主人审阅', motion: 'success', state: 'success' };
   if (status === 'ruin_task_awaiting_player') return { title: '等主人补充行动并发送', motion: 'idle', state: 'idle' };
   if (status === 'awaiting_narrative') return { title: '传记已备好，等待正文落定', motion: 'idle', state: 'idle' };
+  if (status === 'butterfly_awaiting_narrative') return { title: '历史余波已准备，等待遣返正文', motion: 'idle', state: 'idle' };
 
   if (detail.phase === 'error') {
     return { title: '本次处理未完成', motion: 'error', state: 'error' };

@@ -83,4 +83,16 @@ export class IndexedDbBiographyRepository implements BiographyRepository {
     await transactionComplete(transaction);
     return Boolean(existing);
   }
+
+  async clear(namespace: WorkbenchNamespace): Promise<number> {
+    const database = await historyDatabase();
+    const transaction = database.transaction(BIOGRAPHY_STORE, 'readwrite');
+    const store = transaction.objectStore(BIOGRAPHY_STORE);
+    const keys = await requestResult(
+      store.index('namespace').getAllKeys(namespaceKey(namespace)),
+    );
+    keys.forEach(key => store.delete(key));
+    await transactionComplete(transaction);
+    return keys.length;
+  }
 }

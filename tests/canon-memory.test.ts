@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { CanonBranch, InterventionDelta } from '../src/retrieval/contracts.ts';
 import type { ButterflyRecord } from '../src/storage/butterflies.ts';
 import type { BiographyRecord } from '../src/storage/biographies.ts';
+import type { ShixiangExhibit } from '../src/alchemy/shixiangRepository.ts';
+import type { GenealogyRecord } from '../src/storage/genealogies.ts';
 import {
   assessRecordEffectiveness,
   buildCanonMemorySnapshot,
@@ -422,7 +424,7 @@ test('有效性：reverted/orphaned/未提交记录不注入；缺 deltaRef 的�
   assert.deepEqual(legacy.reasons, ['legacy-no-delta-ref']);
 });
 
-test('分层：最近两条有效变化常驻；更早按命中触发；失效不注入', () => {
+test('分层：最近一条有效变化常驻；更早保留总览并按命中触发全文；失效不注入', () => {
   const deltas = [
     delta({ deltaId: 'd1', revision: 1, subjectNames: ['尤娜'], locations: ['黄昏花室'] }),
     delta({ deltaId: 'd2', revision: 2, subjectNames: ['金谷界石'], locations: ['金谷'] }),
@@ -444,12 +446,13 @@ test('分层：最近两条有效变化常驻；更早按命中触发；失效�
   });
   const byRun = new Map(snapshot.entries.map(entry => [entry.runId, entry]));
   assert.equal(byRun.get('r3')?.status, 'resident', '最近有效变化常驻');
-  assert.equal(byRun.get('r2')?.status, 'resident', '次近有效变化常驻');
+  assert.equal(byRun.get('r2')?.status, 'unmatched', '次近有效变化未命中时仅保留单行总览');
   assert.equal(byRun.get('r1')?.status, 'triggered', '更早但命中硬词 → 触发');
   assert.equal(byRun.get('r4')?.status, 'filtered', 'reverted 记录永不注入');
   assert.deepEqual(snapshot.counts, {
-    total: 4, resident: 2, triggered: 1, unmatched: 0, filtered: 1,
+    total: 4, resident: 1, triggered: 1, unmatched: 1, filtered: 1,
   });
+  assert.match(snapshot.injectedText, /《金谷案》/u, '未命中有效变化仍保留单行总览');
   assert.match(snapshot.injectedText, /<CANON_MEMORY branch="canon:test" revision="4">/u);
   assert.match(snapshot.injectedText, /禁止把已失效的旧史当作现行事实/u);
   assert.match(snapshot.injectedText, /人物关系、事件结局与专名以本简报为准/u, 'G-11 框定句');
@@ -509,7 +512,7 @@ test('无命中且无有效记录时注入为空（清除语义，幂等）', ()
   assert.match(unmatched.injectedText, /<CANON_MEMORY/u);
 });
 
-test('Canon 按整条记录数量限制，所选原文不截字，其他归档仍可再次召回', () => {
+test('Canon 取消条数上限：命中记录全部原文不截字投递，并附全量有效历史总览', () => {
   const longEvolution = '尤娜'.repeat(200);
   const deltas = Array.from({ length: 12 }, (_, index) =>
     delta({ deltaId: `d${index + 1}`, revision: index + 1, subjectNames: ['尤娜'] }));
@@ -526,12 +529,13 @@ test('Canon 按整条记录数量限制，所选原文不截字，其他归档�
     now: 3,
   });
   const injectedLines = snapshot.injectedText.split('\n').filter(line => line.startsWith('[R'));
-  assert.ok(injectedLines.length >= 2);
-  assert.equal(injectedLines.length, 6);
+  assert.equal(injectedLines.length, 12);
   assert.equal(snapshot.counts.total, 12);
+  assert.equal(snapshot.counts.resident, 1);
+  assert.equal(snapshot.counts.triggered, 11);
   assert.ok(snapshot.entries.filter(entry => entry.status === 'resident' || entry.status === 'triggered')
     .every(entry => entry.digest.includes(longEvolution)));
-  assert.ok(snapshot.injectedText.includes('本轮数量预算未投递'));
+  assert.ok(snapshot.injectedText.includes('【蓝灯常驻·全部有效历史变动总览】'));
 });
 
 test('G-09 可见档案删除后仍以紧凑残片解释 active Canon；回滚后自动退出', () => {
@@ -636,3 +640,167 @@ function biographyConflictRecords(): BiographyRecord[] {
   }];
   return [first, second];
 }
+
+test('主世界设定注入同时覆盖事相与谱系人物，且经 Canon 有效性引擎过滤回滚项', () => {
+  const activeDelta = delta({ deltaId: 'd-live', revision: 1, entityIds: ['entity:box'] });
+  const staleDelta = delta({ deltaId: 'd-dead', revision: 2, status: 'reverted', entityIds: ['entity:stale'] });
+  const testBranch = branch([activeDelta, staleDelta], 1);
+
+  const makeExhibit = (id: string, title: string, deltaId?: string): ShixiangExhibit => ({
+    id,
+    namespace: { characterKey: '伊雍', chatId: 'chat' },
+    operationId: id,
+    status: 'ready',
+    control: { operationId: id, form: '物品', quality: 'rare', powerGrade: 'rare', price: 0, policyVersion: 'shixiang-free-v2' },
+    document: {
+      title,
+      subtypes: ['密匣'],
+      intro: `${title}的一句核心概述。`,
+      history: `${title}曾在索伦蒂斯长期封存。`,
+      annals: [{ id: 'a1', era: '复兴纪元', start: '复兴纪元470年', place: '索伦蒂斯-圣港', title: '封存', change: '密封进仓库' }],
+      hook: { entryId: 'a1', title: '查验暗扣', clue: '暗扣缺损', action: '前往圣港', interest: '印章' },
+      fusion: [],
+      worldClaims: [],
+      uncertainties: [],
+      dossier: { material: '黑铜' },
+    } as unknown as ShixiangExhibit['document'],
+    quote: {} as ShixiangExhibit['quote'],
+    draw: {} as ShixiangExhibit['draw'],
+    cardsSnapshot: [],
+    ...(deltaId ? {
+      canonBindings: [{
+        schema: 'eyon.canon.artifact-binding.v1' as const,
+        bindingId: `b:${id}`,
+        branchId: testBranch.branchId,
+        artifactType: 'shixiang' as const,
+        artifactId: id,
+        unitType: 'exhibit',
+        unitId: title,
+        boundView: { viewId: 'v1', resolvedRevision: 1, queryScopeHash: 'q1' },
+        entityIds: [],
+        factIds: [`fact:${deltaId}:0`],
+        operationRefs: [{ deltaId, factKey: `${deltaId === 'd-live' ? 'entity:box' : 'entity:stale'}|historical_change|复兴纪元32${deltaId === 'd-live' ? 1 : 2}年` }],
+        sourceRefs: ['chat:8'],
+        createdAt: 1,
+      }],
+    } : {}),
+    createdAt: 1,
+  });
+
+  const liveSx = makeExhibit('sx-live', '黑铜渡票盒', 'd-live');
+  const staleSx = makeExhibit('sx-stale', '已回滚伪盒', 'd-dead');
+  const legacySx = makeExhibit('sx-legacy', '旧版无绑定铜灯');
+
+  const genealogyRecord: GenealogyRecord = {
+    key: 'gen:rec:1',
+    namespace: { characterKey: '伊雍', chatId: 'chat' },
+    requestId: 'gen-req-1',
+    triggerMessageId: 1,
+    triggerTextHash: 'h',
+    triggerSwipeId: null,
+    sourceHash: 's',
+    input: {} as GenealogyRecord['input'],
+    canonBindings: [
+      {
+        schema: 'eyon.canon.artifact-binding.v1',
+        bindingId: 'b-gen-live',
+        branchId: testBranch.branchId,
+        artifactType: 'genealogy',
+        artifactId: 'gen:rec:1',
+        unitType: 'node',
+        unitId: 'n-live',
+        boundView: { viewId: 'v2', resolvedRevision: 1, queryScopeHash: 'q2' },
+        entityIds: ['entity:box'],
+        factIds: ['fact:d-live:0'],
+        operationRefs: [{ deltaId: 'd-live', factKey: 'entity:box|historical_change|复兴纪元321年' }],
+        sourceRefs: ['chat:8'],
+        createdAt: 1,
+      },
+      {
+        schema: 'eyon.canon.artifact-binding.v1',
+        bindingId: 'b-gen-stale',
+        branchId: testBranch.branchId,
+        artifactType: 'genealogy',
+        artifactId: 'gen:rec:1',
+        unitType: 'node',
+        unitId: 'n-stale',
+        boundView: { viewId: 'v2', resolvedRevision: 2, queryScopeHash: 'q2' },
+        entityIds: ['entity:stale'],
+        factIds: ['fact:d-dead:0'],
+        operationRefs: [{ deltaId: 'd-dead', factKey: 'entity:stale|historical_change|复兴纪元322年' }],
+        sourceRefs: ['chat:8'],
+        createdAt: 1,
+      },
+    ],
+    result: {
+      focusCharacterId: 'mvu:focus:维奥莱塔',
+      focusCharacterName: '维奥莱塔',
+      referenceSummary: { knownResidences: ['圣港'] },
+      depth: { ancestors: 2, descendants: 1, maxPerGeneration: 4 },
+      nodes: [
+        {
+          id: 'n-live', name: '巴克莱', relationToFocus: '外祖父', isFocus: false, provenance: 'evidence',
+          birth: { status: 'known', era: '复兴纪元', year: 400, label: '复兴纪元400年' },
+          death: { status: 'deceased', era: '复兴纪元', year: 468, label: '复兴纪元468年' },
+          identities: ['老港务长'], professions: ['航海士'],
+          profile: { personality: '沉稳', lifeExperience: '曾任圣港引水长。' },
+          sourceRefs: [], aliases: [],
+        },
+        {
+          id: 'n-stale', name: '伪造叔父', relationToFocus: '叔父', isFocus: false, provenance: 'evidence',
+          birth: { status: 'unknown', era: '', year: null, label: '待考' },
+          death: { status: 'unknown', era: '', year: null, label: '在世' },
+          identities: [], professions: [],
+          profile: { personality: '', lifeExperience: '来自已回滚历史。' },
+          sourceRefs: [], aliases: [],
+        },
+      ],
+      edges: [],
+    } as unknown as GenealogyRecord['result'],
+    createdAt: 1,
+  };
+
+  const snapshot = buildCanonMemorySnapshot({
+    records: [],
+    shixiangExhibits: [liveSx, staleSx, legacySx],
+    worldSettingShixiangIds: ['sx-live', 'sx-stale', 'sx-legacy'],
+    genealogies: [genealogyRecord],
+    worldSettingGenealogyNodes: [
+      { referenceId: 'gen:rec:1::n-live', recordKey: 'gen:rec:1', nodeId: 'n-live', name: '巴克莱' },
+      { referenceId: 'gen:rec:1::n-stale', recordKey: 'gen:rec:1', nodeId: 'n-stale', name: '伪造叔父' },
+    ],
+    branch: testBranch,
+    matchText: '主角询问黑铜渡票盒和巴克莱的往事。',
+    trigger: 'before-generation',
+    now: 300,
+  });
+
+  assert.equal(snapshot.worldLore?.activeCount, 3);
+  assert.equal(snapshot.worldLore?.blueCount, 2);
+  assert.equal(snapshot.worldLore?.filteredCount, 2);
+  assert.equal(snapshot.worldLore?.triggeredCount, 1);
+  assert.equal(snapshot.monitorItems.find(entry => entry.id === 'genealogy:gen:rec:1::n-live')?.mode, 'green');
+  assert.match(snapshot.injectedText, /<WORLD_LORE_MEMORY>/u);
+  assert.match(snapshot.injectedText, /黑铜渡票盒/u);
+  assert.match(snapshot.injectedText, /旧版无绑定铜灯.*旧档低权/u);
+  assert.match(snapshot.injectedText, /巴克莱.*已故\(复兴纪元468年\)/u);
+  assert.match(snapshot.injectedText, /不得无故瞬移或凭空现身/u);
+  assert.doesNotMatch(snapshot.injectedText, /已回滚伪盒|伪造叔父/u);
+
+  // 整棵谱系树纳入主世界设定时：常驻输出全员总览，对话提及某个成员才绿灯展开其详档，回滚节点照样被剔除
+  const treeSnapshot = buildCanonMemorySnapshot({
+    records: [],
+    genealogies: [genealogyRecord],
+    worldSettingGenealogyTrees: [{ referenceId: 'tree:gen:rec:1', recordKey: 'gen:rec:1', focusName: '维奥莱塔' }],
+    branch: testBranch,
+    matchText: '主角听到巴克莱的名字。',
+    trigger: 'before-generation',
+    now: 301,
+  });
+  // 整树纳入后，树本身与其成员各计一份有效档案。
+  assert.equal(treeSnapshot.worldLore?.activeCount, 2);
+  assert.equal(treeSnapshot.worldLore?.triggeredCount, 1);
+  assert.match(treeSnapshot.injectedText, /谱系全员总览「维奥莱塔宗族」（共1人）：巴克莱[（(].*已故/u);
+  assert.match(treeSnapshot.injectedText, /老港务长[\s\S]*航海士/u);
+  assert.doesNotMatch(treeSnapshot.injectedText, /伪造叔父/u);
+});

@@ -46,6 +46,8 @@ async function harness() {
   const activeTasks = new Map(), dataEvents: any[] = [], referenceEvents: any[] = [];
   const context: any = {
     exports: {}, namespaceKey, GenerationCancelledError, pruneStaleGenealogyReferences,
+    // 参考写队列在入口里由 serializeReferences 串行化；测试桩只需直通执行。
+    serializeReferences: (_ns: unknown, work: () => Promise<unknown>) => work(),
     activeTasks, clearingContext: 0, contextRevision: 0, referenceWrites: new Map(),
     taskLabel: () => '谱系', scopeReader: { getNamespace: () => ({ ...namespace }) },
     sources: { getCharacterSources: async () => characters, projectRuinCharacters: async (next: any) => next },

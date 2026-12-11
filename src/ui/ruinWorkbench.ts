@@ -18,6 +18,7 @@ import {
 import {
   ruinCharacterReferenceIdentity,
   type RuinBiographyReference,
+  type RuinShixiangReference,
   type RuinSelectedCharacter,
 } from '../storage/ruinReferences.ts';
 import { WorkbenchUiClient } from './workbenchClient.ts';
@@ -31,6 +32,7 @@ import { createReferencedRuinMaterials, defaultRuinReferences, randomRuinReferen
 import type { RuinPlace } from '../core/ruinGeography.ts';
 import { availableRuinPanel, canOpenRuinPanel } from '../core/ruinPanelAccess.ts';
 import { applyAppearance, courtModuleCss, type WorkbenchAppearance } from './appearance.ts';
+import type { RuinExplorationSeed } from '../core/explorationClues.ts';
 import { installScrollPan } from './scrollPan.ts';
 import {
   formatRuinNodeExactTime,
@@ -42,6 +44,7 @@ export const RUIN_PANELS = ['generation', 'tasks', 'butterfly'] as const;
 export type RuinPanelId = typeof RUIN_PANELS[number];
 export interface RuinWorkbenchHandle {
   selectPanel(panel: RuinPanelId): void;
+  applyExplorationSeed(seed: RuinExplorationSeed): void;
   refresh(): Promise<void>;
   setTheme(theme: 'dark' | 'light'): void;
   setAppearance(appearance: WorkbenchAppearance): void;
@@ -63,12 +66,14 @@ interface RuinState {
   records: RuinCandidateRecord[];
   characters: RuinSelectedCharacter[];
   biographies: RuinBiographyReference[];
+  shixiang: RuinShixiangReference[];
   runtime: RuinRuntimeSnapshot;
   selectedCharacterIds: Set<string>;
   activeRecordKey: string;
   activeCandidateId: string;
   selectedNodeId: string;
   draft: RuinDraft;
+  autoExpandCandidates: boolean;
   busy: boolean;
   entering: boolean;
   taskCreating: boolean;
@@ -146,6 +151,7 @@ export function mountRuinWorkbench(
     records: [],
     characters: [],
     biographies: [],
+    shixiang: [],
     runtime: emptyRuinRuntime(),
     selectedCharacterIds: new Set(
       configured?.selectedCharacters.map(ruinCharacterReferenceIdentity) ?? [],
@@ -163,6 +169,9 @@ export function mountRuinWorkbench(
       candidateCount: 3,
       creativeReferences: defaultRuinReferences(),
     },
+    autoExpandCandidates: client.isReady()
+      ? client.facade().getSettings().ruinPreferences?.autoExpandCandidates === true
+      : false,
     busy: false,
     entering: false,
     taskCreating: false,
@@ -179,14 +188,18 @@ export function mountRuinWorkbench(
     if (detail.taskType && detail.taskType !== 'ruin') return;
     if (detail.phase === 'cancelled') {
       mutations.invalidate(); reads.invalidate(); recordReads.invalidate(); runtimeReads.invalidate();
-      state.entering = false; state.taskCreating = false;
+      state.busy = false; state.entering = false; state.taskCreating = false;
+      awaitingNewRecord = false;
     }
     const changed = JSON.stringify([state.status?.status, state.status?.detail, state.status?.progress, state.busy])
       !== JSON.stringify([detail.status, detail.detail, detail.progress, isTaskBusy(detail)]);
     state.status = detail;
     state.busy = isTaskBusy(detail);
     if (detail.phase === 'error') state.error = detail.detail;
-    if (changed) render();
+    if (changed || detail.phase === 'cancelled') render();
+    if (detail.phase === 'cancelled') {
+      void syncRecords();
+    }
     if (['ruin_outlines_ready', 'generating_candidate', 'candidate_ready', 'candidate_failed'].includes(detail.status)) void syncRecords(detail.recordKey);
     if (detail.status === 'ready' || detail.status === 'ruin_task_draft_restored') {
       void refresh();
@@ -197,7 +210,7 @@ export function mountRuinWorkbench(
     mutations.invalidate();
     reads.invalidate(); recordReads.invalidate(); runtimeReads.invalidate();
     awaitingNewRecord = false; composing = false; deferredRender = false;
-    state.records = []; state.characters = []; state.biographies = [];
+    state.records = []; state.characters = []; state.biographies = []; state.shixiang = [];
     state.runtime = emptyRuinRuntime(); state.taskReview = null;
     state.activeRecordKey = ''; state.activeCandidateId = ''; state.selectedNodeId = '';
     state.selectedCharacterIds.clear(); state.busy = false; state.entering = false; state.taskCreating = false;
@@ -228,7 +241,7 @@ export function mountRuinWorkbench(
     if (input) client.facade().setRuinDraft(input);
   }
   function selectPanel(panel: RuinPanelId): void {
-    if (!canOpenRuinPanel(state.runtime, panel)) return;
+    if (!canOpenRuinPanel(state.runtime, panel) || state.panel === panel) return;
     state.panel = panel;
     render(); options.onPanelChange?.(panel);
     if (panel === 'butterfly') void butterfly.refresh();
@@ -302,20 +315,25 @@ export function mountRuinWorkbench(
     const recordsCurrent = recordReads.begin();
     runtimeReads.invalidate();
     if (!configuredLoaded) {
-      const draft = client.facade().getSettings().ruinDraft;
+      const currentSettings = client.facade().getSettings();
+      const draft = currentSettings.ruinDraft;
       if (draft && !draftEdited) {
         state.draft = inputToDraft(draft);
         state.selectedCharacterIds = new Set(draft.selectedCharacters.map(ruinCharacterReferenceIdentity));
       }
+      state.autoExpandCandidates = currentSettings.ruinPreferences?.autoExpandCandidates === true;
       configuredLoaded = true;
+    } else {
+      state.autoExpandCandidates = client.facade().getSettings().ruinPreferences?.autoExpandCandidates === true;
     }
     state.error = '';
     render();
     try {
-      const [records, references, biographies, runtime, taskReview, geography] = await Promise.all([
+      const [records, references, biographies, shixiang, runtime, taskReview, geography] = await Promise.all([
         client.facade().listRuins(),
         client.listRuinCharacterReferences(),
         client.listRuinBiographyReferences(),
+        client.listRuinShixiangReferences?.() ?? Promise.resolve([]),
         client.getRuinRuntimeSnapshot(),
         client.getRuinTaskReview(),
         client.facade().getRuinGeography(),
@@ -325,6 +343,7 @@ export function mountRuinWorkbench(
       if (recordsCurrent()) state.records = [...records].sort((left, right) => right.createdAt - left.createdAt);
       state.characters = references;
       state.biographies = biographies;
+      state.shixiang = shixiang;
       state.runtime = runtime;
       state.geography = geography;
       reconcilePanelAccess();
@@ -438,7 +457,7 @@ export function mountRuinWorkbench(
     const current = operationIsCurrent();
     state.status = {
       status: 'generating_candidates',
-      detail: '伊雍正在编织并校订全部候选史稿',
+      detail: '伊雍正在编排候选墟境大纲',
     };
     render();
     try {
@@ -457,7 +476,10 @@ export function mountRuinWorkbench(
         state.selectedNodeId = '';
       }
       const ready = record.result.candidates.filter(candidate => ruinCandidateState(record, candidate.id).status === 'ready').length;
-      state.status = { status: 'ready', detail: `候选史稿已完成 ${ready}/${record.result.candidates.length}${ready < record.result.candidates.length ? '，其余可单独重试' : '，可以比较后选择'}` };
+      const hasPending = record.result.candidates.some(candidate => ruinCandidateState(record, candidate.id).status === 'pending');
+      state.status = { status: 'ready', detail: hasPending
+        ? '候选大纲已就绪。可先比较大纲，再选择要展开的史稿。'
+        : `候选史稿已完成 ${ready}/${record.result.candidates.length}${ready < record.result.candidates.length ? '，其余可单独重试' : '，可以比较后选择'}` };
     } catch (error) {
       if (!current()) return;
       state.error = '墟境生成未完成，技术详情已保存到设置中的错误日志。';
@@ -593,7 +615,7 @@ export function mountRuinWorkbench(
     }
   }
 
-  async function retryCandidate(): Promise<void> {
+  async function expandCandidate(retry = false): Promise<void> {
     if (!canOpenRuinPanel(state.runtime, 'generation')) return;
     const record = activeRecord();
     const candidate = activeCandidate(record);
@@ -604,11 +626,13 @@ export function mountRuinWorkbench(
     state.error = '';
     state.status = {
       status: 'retrying_candidate',
-      detail: '伊雍正在重新整理这段史稿',
+      detail: retry ? '伊雍正在重新整理这段史稿' : '伊雍正在展开这份史稿',
     };
     render();
     try {
-      const next = await client.retryRuinCandidate(record.key, candidate.id);
+      const next = retry
+        ? await client.retryRuinCandidate(record.key, candidate.id)
+        : await client.expandRuinCandidate(record.key, candidate.id);
       if (!current()) return;
       reads.invalidate();
       state.records = state.records.map(item => item.key === next.key ? next : item);
@@ -703,6 +727,25 @@ export function mountRuinWorkbench(
           if (draft) client.facade().setRuinDraft({ ...draft, autoGenealogy: state.draft.autoGenealogy });
         }
       });
+    root.querySelector<HTMLInputElement>('[data-auto-expand-candidates]')
+      ?.addEventListener('change', event => {
+        const input = event.currentTarget as HTMLInputElement;
+        const previous = state.autoExpandCandidates;
+        const autoExpandCandidates = input.checked;
+        state.autoExpandCandidates = autoExpandCandidates;
+        if (!client.isReady()) return;
+        const currentPrefs = client.facade().getSettings().ruinPreferences ?? {};
+        // updateSettings 是同步写入；沿用原来的回滚语义，但不能对它调用 .catch。
+        try {
+          client.updateSettings({
+            ruinPreferences: { ...currentPrefs, autoExpandCandidates },
+          });
+        } catch (error) {
+          state.autoExpandCandidates = previous;
+          state.error = errorMessage(error);
+          render();
+        }
+      });
     root.querySelector<HTMLSelectElement>('[data-era]')
       ?.addEventListener('change', event => {
         const value = (event.currentTarget as HTMLSelectElement).value;
@@ -786,6 +829,19 @@ export function mountRuinWorkbench(
           });
         });
       });
+    root.querySelectorAll<HTMLButtonElement>('[data-remove-shixiang-reference]').forEach(button => {
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        const id = button.dataset.removeShixiangReference ?? '';
+        if (!id) return;
+        state.shixiang = state.shixiang.filter(item => item.exhibitId !== id);
+        render();
+        void client.removeRuinShixiangReference?.(id)?.catch(error => {
+          state.error = errorMessage(error);
+          void refresh();
+        });
+      });
+    });
     root.querySelector('[data-generate]')?.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
@@ -843,7 +899,14 @@ export function mountRuinWorkbench(
       void enter();
     });
     root.querySelector('[data-retry-candidate]')?.addEventListener('click', () => {
-      void retryCandidate();
+      void expandCandidate(true);
+    });
+    root.querySelector('[data-expand-candidate]')?.addEventListener('click', () => {
+      void expandCandidate();
+    });
+    root.querySelector('[data-cancel-ruin]')?.addEventListener('click', () => {
+      if (!client.isReady()) return;
+      void client.facade().cancelTask('ruin');
     });
     root.querySelector<HTMLTextAreaElement>('[data-ruin-task-direction]')
       ?.addEventListener('input', event => {
@@ -883,6 +946,34 @@ export function mountRuinWorkbench(
 
   return {
     selectPanel,
+    applyExplorationSeed(seed) {
+      state.panel = 'generation';
+      state.generationView = 'compose';
+      if (seed.era?.trim()) {
+        const trimmedEra = seed.era.trim();
+        const known = KNOWN_EYON_ERAS.find(item => item === trimmedEra || trimmedEra.startsWith(item));
+        state.draft.era = known ?? trimmedEra;
+      }
+      if (seed.location?.trim()) {
+        const trimmedPlace = seed.location.trim();
+        const match = state.geography.find(place =>
+          place.path === trimmedPlace || place.name === trimmedPlace || place.path.endsWith(`-${trimmedPlace}`));
+        if (match) {
+          state.draft.location = match.path;
+          state.geoMode = 'select';
+        } else {
+          state.draft.location = trimmedPlace;
+          state.geoMode = 'custom';
+        }
+      }
+      if (seed.direction?.trim()) {
+        state.draft.supplementaryDirection = seed.direction.trim();
+      }
+      draftEdited = true;
+      persistDraft();
+      render();
+      options.onPanelChange?.('generation');
+    },
     refresh,
     setTheme(nextTheme) {
       theme = nextTheme;
@@ -917,55 +1008,95 @@ function renderRuinTaskModule(state: RuinState): string {
   }
   const tasks = state.runtime.ruinTasks ?? [];
   const active = tasks.find(task => !task.terminal) ?? null;
-  const latestTerminal = [...tasks].reverse().find(task => task.terminal) ?? null;
+  const terminalTasks = [...tasks].reverse().filter(task => task.terminal);
+  const latestTerminal = terminalTasks[0] ?? null;
   const task = active ?? latestTerminal;
+  const archivedTasks = active ? terminalTasks : terminalTasks.slice(1);
   const review = state.taskReview;
+  const stepIndex = active ? 3 : review ? 2 : 1;
+  const steps: Array<[string, string, string]> = [
+    ['01', '拟定意向', '写下想做的事'],
+    ['02', '核准委托', '修订并写入发送'],
+    ['03', '入栏推进', '随现场逐步结算'],
+  ];
+  const location = (state.runtime.ruinLocation ?? '').trim();
   return `
     <section class="ruin-task-section" aria-labelledby="ruin-task-heading">
       <header class="ruin-task-header">
-        <div>
-          <span class="ruin-task-kicker">IN THE RUIN</span>
+        <div class="ruin-task-heading-copy">
+          <span class="ruin-task-kicker">IN THE RUIN · COMMISSION</span>
           <h2 id="ruin-task-heading">墟境任务</h2>
           <p>${active
-            ? '当前目标已经写入任务栏；完成前不会同时建立第二项。'
+            ? '当前目标已经写入任务栏；完成或结案前不会同时建立第二项。'
             : review?.phase === 'review'
               ? '草案尚未进入正文。你可以直接改写名称、详情和目标，再决定是否封缄。'
               : review?.phase === 'staged'
                 ? '确认语句已写入酒馆输入框。你可以补充本轮行动，再亲自发送；当前尚未创建楼层。'
-              : review
-                ? '任务已经封缄。重抽正文仍会复用同一文本；删除确认玩家楼后才会解封。'
-                : '把此刻想做的事情告诉伊雍；简单玩闹也会保持简单。'}</p>
+                : review
+                  ? '任务已经封缄。重抽正文仍会复用同一文本；删除确认玩家楼后才会解封。'
+                  : '把此刻想做的事情告诉伊雍；一次轻巧的玩闹也会保持简单，不会强行拉长成大事件。'}</p>
         </div>
-        <span class="ruin-task-run">${escapeHtml(state.runtime.ruinTime || '时序未明')}</span>
+        <div class="ruin-task-head-side">
+          <div class="ruin-task-anchor">
+            <span class="ruin-task-run">${escapeHtml(state.runtime.ruinTime || '时序未明')}</span>
+            ${location ? `<span class="ruin-task-loc">${escapeHtml(location)}</span>` : ''}
+          </div>
+          <ol class="ruin-task-stepper" aria-label="任务流程阶段">
+            ${steps.map(([num, title, note], index) => {
+              const order = index + 1;
+              const cls = order < stepIndex ? 'is-complete' : order === stepIndex ? 'is-active' : '';
+              return `<li class="ruin-task-step ${cls}"><span class="ruin-task-step-no">${num}</span><strong>${title}</strong><small>${note}</small></li>`;
+            }).join('')}
+          </ol>
+        </div>
       </header>
       <div class="ruin-task-body">
         ${active ? renderRuinTaskSummary(active, true) : review
           ? renderRuinTaskReview(review, state.taskCreating)
           : task ? renderRuinTaskSummary(task, false) : `
-          <div class="ruin-task-empty">这轮墟境尚无任务。观察现场后，再决定值得介入的目标。</div>`}
-        ${active || review && review.phase !== 'review' ? '' : `
-          <div class="ruin-task-composer">
-          <label class="ruin-task-compose">
-            <span>你想做什么</span>
-            <textarea data-ruin-task-direction maxlength="240"
-              placeholder="例如：敲一下两人的脑袋。也可以写一项认真调查。"
-              ${state.taskCreating ? 'disabled' : ''}>${escapeHtml(state.taskDirection)}</textarea>
-          </label>
-          ${renderTaskChoice('演绎权限', 'task-interpretation', [
-            ['原意锁定', '只完成你写下的动作，不替你补目的'],
-            ['情境补全', '补足现场阻碍，但不改变目标性质'],
-            ['自由演绎', '允许沿已有证据加入波折'],
-          ], state.taskInterpretation)}
-          ${renderTaskChoice('任务规模', 'task-scale', [
-            ['即时互动', '一两个当场动作即可完成'],
-            ['短程目标', '当前地点或相邻场景完成'],
-            ['阶段任务', '允许跨多个场景逐步推进'],
-          ], state.taskScale)}
-          <button type="button" class="ruin-task-create" data-create-ruin-task
-            ${state.taskCreating ? 'disabled' : ''}>
-            ${state.taskCreating ? '伊雍正在拟定草案…' : review ? '重新拟定' : '拟定任务草案'}
-          </button>
+          <div class="ruin-task-empty">
+            <strong>本轮尚无在途委托</strong>
+            <p>观察现场后再决定值得介入的目标；在下方写下意向即可请伊雍拟定草案。</p>
           </div>`}
+        ${active || (review && review.phase !== 'review') ? '' : `
+          <section class="ruin-task-composer-panel" aria-label="${review ? '调整方向重新拟定' : '起草新委托'}">
+            <header class="ruin-task-composer-head">
+              <div>
+                <span>${review ? 'REVISE BRIEF' : 'NEW COMMISSION'}</span>
+                <h3>${review ? '不满意这份草案？换个方向重拟' : '起草新的墟境委托'}</h3>
+              </div>
+              <small>草案生成后仍可自由编辑，不会直接发进正文。</small>
+            </header>
+            <div class="ruin-task-composer">
+              <label class="ruin-task-compose">
+                <span>你想做什么</span>
+                <textarea data-ruin-task-direction maxlength="240"
+                  placeholder="例如：敲一下两人的脑袋；或者顺着失踪税册查清仓库钥匙的下落。"
+                  ${state.taskCreating ? 'disabled' : ''}>${escapeHtml(state.taskDirection)}</textarea>
+                <small>写明当下动作或想核查的线索即可，最多 240 字。</small>
+              </label>
+              <div class="ruin-task-choices">
+                ${renderTaskChoice('演绎权限', 'task-interpretation', [
+                  ['原意锁定', '只完成你写下的动作，不替你补目的'],
+                  ['情境补全', '补足现场阻碍，但不改变目标性质'],
+                  ['自由演绎', '允许沿已有证据加入波折'],
+                ], state.taskInterpretation)}
+                ${renderTaskChoice('任务规模', 'task-scale', [
+                  ['即时互动', '一两个当场动作即可完成'],
+                  ['短程目标', '当前地点或相邻场景完成'],
+                  ['阶段任务', '允许跨多个场景逐步推进'],
+                ], state.taskScale)}
+              </div>
+            </div>
+            <footer class="ruin-task-composer-actions">
+              <span class="ruin-task-selection-note">当前设定：${escapeHtml(state.taskInterpretation)} · ${escapeHtml(state.taskScale)}</span>
+              <button type="button" class="ruin-task-create ${review ? 'is-secondary' : ''}" data-create-ruin-task
+                ${state.taskCreating ? 'disabled' : ''}>
+                ${state.taskCreating ? '伊雍正在拟定草案…' : review ? '重新拟定草案' : '拟定任务草案'}
+              </button>
+            </footer>
+          </section>`}
+        ${archivedTasks.length > 0 ? renderRuinTaskHistory(archivedTasks) : ''}
       </div>
     </section>`;
 }
@@ -995,44 +1126,86 @@ function renderRuinTaskReview(review: RuinTaskReviewSnapshot, busy: boolean): st
   return `
     <article class="ruin-task-draft ${sealed ? 'is-sealed' : ''}">
       <div class="ruin-task-draft-head">
-        <span class="ruin-task-rank">${escapeHtml(review.task.difficulty)}</span>
-        <div><small>${review.phase === 'staged' ? 'AWAITING YOUR WORDS' : sealed ? 'SEALED COMMISSION' : 'COMMISSION DRAFT'}</small>
-          <strong>${review.phase === 'staged' ? '等待你亲自发送' : sealed ? '已封缄' : '待你核准'}</strong></div>
-        <b>${escapeHtml(review.task.mode)}</b>
+        <span class="ruin-task-rank" aria-label="任务难度 ${escapeAttribute(review.task.difficulty)}">${escapeHtml(review.task.difficulty)}</span>
+        <div class="ruin-task-draft-status">
+          <small>${review.phase === 'staged' ? 'AWAITING YOUR WORDS' : sealed ? 'SEALED COMMISSION' : 'COMMISSION DRAFT'}</small>
+          <strong>${review.phase === 'staged' ? '等待你亲自发送' : sealed ? '已封缄' : '委托笺 · 待你核准'}</strong>
+        </div>
+        <div class="ruin-task-draft-meta">
+          <span>委托人 · 伊雍</span>
+          <b>${escapeHtml(review.task.mode)}</b>
+        </div>
       </div>
-      <label><span>任务</span><input data-task-title maxlength="28"
-        value="${escapeAttribute(review.task.title)}" ${sealed || busy ? 'disabled' : ''}></label>
-      <label><span>委托人</span><input value="伊雍" disabled></label>
-      <label><span>详情</span><textarea data-task-detail maxlength="360"
-        ${sealed || busy ? 'disabled' : ''}>${escapeHtml(review.task.detail)}</textarea></label>
-      <label><span>目标</span><textarea data-task-objective maxlength="280"
-        ${sealed || busy ? 'disabled' : ''}>${escapeHtml(review.task.objective)}</textarea></label>
-      <div class="ruin-task-reward"><span>奖励</span><p>${escapeHtml(review.task.reward)}</p></div>
+      <div class="ruin-task-draft-fields">
+        <label><span>任务名称</span><input data-task-title maxlength="28"
+          value="${escapeAttribute(review.task.title)}" ${sealed || busy ? 'disabled' : ''}></label>
+        <label><span>委托详情</span><textarea data-task-detail maxlength="360"
+          ${sealed || busy ? 'disabled' : ''}>${escapeHtml(review.task.detail)}</textarea></label>
+        <label><span>完成目标</span><textarea data-task-objective maxlength="280"
+          ${sealed || busy ? 'disabled' : ''}>${escapeHtml(review.task.objective)}</textarea></label>
+      </div>
+      <div class="ruin-task-reward"><span>约定奖励</span><p>${escapeHtml(review.task.reward)}</p></div>
       ${sealed ? `
         <p class="ruin-task-seal-note">${review.phase === 'staged'
           ? '确认语句已进入酒馆输入框，但还没有创建楼层。补充你想亲自做的事，再按发送；模型不得替你行动。'
           : '此任务已与确认玩家楼绑定。删除助手回复并重抽不会改变任务；删除确认玩家楼后才会恢复编辑。'}</p>` : `
-        <button type="button" class="ruin-task-confirm" data-confirm-ruin-task ${busy ? 'disabled' : ''}>
-          ${busy ? '正在写入…' : '写入输入框，待我发送'}
-        </button>`}
+        <footer class="ruin-task-draft-foot">
+          <span>写入后不会自动发送，你可在酒馆输入框继续补充本轮行动。</span>
+          <button type="button" class="ruin-task-confirm" data-confirm-ruin-task ${busy ? 'disabled' : ''}>
+            ${busy ? '正在写入…' : '写入输入框，待我发送'}
+          </button>
+        </footer>`}
     </article>`;
 }
 
+function stripRuinTaskPrefix(name: string): string {
+  return name.replace(/^\[墟境任务[·・](?:个人|团队)\]/u, '');
+}
+
 function renderRuinTaskSummary(task: RuinTaskSnapshot, active: boolean): string {
+  const attention = typeof task.attention === 'string' ? task.attention.trim() : '';
   return `
     <article class="ruin-task-card ${active ? 'is-active' : 'is-terminal'}">
-      <div class="ruin-task-card-title">
-        <span>${escapeHtml(task.mode)}</span>
-        <h3>${escapeHtml(task.name.replace(/^\[墟境任务[·・](?:个人|团队)\]/u, ''))}</h3>
-        <b>${escapeHtml(task.status || (active ? '进行中' : '已结束'))}</b>
+      <header class="ruin-task-card-head">
+        <div class="ruin-task-card-badges">
+          <span class="ruin-task-mode">${escapeHtml(task.mode)}</span>
+          ${attention ? `<span class="ruin-task-attention">关注 · ${escapeHtml(attention)}</span>` : ''}
+          <b class="ruin-task-status">${escapeHtml(task.status || (active ? '进行中' : '已结束'))}</b>
+        </div>
+        <h3>${escapeHtml(stripRuinTaskPrefix(task.name))}</h3>
+      </header>
+      <div class="ruin-task-progress">
+        <span>当前进展</span>
+        <p>${escapeHtml(task.progress || '等待现场推进')}</p>
       </div>
-      <p class="ruin-task-progress">${escapeHtml(task.progress || '等待现场推进')}</p>
       <dl>
-        <div><dt>目标</dt><dd>${escapeHtml(task.objective || '尚未写明')}</dd></div>
-        <div><dt>详情</dt><dd>${escapeHtml(task.detail || '尚未写明')}</dd></div>
-        <div><dt>奖励</dt><dd>${escapeHtml(task.reward || '尚未写明')}</dd></div>
+        <div><dt>完成目标</dt><dd>${escapeHtml(task.objective || '尚未写明')}</dd></div>
+        <div><dt>委托详情</dt><dd>${escapeHtml(task.detail || '尚未写明')}</dd></div>
+        <div><dt>约定奖励</dt><dd>${escapeHtml(task.reward || '尚未写明')}</dd></div>
       </dl>
     </article>`;
+}
+
+function renderRuinTaskHistory(tasks: RuinTaskSnapshot[]): string {
+  return `
+    <details class="ruin-task-history">
+      <summary>
+        <span>本轮更早的已结任务</span>
+        <b>${tasks.length} 项</b>
+      </summary>
+      <div class="ruin-task-history-list">
+        ${tasks.map(item => `
+          <article class="ruin-task-history-item">
+            <div class="ruin-task-history-head">
+              <span>${escapeHtml(item.mode)}</span>
+              <strong>${escapeHtml(stripRuinTaskPrefix(item.name))}</strong>
+              <b>${escapeHtml(item.status || '已结束')}</b>
+            </div>
+            ${item.objective ? `<p>${escapeHtml(item.objective)}</p>` : ''}
+            ${item.reward ? `<small>奖励：${escapeHtml(item.reward)}</small>` : ''}
+          </article>`).join('')}
+      </div>
+    </details>`;
 }
 
 function bindTaskDraftField(
@@ -1058,7 +1231,7 @@ function emptyRuinRuntime(): RuinRuntimeSnapshot {
   };
 }
 
-function renderRecordSelector(records: RuinCandidateRecord[], activeKey: string): string {
+function renderRecordSelector(records: RuinCandidateRecord[], activeKey: string, busy: boolean): string {
   if (records.length === 0) return '';
   return `
     <label class="history-selector">
@@ -1067,13 +1240,13 @@ function renderRecordSelector(records: RuinCandidateRecord[], activeKey: string)
         ${records.map(record => `
           <option value="${escapeAttribute(record.key)}"
             ${record.key === activeKey ? 'selected' : ''}>
-            ${escapeHtml(recordLabel(record))}
+            ${escapeHtml(recordLabel(record, busy))}
           </option>`).join('')}
       </select>
     </label>`;
 }
 
-function recordLabel(record: RuinCandidateRecord): string {
+function recordLabel(record: RuinCandidateRecord, busy: boolean): string {
   const created = new Date(record.createdAt).toLocaleString('zh-CN', {
     month: '2-digit',
     day: '2-digit',
@@ -1084,7 +1257,7 @@ function recordLabel(record: RuinCandidateRecord): string {
     || record.input.supplementaryDirection.trim()
     || record.result.era;
   const compact = subject.length > 24 ? `${subject.slice(0, 24)}…` : subject;
-  const generating = record.result.candidates.some(candidate =>
+  const generating = busy && record.result.candidates.some(candidate =>
     ruinCandidateState(record, candidate.id).status === 'generating');
   return `${generating ? '生成中 · ' : ''}${created} · ${compact}`;
 }
@@ -1103,10 +1276,23 @@ function renderGenerationWorkspace(
     <div class="generator-layout">
       ${renderForm(state)}
       <section class="timeline-panel generation-reader" id="ruin-read-card" aria-label="阅览史稿">
-        <header class="generation-card-heading"><span>READ</span><h2>阅览史稿</h2><small>${record ? `${record.result.candidates.filter(item => ruinCandidateState(record, item.id).status === 'ready').length}/${record.result.candidates.length} 篇就绪` : '等待编织'}</small></header>
+        <header class="generation-card-heading">
+          <span>READ</span>
+          <h2>阅览史稿</h2>
+          <div class="reader-heading-meta">
+            <label class="genealogy-policy-toggle ruin-expand-toggle" title="关闭：先出大纲，点哪份写哪份；开启：自动写完所有候选">
+              <input type="checkbox" role="switch" aria-label="自动全扩全部候选"
+                data-auto-expand-candidates ${state.autoExpandCandidates ? 'checked' : ''}
+                ${state.busy ? 'disabled' : ''}>
+              <span class="genealogy-policy-track" aria-hidden="true"></span>
+              <span>自动全扩</span>
+            </label>
+            <small>${record ? `${record.result.candidates.filter(item => ruinCandidateState(record, item.id).status === 'ready').length}/${record.result.candidates.length} 篇就绪` : '等待编织'}</small>
+          </div>
+        </header>
         <div data-generation-status aria-live="polite">${renderWorkingState(state)}</div>
         <div class="history-canvas-tools">
-          ${renderRecordSelector(state.records, state.activeRecordKey)}
+          ${renderRecordSelector(state.records, state.activeRecordKey, state.busy)}
           <button type="button" class="icon-button" data-refresh title="重新读取当前资料" aria-label="刷新史稿">↻</button>
         </div>
         ${record && candidate ? renderCandidates(record, candidate, node, state) : renderEmptyState(state.busy)}
@@ -1215,6 +1401,18 @@ function renderForm(state: RuinState): string {
               : '<span class="field-note">在传记书库中右键加入</span>'}
           </div>
         </div>
+        <div class="field">
+          <strong>重点参考事相（可选）</strong>
+          <div class="token-row">
+            ${(state.shixiang ?? []).length
+              ? (state.shixiang ?? []).map(item => `
+                  <span class="participant-token active">
+                    <span class="token biography-token" title="${escapeAttribute(item.intro || item.hook)}">${escapeHtml(item.title)}</span>
+                    <button type="button" class="participant-remove" data-remove-shixiang-reference="${escapeAttribute(item.exhibitId)}" aria-label="移除 ${escapeAttribute(item.title)}" title="从本次墟境参考中移除" ${state.busy ? 'disabled' : ''}>×</button>
+                  </span>`).join('')
+              : '<span class="field-note">在事相博物馆中选为墟境参考</span>'}
+          </div>
+        </div>
           </div>
         </section>
         <section class="composer-card style-card">
@@ -1314,12 +1512,13 @@ function renderCandidates(
 ): string {
   const selectedState = ruinCandidateState(record, candidate.id);
   const expanded = selectedState.status === 'ready';
+  const expanding = selectedState.status === 'generating' && state.busy;
   return `
     <div class="candidate-tabs" style="--candidate-count:${record.result.candidates.length}">
       ${record.result.candidates.map((item, index) => {
         const itemState = ruinCandidateState(record, item.id);
         const ready = itemState.status === 'ready';
-        const generating = itemState.status === 'generating';
+        const generating = itemState.status === 'generating' && state.busy;
         const failed = itemState.status === 'failed';
         return `
         <button type="button" class="candidate-tab ${periodClass(item.periodType)}
@@ -1332,10 +1531,10 @@ function renderCandidates(
             <small>${ready
               ? escapeHtml(item.span.label)
               : generating
-              ? '<span class="candidate-spinner" aria-hidden="true"></span>正在自动扩写'
+              ? '<span class="candidate-spinner" aria-hidden="true"></span>正在扩写'
               : failed
               ? '史稿未完成 · 可重试'
-              : '等待自动扩写'}</small>
+              : '大纲 · 可展开'}</small>
           </span>
         </button>`;
       }).join('')}
@@ -1372,12 +1571,16 @@ function renderCandidates(
         <button type="button" class="primary-button retry-candidate-button"
           data-retry-candidate ${state.busy || state.entering ? 'disabled' : ''}>重新生成此墟境</button>
       </article>` : `
-      <article class="ruin-dossier pending-dossier" role="status" aria-live="polite" aria-busy="true">
-        ${selectedState.status === 'generating'
-          ? '<span class="dossier-spinner" aria-hidden="true"></span>'
-          : '<span class="queued-mark" aria-hidden="true">· · ·</span>'}
-        <strong>${selectedState.status === 'generating' ? '正在自动扩写这份墟境史稿' : '这份候选正在等待自动扩写'}</strong>
-        <p>${renderCandidateProgress(record, candidate.id)}</p>
+      <article class="ruin-dossier pending-dossier" aria-busy="${expanding}">
+        ${expanding ? `
+          <span class="dossier-spinner" aria-hidden="true"></span>
+          <strong role="status">正在扩写这份墟境史稿</strong>
+          <p>${renderCandidateProgress(record, candidate.id)}</p>
+          <button type="button" class="quiet-button" data-cancel-ruin>停止生成</button>` : `
+          <strong>${escapeHtml(candidate.title)}</strong>
+          <p>${escapeHtml(candidate.summary)}</p>
+          <button type="button" class="primary-button retry-candidate-button" data-expand-candidate
+            ${state.busy || state.entering ? 'disabled' : ''}>展开这份史稿</button>`}
       </article>
       ${renderChronology(record.result.era, candidate, selected)}
       ${renderInspector(record.result.era, record, candidate, selected, state)}`}
@@ -1457,7 +1660,6 @@ function renderInspector(
         ${node ? `
           <span class="node-inspector-meta">${escapeHtml(`${formatRuinNodeExactTime(era, node.time)} · ${node.location}`)}</span>
           <p class="node-inspector-stage">${escapeHtml(fullRuinStageIntroduction(node))}</p>
-          <p class="node-inspector-trace"><b>可感知痕迹</b>${escapeHtml(node.visibleTrace)}</p>
         ` : '<p class="node-inspector-stage">查看因果节点；缘起、经过、高潮与结果都可以进入。</p>'}
       </div>
       <button type="button" class="primary-button" data-enter

@@ -9,7 +9,7 @@ const raw = 'https://raw.githubusercontent.com/hanhaichuan0525-cloud/eyon-histor
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const runtime = 'verified runtime';
 const workbench = 'verified workbench';
-const manifest = (version = '0.14.41') => ({ channel: 'stable', version, entry: 'dist/index.js',
+const manifest = (version = '0.16.0') => ({ channel: 'stable', version, entry: 'dist/index.js',
   workbenchEntry: 'dist/workbench.js', sha256: sha(runtime), workbenchSha256: sha(workbench) });
 type Fetch = (url: string, options: RequestInit) => Promise<Response> | Response;
 
@@ -72,25 +72,25 @@ test('清单损坏也切备用；完整两份代码通过后最后提交清单�
     return new Response(url.includes('dist/index.js') ? runtime : workbench);
   });
   const result = await h.api.loadVerifiedArtifacts();
-  assert.equal(result.manifest.version, '0.14.41');
+  assert.equal(result.manifest.version, '0.16.0');
   assert.equal(result.source, 'network');
   assert.equal(h.writes.at(-1), base + 'manifest.json');
   assert.equal(h.writes.length, 3);
   assert.ok(h.timers.some(timer => timer.ms === 30000));
   assert.ok(h.timers.some(timer => timer.ms === 120000));
-  assert.ok(h.calls.some(call => call.url.startsWith(raw + 'manifest.json?eyon_loader=0.3.2&t=')));
+  assert.ok(h.calls.some(call => call.url.startsWith(raw + 'manifest.json?eyon_loader=0.3.5&t=')));
 });
 
 test('新版界面双源失败时整组回旧版，已下载的新运行时不污染旧回退基线', async () => {
-  const initial = new Map([[base + 'manifest.json', JSON.stringify(manifest('0.14.40'))],
-    [base + 'dist/index.js?eyon_v=0.14.40', runtime], [base + 'dist/workbench.js?eyon_v=0.14.40', workbench]]);
+  const initial = new Map([[base + 'manifest.json', JSON.stringify(manifest('0.16.0'))],
+    [base + 'dist/index.js?eyon_v=0.16.0', runtime], [base + 'dist/workbench.js?eyon_v=0.16.0', workbench]]);
   const h = harness(url => {
-    if (url.includes('manifest.json')) return new Response(JSON.stringify(manifest()));
+    if (url.includes('manifest.json')) return new Response(JSON.stringify(manifest('0.16.1')));
     return url.includes('dist/index.js') ? new Response(runtime) : new Response('broken', { status: 503 });
   }, initial);
   const result = await h.api.loadVerifiedArtifacts();
   assert.equal(result.source, 'cache');
-  assert.equal(result.manifest.version, '0.14.40');
+  assert.equal(result.manifest.version, '0.16.0');
   assert.equal(h.writes.length, 0);
   assert.deepEqual([...h.values], [...initial]);
 });

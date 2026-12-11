@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>因果炼金 · 三屏原型</title>
+<style>
+  :root{
+    --bg:#e3dde9; --panel:#ebe5e8; --raised:#faf7f8; --line:rgba(58,48,62,.14); --line2:rgba(58,48,62,.25);
+    --ink:#24333c; --muted:#64727a; --gold:#9b825f; --gold2:#745f45;
+    --paper:#f5f1f2; --paper2:#ebe5e8; --teal:#2d8f89; --clay:#a1464b;
+    --shadow:0 18px 40px -26px rgba(46,34,58,.55);
+    --r-sm:9px; --r-md:15px; --r-lg:21px;
+    --font-serif:"Noto Serif SC","Songti SC",Georgia,serif;
+    --font-ui:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --c-person:#c07a86; --c-person-deep:#2a151b;
+    --c-speech:#8aa4cc; --c-speech-deep:#161f2d;
+    --c-act:#c39568; --c-act-deep:#2a1d12;
+    --c-thing:#d8b877; --c-thing-deep:#2a2113;
+    --c-rel:#8fb397; --c-rel-deep:#15241b;
+    --c-place:#ab9cc7; --c-place-deep:#211a2e;
+    --c-frame:#a9b2c8; --c-frame-deep:#141820;
+  }
+  [data-theme="dark"]{
+    --bg:#1a1720; --panel:#28222e; --raised:#393140; --line:rgba(205,194,211,.15); --line2:rgba(205,194,211,.28);
+    --ink:#ece7ee; --muted:#aaa1ae; --gold:#b49c78; --gold2:#c6b08e;
+    --paper:#28222e; --paper2:#201c27; --teal:#52b8ad; --clay:#a64f47;
+    --shadow:0 18px 44px -24px rgba(0,0,0,.7);
+    --c-person:#d89aa4; --c-person-deep:#1c0f13;
+    --c-speech:#a7bde0; --c-speech-deep:#101722;
+    --c-act:#d9af8c; --c-act-deep:#1c140d;
+    --c-thing:#e6c88a; --c-thing-deep:#1c160d;
+    --c-rel:#a9c9af; --c-rel-deep:#0f1a13;
+    --c-place:#c3b5dc; --c-place-deep:#161121;
+    --c-frame:#c4ccdd; --c-frame-deep:#0d1016;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--teal) 8%,transparent),transparent 60%),
+      var(--bg);
+    color:var(--ink); font:14px/1.7 var(--font-ui); padding:22px 18px 40px;
+  }
+  [data-theme="dark"] body{background:radial-gradient(1200px 600px at 50% -10%,rgba(120,90,140,.16),transparent 60%),var(--bg)}
+  .shell{max-width:1080px;margin:0 auto}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+  .top h1{margin:0;font:600 26px/1.3 var(--font-serif);letter-spacing:.04em}
+  .top p{margin:4px 0 0;color:var(--muted);font-size:12.5px;letter-spacing:.08em}
+  .theme-btn{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);color:var(--ink);cursor:pointer;font:12px var(--font-ui)}
+  /* 书页框 */
+  .codex{
+    position:relative;border:1px solid var(--line2);border-radius:var(--r-md);
+    background:
+      radial-gradient(circle at 84% 8%,color-mix(in srgb,var(--teal) 7%,transparent),transparent 24rem),
+      var(--paper);
+    box-shadow:var(--shadow);
+    padding:18px;
+  }
+  .codex::before{content:"";position:absolute;inset:7px;border:1px solid color-mix(in srgb,var(--teal) 22%,transparent);border-radius:10px;pointer-events:none}
+  .codex::after{content:"☿  ✦  ⚗  ✦  ♁";position:absolute;right:22px;bottom:7px;font-size:10px;letter-spacing:.34em;color:color-mix(in srgb,var(--teal) 45%,transparent);pointer-events:none}
+  .codex > *{position:relative;z-index:1}
+  /* 导航 */
+  .steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .step{
+    flex:1 1 150px;display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;
+    min-height:52px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);
+    background:rgba(255,255,255,.18);color:var(--muted);cursor:pointer;text-align:left;font:12px var(--font-ui);
+  }
+  [data-theme="dark"] .step{background:rgba(255,255,255,.03)}
+  .step .num{display:grid;place-items:center;width:26px;height:26px;border:1px solid currentColor;border-radius:50%;font:12px/1 var(--font-serif)}
+  .step strong{display:block;font:600 14px/1.3 var(--font-serif);color:var(--ink);letter-spacing:.05em}
+  .step small{display:block;color:var(--muted);font-size:10.5px}
+  .step[aria-current="page"]{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 10%,transparent);color:var(--teal)}
+  .step[aria-current="page"] .num{background:var(--teal);color:var(--raised);border-color:var(--teal)}
+  .screen{display:none}
+  .screen[data-active="true"]{display:block}
+  /* 一、树 */
+  .tree-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+  .tree-stage{position:relative;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--teal) 7%,transparent),transparent 62%),var(--paper)}
+   .tree-stage img.art{display:block;width:100%;height:auto}
+  .tree-stage img.night{display:none}
+  [data-theme="dark"] .tree-stage img.day{display:none}
+  [data-theme="dark"] .tree-stage img.night{display:block}
+    [data-theme="dark"] .tree-stage img.art{mix-blend-mode:screen;filter:brightness(1.05)}
+  .fruit{
+    position:absolute;width:52px;padding:0;border:0;background:none;cursor:pointer;
+    transform:translate(-50%,0);
+  }
+  .fruit img{display:block;width:100%;height:auto;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(40,28,10,.25))}
+  .fruit span{
+    position:absolute;left:50%;top:-8px;transform:translate(-50%,-100%);
+    white-space:nowrap;padding:4px 8px;border:1px solid var(--line);border-radius:var(--r-sm);
+    background:var(--raised);color:var(--ink);font:11px/1.3 var(--font-ui);box-shadow:0 6px 14px -10px rgba(40,30,20,.6);
+    opacity:0;transition:opacity .15s,transform .15s;pointer-events:none;
+  }
+  .fruit:hover span,.fruit:focus-visible span,.fruit[aria-pressed="true"] span{opacity:1;transform:translate(-50%,-100%)}
+  .fruit[data-bubble="below"] span{top:calc(100% + 6px);transform:translate(-50%,-4px)}
+  .fruit[data-bubble="below"]:hover span,.fruit[data-bubble="below"]:focus-visible span,.fruit[data-bubble="below"][aria-pressed="true"] span{transform:translate(-50%,0)}
+  .fruit[aria-pressed="true"] img{filter:drop-shadow(0 0 8px rgba(154,102,114,.75))}
+  .tree-note{margin:10px 2px 0;color:var(--muted);font-size:11px;letter-spacing:.04em}
+  .chain-panel{border:1px solid var(--line);border-radius:var(--r-md);background:var(--raised);padding:16px;display:grid;gap:12px;align-content:start}
+  .chain-panel h2{margin:0;font:600 18px/1.4 var(--font-serif)}
+  .chain-meta{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:11.5px}
+  .chain-meta b{color:var(--gold);font-weight:600}
+  .chain-quote{margin:0;padding:10px 12px;border-left:2px solid var(--gold);background:rgba(155,130,95,.08);color:var(--ink);font:13px/1.7 var(--font-serif)}
+  .btn{
+    min-height:44px;padding:0 16px;border:1px solid var(--line2);border-radius:var(--r-sm);
+    background:linear-gradient(180deg,var(--raised),var(--panel));color:var(--ink);cursor:pointer;font:600 13px var(--font-ui);letter-spacing:.04em;
+  }
+  .btn:hover{border-color:var(--teal);color:var(--teal)}
+  .btn.primary{background:linear-gradient(180deg,#3aa79f,#2d8f89);border-color:#2d8f89;color:#f5fbfa}
+  .btn.primary:hover{color:#fff}
+  .btn[disabled]{opacity:.45;cursor:not-allowed}
+  .hint{margin:0;color:var(--muted);font-size:11px;line-height:1.6}
+  /* 二、台 */
+  .platform{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px;align-items:start}
+  .crucible-wrap{
+    position:relative;border:1px solid var(--line);border-radius:var(--r-md);background:
+      radial-gradient(circle at 50% 42%,rgba(155,130,95,.12),transparent 60%),
+      repeating-linear-gradient(90deg,rgba(61,64,85,.04) 0 1px,transparent 1px 24px),
+      var(--paper);
+    padding:18px;display:grid;place-items:center;min-height:420px;
+  }
+  .crucible{position:relative;width:min(420px,92%);aspect-ratio:1/1;display:grid;place-items:center}
+  .cauldron-art{display:block;width:100%;height:auto;pointer-events:none;filter:drop-shadow(0 18px 26px rgba(20,10,30,.35))}
+
+
+  .crucible .caption{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);color:var(--muted);font-size:10.5px;white-space:nowrap;letter-spacing:.08em}
+  .platform-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:22px}
+  .dice-result{min-height:24px;text-align:center;color:var(--ink);font:13px/1.6 var(--font-serif);letter-spacing:.04em}
+  .dice-result b{color:var(--gold)}
+  .shelf{border:1px solid var(--line);border-radius:var(--r-md);background:var(--raised);padding:12px;overflow:auto}
+  .shelf h2{margin:0 0 8px;font:600 15px/1.4 var(--font-serif)}
+  .shelf .group{display:none;padding:8px 0;border-top:1px dashed var(--line)}
+  .shelf .group.on{display:block}
+  .cat-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
+  .cat{border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:10.5px var(--font-ui);padding:4px 9px;min-height:28px;cursor:pointer}
+  .cat[aria-selected="true"]{border-color:var(--card-color);color:var(--card-color);background:color-mix(in srgb,var(--card-color) 10%,transparent)}
+  .shelf .group:first-of-type{border-top:0}
+  .shelf .group > h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font:600 11.5px/1.4 var(--font-ui);color:var(--muted);letter-spacing:.08em}
+  .shelf .dot{width:9px;height:9px;border-radius:50%}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:7px}
+  .card{
+    --card-deep:#0b0e12;
+    position:relative;display:block;width:100%;aspect-ratio:5/7;padding:0;border:1px solid color-mix(in srgb,var(--card-color) 55%,#d8be88);
+    border-radius:9px;cursor:pointer;text-align:left;overflow:hidden;color:#f4efe2;
+    background:
+      radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--card-color) 62%,var(--card-deep)) 0%,color-mix(in srgb,var(--card-color) 40%,var(--card-deep)) 58%,color-mix(in srgb,var(--card-color) 24%,var(--card-deep)) 100%);
+    box-shadow:inset 0 0 0 1px rgba(216,190,136,.24),inset 0 0 26px color-mix(in srgb,var(--card-color) 35%,transparent),0 10px 22px -12px rgba(0,0,0,.7);
+    transition:transform .16s ease,box-shadow .16s ease;
+  }
+  .card > .geo{position:absolute;inset:0;pointer-events:none;opacity:1;color:#d8be88}
+  .card::before{content:attr(data-type);position:absolute;left:6px;top:6px;padding:2px 5px;border:1px solid rgba(216,190,136,.45);border-radius:3px;background:rgba(0,0,0,.35);font:8px/1 var(--font-ui);letter-spacing:.08em;color:#d8be88;z-index:3}
+  .card::after{content:"❖";position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:9px;color:#d8be88;opacity:.7;z-index:2}
+  .card .rail{display:none}
+  .card .body{position:absolute;inset:0;z-index:1;padding:10px 6px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;text-align:center}
+  .card .body strong{font:800 13px/1.35 var(--font-serif);color:#f8f2e0;letter-spacing:.06em;text-shadow:0 1px 0 #000,0 0 12px color-mix(in srgb,var(--card-color) 45%,transparent);overflow-wrap:anywhere;display:block;max-width:100%}
+  .card .body small{color:#aeb6bf;font-size:8px;line-height:1.3;letter-spacing:0;display:block;opacity:.9}
+  .card:hover{transform:translateY(-3px);border-color:#e6cf9a}
+  .card[aria-pressed="true"]{border-color:#d8be88;box-shadow:0 0 0 2px rgba(216,190,136,.45),0 0 18px color-mix(in srgb,var(--card-color) 45%,transparent)}
+  .card-pick{position:absolute;right:5px;bottom:5px;z-index:4;width:22px;height:22px;display:grid;place-items:center;border:1px solid rgba(216,190,136,.55);border-radius:50%;background:rgba(0,0,0,.45);color:#d8be88;font:11px/1 var(--font-ui);cursor:pointer}
+  .card-pick:hover{background:#d8be88;color:#141820}
+  .hand{display:flex;gap:8px;align-items:center;min-height:78px;margin:14px auto 0;padding:8px;border:1px dashed var(--line2);border-radius:10px;max-width:520px;overflow-x:auto}
+  .hand:empty::before{content:"拖动卡片到这里，或点卡上的「投」";color:var(--muted);font-size:11px}
+  .hand .card{flex:0 0 64px;width:64px}
+  .card[aria-pressed="true"] .body strong{color:var(--card-color)}
+  /* 三、博物馆 */
+  .museum-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .museum-head h2{margin:0;font:600 19px/1.4 var(--font-serif)}
+  .museum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .exhibit{
+    position:relative;display:grid;gap:8px;padding:16px 16px 14px;border:1px solid var(--line);border-left:3px solid color-mix(in srgb,var(--teal) 70%,transparent);border-radius:var(--r-sm);
+    background:var(--raised);
+    cursor:pointer;text-align:left;color:inherit;box-shadow:0 10px 24px -22px rgba(30,25,35,.5);
+  }
+  .exhibit::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+    background:linear-gradient(115deg,transparent 36%,rgba(255,255,255,.62) 47%,rgba(255,255,255,.14) 53%,transparent 62%);
+    transform:translateX(-70%)}
+  .exhibit:hover::before,.exhibit:focus-visible::before,.exhibit.is-shine::before{animation:exhibit-sheen .85s ease}
+  @keyframes exhibit-sheen{0%{opacity:0;transform:translateX(-70%)}25%{opacity:.95}100%{opacity:0;transform:translateX(70%)}}
+  .exhibit .anchor{color:var(--gold);font-size:10.5px;letter-spacing:.16em}
+  .exhibit h3{margin:2px 0 0;font:600 17px/1.4 var(--font-serif)}
+  .exhibit .meta{color:var(--muted);font-size:11px}
+  .exhibit .seal{
+    position:absolute;right:14px;top:14px;display:grid;place-items:center;width:34px;height:34px;border:1px solid color-mix(in srgb,var(--teal) 55%,transparent);border-radius:50%;
+    color:var(--teal);font:10px/1 var(--font-serif);transform:rotate(8deg);
+  }
+  .exhibit:hover{border-color:color-mix(in srgb,var(--teal) 55%,var(--line))}
+  /* 阅读器 */
+  .reader{
+    position:fixed;inset:0;display:none;place-items:center;background:rgba(22,17,31,.62);z-index:20;padding:18px;
+  }
+  .reader[data-open="true"]{display:grid}
+  .reader .sheet{
+    width:min(760px,100%);max-height:min(86vh,860px);overflow:auto;padding:26px 28px;border:1px solid var(--line2);
+    border-radius:var(--r-md);background:var(--raised);color:var(--ink);box-shadow:0 30px 70px -30px rgba(0,0,0,.6);
+  }
+  .reader .sheet header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:12px}
+  .reader .sheet h2{margin:0;font:600 24px/1.35 var(--font-serif)}
+  .reader .sheet .kicker{color:var(--gold);font-size:10.5px;letter-spacing:.18em}
+  .reader .sheet .close{width:40px;height:40px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--ink);cursor:pointer;font-size:20px}
+  .reader .prose{margin:16px 0;font:14px/1.95 var(--font-serif);white-space:pre-wrap}
+  .reader .annals{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+  .reader .annals li{display:grid;grid-template-columns:120px 1fr;gap:10px;padding:8px 0;border-top:1px dashed var(--line);font-size:12.5px}
+  .reader .annals .year{color:var(--gold);font:600 12px/1.6 var(--font-serif);letter-spacing:.04em}
+  .reader footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+  .toggle{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+  .toggle input{width:16px;height:16px;accent-color:var(--teal)}
+  @media (max-width:860px){
+    .tree-layout,.platform{grid-template-columns:1fr}
+    .shelf{max-height:none;order:2}
+    .crucible-wrap{min-height:340px;order:1}
+    .reader .annals li{grid-template-columns:1fr;gap:2px}
+  }
+  @media (max-width:460px){
+    body{padding:12px 10px 26px}
+    .top h1{font-size:21px}
+    .codex{padding:12px}
+    .step{flex:1 1 100%}
+    .fruit{width:44px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    }
+
+
+
+  /* 事相博物馆：淡紫展厅 + 玻璃展柜 + 铭牌 + 展架 */
+  .screen[data-screen="museum"]{background:linear-gradient(180deg,var(--archive-surface-soft,#ebe5e8),var(--archive-bg,#e3dde9));border:1px solid var(--archive-line,#b3a2c2);border-radius:12px;padding:18px}
+  .museum-head h2{color:var(--ink,#24333c);letter-spacing:.16em}
+  .museum-head .hint{color:var(--muted,#64727a)}
+  #museum-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+  #museum-tabs .cat{border:1px solid var(--archive-line,#b3a2c2);background:rgba(255,255,255,.4);color:var(--muted,#64727a);border-radius:999px;padding:4px 10px;font-size:10.5px}
+  #museum-tabs .cat[aria-selected="true"]{border-color:var(--archive-gold,#9b825f);color:var(--archive-gold-2,#745f45);background:rgba(155,130,95,.12)}
+  .museum-grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:22px 18px;margin-top:14px;padding:10px 4px 26px;background:repeating-linear-gradient(180deg,transparent 0 232px,rgba(120,100,140,.10) 232px 234px,transparent 234px 256px)}
+  .exhibit{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 14px 12px;border:2px solid var(--archive-gold,#9b825f);border-left:2px solid var(--archive-gold,#9b825f);border-radius:8px;background:linear-gradient(160deg,rgba(255,255,255,.72),rgba(226,220,235,.42));box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),inset 0 -20px 26px -20px rgba(80,70,100,.45),0 10px 18px -14px rgba(60,50,80,.4);color:var(--ink,#24333c);overflow:hidden}
+  .exhibit::before{content:"";position:absolute;inset:0;border-radius:6px;pointer-events:none;background:linear-gradient(118deg,transparent 40%,rgba(255,255,255,.55) 47%,rgba(255,255,255,.10) 52%,transparent 58%)}
+  .exhibit::after{content:"";position:absolute;left:0;right:0;bottom:0;height:18px;background:linear-gradient(180deg,transparent,rgba(80,70,100,.12));pointer-events:none}
+  .relic{width:118px;height:118px;color:#3d4055;position:relative;z-index:1;filter:drop-shadow(0 7px 7px rgba(60,50,80,.20))}
+  .exhibit .anchor{position:relative;z-index:1;color:var(--archive-gold-2,#745f45);font-size:9.5px;letter-spacing:.14em}
+  .exhibit h3{position:relative;z-index:1;width:100%;margin:2px 0 0;padding-top:7px;border-top:1px solid rgba(155,130,95,.45);color:var(--ink,#24333c);font:600 14px/1.4 var(--font-serif);text-align:center;letter-spacing:.04em}
+  .exhibit .meta{position:relative;z-index:1;color:var(--muted,#64727a);font-size:10px;text-align:center}
+  .exhibit .seal{right:8px;top:8px;width:22px;height:22px;font-size:8px;color:#e8d7b0;border-color:rgba(255,230,200,.5);background:radial-gradient(circle at 35% 30%,#8a3a31,#4a1a15 74%);box-shadow:0 2px 5px rgba(0,0,0,.35)}
+  .exhibit:hover{transform:translateY(-2px);border-color:var(--archive-gold-2,#745f45);box-shadow:0 16px 24px -16px rgba(60,50,80,.55),inset 0 0 0 1px rgba(255,255,255,.7)}
+
+  /* 夜间主题：博物馆与整体对齐暗色 */
+  [data-theme="dark"] .screen[data-screen="museum"]{background:linear-gradient(180deg,#1a1720,#100d17);border-color:var(--line2)}
+  [data-theme="dark"] .museum-head h2{color:#ece7ee}
+  [data-theme="dark"] .museum-head .hint{color:#aaa1ae}
+  [data-theme="dark"] #museum-tabs .cat{background:rgba(255,255,255,.04);border-color:rgba(205,194,211,.25);color:#aaa1ae}
+  [data-theme="dark"] #museum-tabs .cat[aria-selected="true"]{border-color:#b49c78;color:#f0e6cf;background:rgba(180,156,120,.16)}
+  [data-theme="dark"] .exhibit{border-color:#8d7145;border-left-color:#8d7145;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.02) 40%,rgba(0,0,0,.28));box-shadow:inset 0 0 0 1px rgba(180,156,120,.25),inset 0 -20px 26px -20px rgba(0,0,0,.6),0 10px 18px -14px #000;color:#e8e0d0}
+  [data-theme="dark"] .exhibit h3{color:#f1e9d8;border-top-color:rgba(180,156,120,.4)}
+  [data-theme="dark"] .exhibit .meta{color:#a9a2b2}
+  [data-theme="dark"] .exhibit .anchor{color:#c6b08e}
+  [data-theme="dark"] .relic{color:#d8d2c2;filter:drop-shadow(0 6px 7px rgba(0,0,0,.5))}
+  [data-theme="dark"] .museum-grid{background:repeating-linear-gradient(180deg,transparent 0 232px,rgba(255,255,255,.05) 232px 234px,transparent 234px 256px)}
+  [data-theme="dark"] .reader .sheet{background:#201b2b;border-color:var(--line2)}
+  [data-theme="dark"] .reader .sheet .prose{color:#e6e0ea}
+</style>
+</head>
+<body data-initial="museum">
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>因果炼金</h1>
+      <p>从楼层的因果，炼成阿斯塔利亚的一段历史</p>
+    </div>
+    <button class="theme-btn" id="theme">切换明暗</button>
+  </div>
+
+  <div class="codex">
+    <nav class="steps" aria-label="炼金流程">
+      <button class="step" data-tab="tree" aria-current="page"><span class="num">Ⅰ</span><span><strong>因果之树</strong><small>选链 · 拆成因果卡</small></span></button>
+      <button class="step" data-tab="platform"><span class="num">Ⅱ</span><span><strong>归一之台</strong><small>投卡入炉 · 摇锚点</small></span></button>
+      <button class="step" data-tab="museum"><span class="num">Ⅲ</span><span><strong>事相博物馆</strong><small>阅读 · 作为墟境参考</small></span></button>
+    </nav>
+
+    <!-- Ⅰ 因果之树 -->
+    <section class="screen" data-screen="tree">
+      <div class="tree-layout">
+        <div>
+          <div class="tree-stage" id="tree-stage">
+            <img class="art day" src="assets/tree-day.webp" alt=""><img class="art night" src="assets/tree-night.webp" alt="">
+            <button class="fruit" data-bubble="below" style="left:50%;top:5.2%" aria-pressed="true" data-chain="0"><img src="../../src/ui/assets/court/cause-fruit.webp" alt=""><span>透底的那句话 · 2 个节点</span></button>
+            <button class="fruit" style="left:85%;top:33%" aria-pressed="false" data-chain="1"><img src="../../src/ui/assets/court/cause-fruit.webp" alt=""><span>赌桌旁的争执 · 3 个节点</span></button>
+            <button class="fruit" style="left:11%;top:33%" aria-pressed="false" data-chain="2"><img src="../../src/ui/assets/court/cause-fruit.webp" alt=""><span>雨夜的回执 · 2 个节点</span></button>
+          </div>
+          <p class="tree-note">果实为已提取的因果链。选中一条，拆出它的因果卡。</p>
+        </div>
+        <aside class="chain-panel">
+          <div class="chain-meta"><span>所选因果链</span><b id="chain-count">2 个节点</b></div>
+          <h2 id="chain-title">透底的那句话</h2>
+          <p class="chain-quote" id="chain-quote">“你总该跟我透个底了吧？”</p>
+          <button class="btn primary" id="split">拆成因果卡</button>
+          <p class="hint">拆出的卡片会进入归一之台的分类书架：人物、言语、行动、物件、关系、地点、因果骨架。</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Ⅱ 归一之台 -->
+    <section class="screen" data-screen="platform">
+      <div class="platform">
+        <div>
+          <div class="crucible-wrap">
+            <div class="crucible">
+              <img class="cauldron-art" src="assets/cauldron.webp" alt="坩埚">
+              
+              <div class="caption">拖动卡片到这里 · 2–4 张</div>
+            </div>
+          </div>
+          <div class="hand" id="hand" aria-label="已投入的卡"></div>
+          <div class="platform-actions">
+            <button class="btn" id="dice" disabled>摇锚点</button>
+            <button class="btn primary" id="forge" disabled>炼化</button>
+          </div>
+          <p class="dice-result" id="dice-result">已投入 0 张</p>
+        </div>
+        <aside class="shelf">
+          <h2>卡片书架</h2>
+          <div class="cat-tabs" id="cat-tabs" role="tablist"></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-person)"></span>人物 · 1</h3><div class="cards">
+            <button class="card" data-type="人物" style="--card-deep:var(--c-person-deep);--card-color:var(--c-person)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>渡口船工的旧诺</strong><small>守着一个不再回来的人</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-speech)"></span>言语 · 1</h3><div class="cards">
+            <button class="card" data-type="言语" style="--card-deep:var(--c-speech-deep);--card-color:var(--c-speech)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>一句被禁的俗语</strong><small>“蛇蝎美人”的原话</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-act)"></span>行动 · 1</h3><div class="cards">
+            <button class="card" data-type="行动" style="--card-deep:var(--c-act-deep);--card-color:var(--c-act)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>一场未签署的停战</strong><small>两边都撤了，没人签字</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-thing)"></span>物件 · 1</h3><div class="cards">
+            <button class="card" data-type="物件" style="--card-deep:var(--c-thing-deep);--card-color:var(--c-thing)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>一枚被磨平的钱币</strong><small>面值没了，重量还在</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-rel)"></span>关系 · 1</h3><div class="cards">
+            <button class="card" data-type="关系" style="--card-deep:var(--c-rel-deep);--card-color:var(--c-rel)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>两家的旧债</strong><small>账本上只剩一个名字</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-place)"></span>地点 · 1</h3><div class="cards">
+            <button class="card" data-type="地点" style="--card-deep:var(--c-place-deep);--card-color:var(--c-place)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>雨夜，第七道闸</strong><small>水声盖过了话</small></span></button>
+          </div></div>
+          <div class="group"><h3><span class="dot" style="background:var(--c-frame)"></span>因果骨架 · 1</h3><div class="cards">
+            <button class="card" data-type="骨架" style="--card-deep:var(--c-frame-deep);--card-color:var(--c-frame)" aria-pressed="false"><span class="rail"></span><span class="body"><strong>承诺 → 失信 → 偿还</strong><small>形状，不含人名</small></span></button>
+          </div></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Ⅲ 事相博物馆 -->
+    <section class="screen" data-screen="museum" data-active="true">
+      <div class="museum-head">
+        <h2>事相博物馆</h2>
+        <span class="hint" id="museum-count">6 件藏品</span>
+      </div>
+      <div class="cat-tabs" id="museum-tabs" role="tablist"><button class="cat" type="button" data-cat="全部" aria-selected="true">全部</button><button class="cat" type="button" data-cat="俗语">俗语</button><button class="cat" type="button" data-cat="生物">生物</button><button class="cat" type="button" data-cat="物件">物件</button><button class="cat" type="button" data-cat="事件">事件</button><button class="cat" type="button" data-cat="人物">人物</button><button class="cat" type="button" data-cat="地点">地点</button></div>
+      <div class="museum-grid" id="museum-grid">
+        <button class="exhibit" data-exhibit="0">
+          <span class="anchor">俗语 · 复兴纪元 · 珍珠湾</span>
+          <h3>蛇蝎美人</h3>
+          <span class="meta">年表 4 条 · 记载：残篇</span>
+          <span class="seal">藏</span>
+        </button>
+        <button class="exhibit" data-exhibit="1">
+          <span class="anchor">生物 · 神明纪元 · 东岸雾晶港</span>
+          <h3>被当作神的潮兽</h3>
+          <span class="meta">年表 5 条 · 记载：口传</span>
+          <span class="seal">藏</span>
+        </button>
+        <button class="exhibit" data-exhibit="2">
+          <span class="anchor">物件 · 王国纪元 · 内陆盐道</span>
+          <h3>被磨平的钱币</h3>
+          <span class="meta">年表 3 条 · 记载：残篇</span>
+          <span class="seal">藏</span>
+        </button>
+        <button class="exhibit" data-exhibit="3">
+          <span class="anchor">事件 · 帝国纪元 · 北境关隘</span>
+          <h3>未签署的停战</h3>
+          <span class="meta">年表 4 条 · 记载：完整</span>
+          <span class="seal">藏</span>
+        </button>
+        <button class="exhibit" data-exhibit="4">
+          <span class="anchor">人物 · 复兴纪元 · 雾晶港</span>
+          <h3>没有墓的守夜人</h3>
+          <span class="meta">年表 3 条 · 记载：口传</span>
+          <span class="seal">藏</span>
+        </button>
+        <button class="exhibit" data-exhibit="5">
+          <span class="anchor">地点 · 创世纪元 · 东岸旧渡</span>
+          <h3>改过三次名的桥</h3>
+          <span class="meta">年表 5 条 · 记载：失载</span>
+          <span class="seal">藏</span>
+        </button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 阅读器 -->
+<div class="reader" id="reader" role="dialog" aria-modal="true" aria-labelledby="reader-title">
+  <article class="sheet">
+    <header>
+      <div>
+        <div class="kicker" id="reader-kicker">俗语 · 复兴纪元 · 珍珠湾</div>
+        <h2 id="reader-title">蛇蝎美人</h2>
+      </div>
+      <button class="close" id="reader-close" aria-label="关闭">×</button>
+    </header>
+    <p class="prose" id="reader-prose"></p>
+    <ol class="annals" id="reader-annals"></ol>
+    <footer>
+      <label class="toggle"><input type="checkbox" id="ruin-ref"> 作为墟境参考</label>
+      <span class="hint">阅读免费；进入墟境时可选为参考</span>
+    </footer>
+  </article>
+</div>
+
+<script>
+(() => {
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+  // 主题
+  $('#theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+
+  // 三屏
+  $$('.step').forEach(step => step.addEventListener('click', () => {
+    $$('.step').forEach(s => s.setAttribute('aria-current', s === step ? 'page' : 'false'));
+    $$('.screen').forEach(screen => screen.dataset.active = String(screen.dataset.screen === step.dataset.tab));
+  }));
+
+  // 允许用 #platform / #museum 直达（预览与验收用）
+  const deep = document.body.dataset.initial || (location.hash || '').replace('#','');
+  if (deep === 'platform' || deep === 'museum') document.querySelector(`.step[data-tab="${deep}"]`).click();
+
+  // 树
+  const chains = [
+    { title: '透底的那句话', nodes: 2, quote: '“你总该跟我透个底了吧？”' },
+    { title: '赌桌旁的争执', nodes: 3, quote: '“筹码推过去，他又推回来。”' },
+    { title: '雨夜的回执', nodes: 2, quote: '“门房收了信，没有回音。”' },
+  ];
+  $$('.fruit').forEach(fruit => fruit.addEventListener('click', () => {
+    $$('.fruit').forEach(f => f.setAttribute('aria-pressed', String(f === fruit)));
+    const c = chains[Number(fruit.dataset.chain)];
+    $('#chain-title').textContent = c.title;
+    $('#chain-count').textContent = `${c.nodes} 个节点`;
+    $('#chain-quote').textContent = c.quote;
+  }));
+  $('#split').addEventListener('click', () => {
+    $('#split').textContent = '已拆出 4 张卡';
+    $$('.step')[1].click();
+  });
+
+  // 归一之台
+  const shelfGroups = $$('.shelf .group');
+  const tabs = $('#cat-tabs');
+  shelfGroups.forEach((group, i) => {
+    const cat = group.querySelector('h3').textContent.split('·')[0].trim();
+    const dot = group.querySelector('.dot');
+    group.dataset.cat = cat;
+    const tab = document.createElement('button');
+    tab.className = 'cat'; tab.type = 'button'; tab.dataset.cat = cat;
+    tab.setAttribute('role','tab'); tab.setAttribute('aria-selected', String(i === 0));
+    tab.style.setProperty('--card-color', dot ? getComputedStyle(dot).backgroundColor : 'var(--teal)');
+    tab.textContent = cat;
+    tab.addEventListener('click', () => {
+      $$('.cat').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+      shelfGroups.forEach(g => g.classList.toggle('on', g === group));
+    });
+    tabs.append(tab);
+  });
+  shelfGroups[0].classList.add('on');
+  // 扑克牌几何纹样
+  const geo = (svg) => `<svg class="geo" viewBox="0 0 60 84" aria-hidden="true">${svg}</svg>`;
+  const patterns = [
+    '<circle cx="30" cy="42" r="17" fill="none" stroke="currentColor" stroke-opacity=".22"/><circle cx="30" cy="42" r="7" fill="none" stroke="currentColor" stroke-opacity=".18"/>',
+    '<path d="M30 18 52 42 30 66 8 42Z" fill="none" stroke="currentColor" stroke-opacity=".2"/><path d="M14 42h32M30 26v32" stroke="currentColor" stroke-opacity=".12"/>',
+    '<path d="M10 12h40M10 72h40" stroke="currentColor" stroke-opacity=".18"/><path d="M12 20 48 64M48 20 12 64" stroke="currentColor" stroke-opacity=".1"/>',
+    '<rect x="14" y="24" width="32" height="36" fill="none" stroke="currentColor" stroke-opacity=".2"/><circle cx="30" cy="42" r="5" fill="currentColor" fill-opacity=".12"/>',
+    '<path d="M30 16c10 8 14 16 14 26s-6 18-14 26c-8-8-14-16-14-26s4-18 14-26Z" fill="none" stroke="currentColor" stroke-opacity=".2"/>',
+    '<path d="M8 30h44M8 42h44M8 54h44" stroke="currentColor" stroke-opacity=".14"/><path d="M30 18 42 42 30 66 18 42Z" fill="none" stroke="currentColor" stroke-opacity=".18"/>',
+    '<path d="M30 16v52M14 42h32" stroke="currentColor" stroke-opacity=".16"/><path d="M30 22 44 42 30 62 16 42Z" fill="none" stroke="currentColor" stroke-opacity=".22"/>'
+  ];
+  $$('.card').forEach((card, i) => {
+    card.insertAdjacentHTML('afterbegin', geo(patterns[i % patterns.length]));
+    const strong = card.querySelector('strong');
+    const map = { '渡口船工的旧诺':'旧诺','一句被禁的俗语':'俗语','一场未签署的停战':'停战','一枚被磨平的钱币':'旧币','两家的旧债':'旧债','雨夜，第七道闸':'雨夜闸','承诺 → 失信 → 偿还':'承诺债' };
+    const key = strong.textContent.trim(); if (map[key]) strong.textContent = map[key];
+  });
+  const cards = $$('.card');
+  const state = { picked: new Set(), anchor: '' };
+  const update = () => {
+    const n = hand.querySelectorAll('.card').length;
+    if (n) {
+      const tally = new Map();
+      state.picked.forEach(card => {
+        const color = getComputedStyle(card).getPropertyValue('--card-color').trim() || '#52b8ad';
+        tally.set(color, (tally.get(color) || 0) + 1);
+      });
+      const winner = [...tally.entries()].sort((a,b) => b[1]-a[1])[0][0];
+      document.documentElement.style.setProperty('--liquid-color', winner);
+    }
+    $('#dice-result').textContent = `已投入 ${n} 张`;
+    $('#dice').disabled = n < 2;
+    $('#forge').disabled = !state.anchor || n < 2;
+    $$('.card').forEach(card => card.setAttribute('aria-pressed', String(state.picked.has(card))));
+  };
+  const hand = $('#hand');
+  const selected = () => [...hand.querySelectorAll('.card')];
+  cards.forEach(card => {
+    card.draggable = true;
+    card.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain','card'); e.dataTransfer.effectAllowed='move'; window.__dragCard = card; });
+    card.addEventListener('dragend', () => { window.__dragCard = null; });
+    const pick = document.createElement('span');
+    pick.className = 'card-pick'; pick.textContent = '投'; pick.title = '投入坩埚'; pick.setAttribute('role','button'); pick.tabIndex = 0;
+    pick.addEventListener('click', e => { e.stopPropagation(); togglePick(card); });
+    pick.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePick(card); } });
+    card.append(pick);
+  });
+  const togglePick = (card) => {
+    if (card.parentElement === hand) card.parentElement.closest('.group')?.querySelector('.cards')?.append(card);
+    else if (selected().length < 4) hand.append(card);
+    state.anchor = ''; update();
+  };
+  const wireDrop = (zone) => {
+    zone.addEventListener('dragover', e => { e.preventDefault(); });
+    zone.addEventListener('drop', e => {
+      e.preventDefault(); const card = window.__dragCard; if (!card) return;
+      const target = [...zone.querySelectorAll('.card')].find(c => { const r=c.getBoundingClientRect(); return e.clientX < r.left + r.width/2; });
+      zone.insertBefore(card, target || null);
+      state.anchor = ''; update();
+    });
+  };
+  wireDrop(hand); shelfGroups.forEach(g => wireDrop(g.querySelector('.cards')));
+
+  const detail = document.createElement('div');
+  detail.className = 'card-detail'; detail.hidden = true;
+  detail.innerHTML = '<article><h3 id="cd-title"></h3><p id="cd-body"></p><div class="action-row"><button class="btn primary" id="cd-take">投入坩埚</button><button class="btn" id="cd-close">关闭</button></div></article>';
+  document.body.append(detail);
+  let detailCard = null;
+  const detailText = {
+    '旧诺': '船工替一个再没回来的人守了三年船。第四年他把船卖了，钱分给了那人从前的债主。',
+    '俗语': '“蛇蝎美人”最早不是骂人的话，是盐商写在婚书页脚的提醒。',
+    '停战': '两边都撤了，没人签字。后世把它当停战，界线却一直按那晚的雪线走。',
+    '旧币': '面值磨没了，重量还在。盐道上的商队只认重量。',
+    '旧债': '账本上只剩一个名字，债主和欠债人都说不清这笔债是谁欠的。',
+    '雨夜闸': '水声盖过了话，没人听清那晚到底成交了什么。',
+    '承诺债': '先答应，再失信，最后用别的方式还。每一步都留下了凭据。'
+  };
+  const openDetail = (card) => {
+    detailCard = card; const title = card.querySelector('strong').textContent.trim();
+    $('#cd-title').textContent = title;
+    $('#cd-body').textContent = detailText[title] || '这张卡只说一件事，详情留待炼化时展开。';
+    $('#cd-take').textContent = state.picked.has(card) ? '取出' : '投入坩埚';
+    detail.hidden = false; $('#cd-close').focus();
+  };
+  const closeDetail = () => { detail.hidden = true; };
+  $('#cd-close').addEventListener('click', closeDetail);
+  $('#cd-take').addEventListener('click', () => {
+    if (!detailCard) return;
+    togglePick(detailCard);
+    state.anchor = ''; update(); closeDetail();
+  });
+  const anchors = [
+    ['人物', '没有墓的英雄'], ['物件', '一枚旧币'], ['俗语', '一句被禁的俗语'], ['仪式', '一场雨天才做的仪式'],
+    ['信仰', '一份被抄错的祷词'], ['民俗', '一道只在灾年做的菜'], ['生物', '一只被当成神的怪物'], ['国家', '一座改过三次名的城'],
+    ['文本', '一部被抄错的法典'], ['地点', '一座被改名三次的桥'], ['事件', '一次未签署的停战'], ['俗语', '一句骂名'],
+    ['物件', '失传的染料'], ['人物', '被逐出的继承人'], ['生物', '会记账的寄生体'], ['国家', '只存在九年的国'],
+    ['仪式', '一次未完成的献祭'], ['文本', '一份伪托的族谱'], ['地点', '一个废弃的渡口'], ['事件', '一场没有赢家的审判'],
+  ];
+  $('#dice').addEventListener('click', () => {
+    const [form, name] = anchors[Math.floor(Math.random() * anchors.length)];
+    state.anchor = `${form} · ${name}`;
+    $('#dice-result').innerHTML = `锚点 <b>${state.anchor}</b>`;
+    $('#forge').disabled = false;
+  });
+  $('#forge').addEventListener('click', () => {
+    $('#forge').textContent = '已炼成 · 收入博物馆';
+    setTimeout(() => { $('#forge').textContent = '炼化'; $$('.step')[2].click(); }, 420);
+  });
+  update();
+
+  // 博物馆阅读器
+  const exhibits = [
+    {
+      kicker: '俗语 · 复兴纪元 · 珍珠湾',
+      title: '蛇蝎美人',
+      prose: '这句俗语最早不是骂人的话。复兴纪元三百一十年，珍珠湾的盐商在婚书上写「美而毒者，勿近」，用来提醒同业：好看的账目往往藏着最狠的利息。三十年后的雨季，一位被退婚的织工把这句话改成「蛇蝎美人」，骂的不是女人，是那家把聘礼折成盐票的商号。\n\n俗语离开珍珠湾，是跟着盐船走的。船工把它当成对债主的暗语，到了东岸，又变成对长官的调侃。意义一路走，一路掉，最后只剩一个轻飘飘的贬词。\n\n今天还在用，只是没人记得它最初指谁、指什么。',
+      annals: [
+        ['复兴纪元 310 年', '珍珠湾盐商在婚书页脚写下「美而毒者，勿近」'],
+        ['复兴纪元 341 年', '退婚织工将句子改为「蛇蝎美人」，指向盐票折聘'],
+        ['复兴纪元 352 年', '盐船船工以该语指代债主，传入东岸港市'],
+        ['复兴纪元 488 年', '仅存贬义，原始语境失载'],
+      ],
+    },
+    {
+      kicker: '生物 · 神明纪元 · 东岸雾晶港',
+      title: '被当作神的潮兽',
+      prose: '潮兽本不是神。神明纪元一百一十七年，雾晶港连续三年退潮，渔获减半，港务所把一头搁浅的巨兽拖上岸。有人在它背上刻了祷词，第二年潮水回来了，于是它成了神。\n\n祭仪只做了九年。潮兽在祭坛上腐坏，港务所把它拆成骨头，分给六家船行做船首像。剩下的部分沉回海底。\n\n今天雾晶港的老人仍会在退潮时往水里扔一枚钱币，但已经说不清是在祭神，还是在祭那三年没鱼的日子。',
+      annals: [
+        ['神明纪元 117 年', '雾晶港连续三年退潮，港务所拖巨兽上岸'],
+        ['神明纪元 118 年', '巨兽背脊刻祷词，潮水回归，被立为港神'],
+        ['神明纪元 126 年', '祭仪废止，巨兽遗骸拆作六家船首像'],
+        ['神明纪元 129 年', '遗骸沉海，港中仅余退潮掷币之俗'],
+        ['复兴纪元 402 年', '掷币之俗仍在，祭神之说失载'],
+      ],
+    },
+    {
+      kicker: '物件 · 王国纪元 · 内陆盐道',
+      title: '被磨平的钱币',
+      prose: '盐道上流通的钱币，磨损到看不清面值。商队只认重量，不认铸印。王国纪元二百零三年，盐道督办试图重铸，商队罢市七日，重铸令撤回。\n\n今天盐道旧驿站的墙缝里还能抠出这种薄币，边缘光滑，像一枚没有字的纽扣。',
+      annals: [
+        ['王国纪元 187 年', '盐道商队改用称重结算，铸印失效'],
+        ['王国纪元 203 年', '督办下令重铸，商队罢市七日'],
+        ['王国纪元 204 年', '重铸令撤回，称重之俗沿用到驿道废弃'],
+      ],
+    },
+    {
+      kicker: '事件 · 帝国纪元 · 北境关隘',
+      title: '未签署的停战',
+      prose: '双方都撤了，但没人签字。帝国纪元四百一十二年，北境关隘的两位守将在雪夜里各自后撤十里，谁也没有留下文书。\n\n后世把这次后撤当成停战，边民照此划界，直到关隘废弃。没有签字的停战，反而比签了字的更长久。',
+      annals: [
+        ['帝国纪元 412 年', '北境两位守将雪夜各退十里，未立文书'],
+        ['帝国纪元 413 年', '边民依后撤线划界，称“未签之约”'],
+        ['帝国纪元 470 年', '关隘废弃，界线沿用'],
+        ['复兴纪元 388 年', '旧界石仍在，文书始终缺载'],
+      ],
+    },
+    {
+      kicker: '人物 · 复兴纪元 · 雾晶港',
+      title: '没有墓的守夜人',
+      prose: '雾晶港的守夜人死在退潮那天，尸体被潮水带走。港务所没有立墓，只在灯塔下钉了一块木牌。\n\n木牌换过四次，名字越写越短，最后只剩“守夜人”三个字。今天灯塔下的木牌是第五块。',
+      annals: [
+        ['复兴纪元 301 年', '守夜人溺于退潮，尸体未寻回'],
+        ['复兴纪元 302 年', '港务所在灯塔下立木牌'],
+        ['复兴纪元 388 年', '木牌第五次更换，仅余“守夜人”'],
+      ],
+    },
+    {
+      kicker: '地点 · 创世纪元 · 东岸旧渡',
+      title: '改过三次名的桥',
+      prose: '这座桥改过三次名。创世纪元叫“渡”，王国纪元叫“税桥”，复兴纪元叫“断桥”，尽管它一直没断。\n\n改名的人都不在了，桥还在。今天的地图上它没有名字，只标一个渡口符号。',
+      annals: [
+        ['创世纪元 44 年', '东岸渡口初建，称“渡”'],
+        ['王国纪元 156 年', '设卡收税，改称“税桥”'],
+        ['复兴纪元 233 年', '桥身开裂后修复，改称“断桥”'],
+        ['复兴纪元 410 年', '地图仅存渡口符号，名称失载'],
+        ['复兴纪元 488 年', '地方志记为“无名桥”'],
+      ],
+    },
+  ];
+  // 博物馆分类
+  const exhibitsEls = $('.exhibit'); const mTabs = $('#museum-tabs');
+  const cats = [...new Set(exhibitsEls.map(b => b.querySelector('.anchor').textContent.split('·')[0].trim()))];
+  cats.forEach((cat, i) => {
+    const b = document.createElement('button'); b.className='cat'; b.type='button'; b.textContent=cat;
+    b.setAttribute('aria-selected', String(i===0));
+    b.style.setProperty('--card-color','var(--teal)');
+    b.addEventListener('click',()=>{ $('#museum-tabs .cat').forEach(t=>t.setAttribute('aria-selected',String(t===b)));
+      exhibitsEls.forEach(x=>{ x.style.display = x.querySelector('.anchor').textContent.startsWith(cat) ? '' : 'none'; }); });
+    mTabs.append(b);
+  });
+  exhibitsEls.forEach((x,i)=>{ x.style.display = i<1 ? '' : 'none'; });
+  const reader = $('#reader');
+  const openReader = (i) => {
+    const e = exhibits[i];
+    $('#reader-kicker').textContent = e.kicker;
+    $('#reader-title').textContent = e.title;
+    $('#reader-prose').textContent = e.prose;
+    $('#reader-annals').innerHTML = e.annals.map(([y, t]) => `<li><span class="year">${y}</span><span>${t}</span></li>`).join('');
+    reader.dataset.open = 'true';
+    $('#reader-close').focus();
+  };
+  $$('.exhibit').forEach(b => b.addEventListener('click', () => openReader(Number(b.dataset.exhibit))));
+  const closeReader = () => { reader.dataset.open = 'false'; };
+  $('#reader-close').addEventListener('click', closeReader);
+  reader.addEventListener('click', e => { if (e.target === reader) closeReader(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && reader.dataset.open === 'true') closeReader(); });
+})();
+</script>
+<script id="static-museum-tabs">document.querySelectorAll('#museum-tabs .cat').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#museum-tabs .cat').forEach(x=>x.setAttribute('aria-selected',String(x===b)));document.querySelectorAll('.exhibit').forEach(e=>{e.style.display=(b.dataset.cat==='全部'||e.querySelector('.anchor').textContent.trim().startsWith(b.dataset.cat))?'':'none';});}));const all=document.querySelector('#museum-tabs .cat[data-cat="全部"]'); if(all) all.click();</script><script>const R={"俗语":"<path d=\"M26 42h68v36H26z\"/><circle cx=\"26\" cy=\"60\" r=\"6\"/><circle cx=\"94\" cy=\"60\" r=\"6\"/><path d=\"M38 52h44M38 60h34M38 68h38\"/>","生物":"<path d=\"M60 22c18 18 27 30 27 44a27 27 0 0 1-54 0c0-14 9-26 27-44Z\"/><path d=\"M60 34v56M47 52c9 6 13 15 13 26\"/>","物件":"<circle cx=\"60\" cy=\"60\" r=\"30\"/><circle cx=\"60\" cy=\"60\" r=\"20\"/><path d=\"M60 40v40M40 60h40\"/>","事件":"<path d=\"M34 22v76\"/><path d=\"M34 30h48l-8 13 8 13H34\"/><path d=\"M34 70h28\"/>","人物":"<circle cx=\"60\" cy=\"42\" r=\"16\"/><path d=\"M32 96c4-20 14-30 28-30s24 10 28 30\"/><path d=\"M60 26v-6\"/>","地点":"<path d=\"M20 90h80\"/><path d=\"M32 90V58a28 28 0 0 1 56 0v32\"/><path d=\"M45 58a15 15 0 0 1 30 0\"/><path d=\"M32 72h56\"/>"};document.querySelectorAll(".exhibit").forEach(b=>{if(b.querySelector(".relic"))return;const c=b.querySelector(".anchor").textContent.split("·")[0].trim();b.insertAdjacentHTML("afterbegin",'<svg class="relic" viewBox="0 0 120 120" fill="none" stroke="#3d4055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(R[c]||R["物件"])+'</svg>');});</script><script id="exhibit-sheen-js">document.addEventListener("pointerdown",e=>{const b=e.target.closest(".exhibit");if(!b)return;b.classList.remove("is-shine");void b.offsetWidth;b.classList.add("is-shine");setTimeout(()=>b.classList.remove("is-shine"),900);});</script></body>
+</html>

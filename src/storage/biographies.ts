@@ -34,6 +34,7 @@ export interface BiographyRepository {
   get(key: string): Promise<BiographyRecord | null>;
   list(namespace: WorkbenchNamespace): Promise<BiographyRecord[]>;
   delete(key: string): Promise<boolean>;
+  clear(namespace: WorkbenchNamespace): Promise<number>;
 }
 
 export function biographyRecordKey(
@@ -79,5 +80,15 @@ export class MemoryBiographyRepository implements BiographyRepository {
 
   async delete(key: string): Promise<boolean> {
     return this.records.delete(key);
+  }
+
+  async clear(namespace: WorkbenchNamespace): Promise<number> {
+    const keys = [...this.records.entries()]
+      .filter(([, record]) =>
+        record.namespace.characterKey === namespace.characterKey
+        && record.namespace.chatId === namespace.chatId)
+      .map(([key]) => key);
+    keys.forEach(key => this.records.delete(key));
+    return keys.length;
   }
 }

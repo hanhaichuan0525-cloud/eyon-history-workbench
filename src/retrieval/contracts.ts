@@ -489,7 +489,7 @@ export interface ArtifactCanonBinding {
   schema: 'eyon.canon.artifact-binding.v1';
   bindingId: string;
   branchId: string;
-  artifactType: 'biography' | 'genealogy' | 'ruin' | 'butterfly';
+  artifactType: 'biography' | 'genealogy' | 'ruin' | 'butterfly' | 'shixiang';
   artifactId: string;
   unitType: string;
   unitId: string;
@@ -779,7 +779,7 @@ export interface SourceSnapshot<TMetadata = unknown> {
   logicalId: string;
   snapshotId: string;
   versionHash: string;
-  sourceType: 'worldbook' | 'chat' | 'mvu' | 'genealogy' | 'biography' | 'butterfly';
+  sourceType: 'worldbook' | 'chat' | 'mvu' | 'genealogy' | 'biography' | 'butterfly' | 'shixiang';
   title: string;
   content: string;
   /** 同一来源类型在宿主返回列表中的零基位置；参与稳定排序与版本身份。 */

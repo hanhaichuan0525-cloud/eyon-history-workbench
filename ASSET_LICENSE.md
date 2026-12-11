@@ -7,7 +7,7 @@
 以下内容的著作权与相关权利仍归《命定之诗》及伊雍项目创作者所有：
 
 - `prototype/assets/eyon-companion-prototype-v5.png`；
-- `src/ui/assets/court/` 中的王庭主题图像（字体另按下述许可）；
+- `src/ui/assets/court/` 中的王庭主题图像（字体另按下述许可）；其中 `cause-tree-ink.webp`、`cause-tree-silver.webp`、`cause-fruit.webp`、`cause-fruit-silver.webp` 为影子之树的树体与果实美术；
 - `regex/` 配置内嵌的图像、纹章、装饰与角色视觉；
 - 对话框正则引用的 `EyonAssets` 配套角色图像；
 - “伊雍”“色佩尔特圣经”“虚嗣王庭”等专用角色与世界观表达。

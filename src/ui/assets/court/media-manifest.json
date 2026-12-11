@@ -57,6 +57,62 @@
       "lifetime": "card",
       "fallbackAssetId": null,
       "provenance": "Approved image_gen prototype; resized and encoded for embedded delivery."
+    },
+    {
+      "id": "cause-tree-ink",
+      "kind": "image",
+      "source": {
+        "type": "local",
+        "path": "cause-tree-ink.webp"
+      },
+      "bytes": 348100,
+      "sha256": "46d56c11ed23015eb435d64529710ed8e74bf17eb01308885471605b937985c4",
+      "preload": "on-demand",
+      "lifetime": "card",
+      "fallbackAssetId": null,
+      "provenance": "User-provided day engraving tree; transparent background, used as light-theme artwork."
+    },
+    {
+      "id": "cause-tree-silver",
+      "kind": "image",
+      "source": {
+        "type": "local",
+        "path": "cause-tree-silver.webp"
+      },
+      "bytes": 601898,
+      "sha256": "020a68eead72190457d19961ebb91f3c33ef00b4b71098b4b5af98a7cdf8da57",
+      "preload": "on-demand",
+      "lifetime": "card",
+      "fallbackAssetId": null,
+      "provenance": "User-provided night engraving tree; transparent background, used as dark-theme artwork."
+    },
+    {
+      "id": "cause-fruit",
+      "kind": "image",
+      "source": {
+        "type": "local",
+        "path": "cause-fruit.webp"
+      },
+      "bytes": 24142,
+      "sha256": "4e8dc2a4c3d75ab82668f2c84d799ad3b87e8f4f6fc46a294a9f77c97f948d7d",
+      "preload": "on-demand",
+      "lifetime": "card",
+      "fallbackAssetId": null,
+      "provenance": "User-provided golden fruit; re-inked as woodcut engraving with hatch, light-theme variant."
+    },
+    {
+      "id": "cause-fruit-silver",
+      "kind": "image",
+      "source": {
+        "type": "local",
+        "path": "cause-fruit-silver.webp"
+      },
+      "bytes": 24674,
+      "sha256": "7bcbbb6eb240d62012bb81dd1740a3bed136ec3b91e05164ba79ebff81e8f82a",
+      "preload": "on-demand",
+      "lifetime": "card",
+      "fallbackAssetId": null,
+      "provenance": "Same engraved fruit, silver-ink variant for dark theme."
     }
   ],
   "fonts": [

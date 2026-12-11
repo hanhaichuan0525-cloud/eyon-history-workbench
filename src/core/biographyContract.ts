@@ -19,10 +19,9 @@ export const BIOGRAPHY_CONTRACT = {
   minStages: 5,
   maxStages: 8,
 
-  // 每次扩写请求承载的块数（小批量，严格顺序）。
-  // 3 块一批时单请求输出约 1500~2100 字，容易触发截断重试反而更慢；
-  // 2 块一批在 4096 token 预算内稳定不截断，兼顾请求数与速度。
-  batchSize: 2,
+  // 每次扩写请求承载的块数（按顺序分批）。
+  // 10 块一批：origin + 5~8 阶段 + status（共 7~10 块）单次请求出完；偶发截断先对半拆成 2 批，仍失败再降级逐块。
+  batchSize: 10,
 
   // 阶段节奏标签（骰表锁定，表示叙事节奏，与「变化轴 changeAxis」正交）
   stageTypes: ['stable', 'transition', 'turbulent'] as const,

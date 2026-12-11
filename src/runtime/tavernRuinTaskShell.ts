@@ -9,7 +9,8 @@ const REQUEST_DATA_KEY = 'eyonHistoryRuinTaskRequest';
 const RESULT_DATA_KEY = 'eyonHistoryRuinTaskResult';
 const IN_CHAT = 1;
 const ROLE_SYSTEM = 0;
-const INJECTION_DEPTH = 0;
+// 退到 depth 1（最新玩家消息之前），避免在生成入口压掉角色卡/预设 CoT。
+const INJECTION_DEPTH = 1;
 
 export interface RuinTaskFloorLock {
   requestId: string;

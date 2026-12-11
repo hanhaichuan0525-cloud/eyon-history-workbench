@@ -1,6 +1,7 @@
 import type { BiographyContextBundle } from '../core/context.ts';
 import type { ContinuityView } from '../core/continuityAnchors.ts';
 import type { ContinuityEventPairCandidate } from '../core/continuityRelations.ts';
+import { WORLD_REGISTER_JAPANESE_DRAFT, WORLD_REGISTER_MAIN_CHAT, WORLD_STORYTELLING_STYLE } from './worldRegister.ts';
 import { renderContinuityView } from '../runtime/continuityAnchors.ts';
 import type { ContextSource } from '../core/context.ts';
 import type { Biography, BiographyPassageResponse, BiographyPlan } from '../schemas/biography.ts';
@@ -118,6 +119,7 @@ function toBiographyModelContext(
     evidenceBundle: _evidenceBundle,
     currentSceneSnapshot: _currentSceneSnapshot,
     continuityView: _continuityView,
+    shixiangRefs: _shixiangRefs,
     ...rest
   } = context;
   return {
@@ -367,7 +369,7 @@ function renderFullPassageSemanticReview(
     '只有现有证据明确支持时才能写修复、找回、解封或替换；不得为了保留首稿而临时编造这些变化。若存在冲突，用符合场景的自然叙事改写相关句子，保留标题、冻结事件、骰表角度和其余无冲突内容，禁止插入技术判定句。没有冲突的段落尽量原样返回。',
     '若上方 GENERATED_CONTINUITY_READ_ONLY 记录了另一篇已提交作品对本批实际提及的对象及时间的状态，逐处与首稿核对。已毁建筑或机构不能无重建过程继续营业；废墟、残页、遗物或另一个场所可以自然出现。标签 hypothesis 不等于可随意重写旧作品，但它也不高于玩家与当前 Canon。',
     `此前已通过段落（只读）：${JSON.stringify(project(history ?? []))}`,
-    `本批完整首稿（逐段审阅后返回）：${JSON.stringify(project(drafts))}`,
+    `本批完整首稿（逐段审阅，只交付局部修改）：${JSON.stringify(project(drafts))}`,
     '</BIOGRAPHY_FULL_PASSAGE_SEMANTIC_REVIEW>',
   ];
 }
@@ -445,7 +447,7 @@ export function buildBiographyPlanPrompt(input: {
   context: BiographyContextBundle;
   rules: BiographyRuleSet;
   stagePlan: BiographyStagePlan;
-}): string {
+}, japaneseDraft = false): string {
   const registry = biographyContextCitationRegistry(input.context);
   return maskTaskCitationIdentifiers([
     '<shared_context>',
@@ -458,6 +460,8 @@ export function buildBiographyPlanPrompt(input: {
     '<generation_contract>',
     input.rules.generationContract.trim(),
     '</generation_contract>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     ...BIOGRAPHY_SOURCE_PURPOSE_BLOCK,
     '<PROTAGONIST_ANCHOR>',
     `当前玩家扮演的主角是「${input.context.scope.characterKey}」，是活着的当代人，生活在当前时间点。`,
@@ -521,6 +525,7 @@ export function buildBiographyPlanPrompt(input: {
     'The only root fields allowed are: schema, requestId, target, presentation, span, originTitle, statusTitle, eventAssignments, stages, summary, sourceRefs.',
     'Never return 正文内容（content）或 transitionFromPrevious；本阶段只做规划，正文在后续单独生成。',
     'originTitle 必须严格为「起源(具体时间)」，statusTitle 必须严格为「现状(具体时间)」——括号内写一个可辨的时间/年龄段，不得省略括号、不得写成文学式段题。',
+    ...(japaneseDraft ? ['originTitle 和 statusTitle 的「起源」「现状」及括号属于固定格式，确切纪年和岁数使用原字。只有括号里的自然语言时段说明按日文起稿。'] : []),
     'aliases、sourceRefs、stages 及每段 sourceRefs 必须是 JSON 数组，空时为 []；数组元素必须是纯字符串名称，禁止对象（如 {"name":"…"}）、数字或 null。',
     'target MUST contain type, name, aliases, sourceRefs, playerReference, inference；playerReference 必须逐字取自玩家指令中指代目标的那段原话，inference 仅在空白层原创对象时为 true。',
     'presentation 是可选的展示建议，不参与历史校验；建议输出 {title,subtitle}：title 需包含对象名并概括本传独有范围/主题（如“千爻生平传”“千爻·索伦蒂斯十年”），不得只写“对象名传”，不得带《》；subtitle 用 12~36 字概括本传看点。两者都禁止复制玩家指令、禁止“好的/请/我想”等对话或任务口吻；拿不准可省略，脚本会按跨度与 summary 回退。',
@@ -537,7 +542,7 @@ export function buildBiographyPlanPrompt(input: {
     '每个 stage 的 introduced 是本段新登场的人物/种族/机构名数组。登记制：本段每个**具名登场**的新人物必须写进该 stage 的 introduced（紧邻段沿用旧人可在首次登记一次）；没有登记的名字，扩写时不得具名使用。选角自适应：时间紧邻的可沿用旧人；跨度大的欢迎新阵容。登场人物若取自世界书具名角色，必须与其条目核对性别/生卒/身份/寿命——借名即查证，同名即同一人；其年龄 = 本段年份 − 出生年，从严依据脚本注入的年龄结论，卡里无出生年不得捏造精确年龄。',
     '每个 stage 可带 stalled（本段没有戏剧性推进时标 true，正文写恢复条件而非硬编转折；平稳年代不是缺陷）与 driver（player=主角介入推动，world=历史/世界自演化；不适用可省略）。',
     'summary 是 80~160 字的总述，必须直接回应玩家原话希望看到的对象与经历。',
-    'sourceRefs 只能逐字使用 TASK_CITATION_CONTRACT_V2.allowedSourceRefs 中实际列出的 S 句柄，禁止编造、改写或拼装。eventId 复用 Canon 时只能使用实际列出的 F 句柄；若 allowedFactRefs 为空，只能使用 invented:<passageId>:<短标识>。',
+    'sourceRefs 只能逐字使用 TASK_CITATION_CONTRACT_V2.allowedSourceRefs 中实际列出的 S 句柄，禁止编造、改写或拼装。eventId 仅在复用 Canon 事实时逐字使用 allowedFactRefs 中实际列出的 F 句柄；无论 allowedFactRefs 是否为空，凡原创/未复用 Canon 的事件都必须使用 invented:<passageId>:<短标识>（必须保留 invented: 前缀，不要使用 SELF 或省略前缀）。',
     'context.sourceIndex 中条目的 title 只是脚本检索标签/条目名，不是历史文献名；规划文本（theme、summary、reconciliation 等）不得把 source.title 当文献引用，不得出现「根据《…》的记载」「据《…》所载」等元表述。',
     '</BIOGRAPHY_PLAN_MANDATORY_OUTPUT_CONTRACT>',
   ].join('\n\n'), registry);
@@ -599,9 +604,10 @@ function renderPassageCurrentSceneEndpoint(
 
 export function buildBiographyPlanRepairPrompt(
   input: Parameters<typeof buildBiographyPlanPrompt>[0] & { validationError: string },
+  japaneseDraft = false,
 ): string {
   return [
-    buildBiographyPlanPrompt(input),
+    buildBiographyPlanPrompt(input, japaneseDraft),
     '<BIOGRAPHY_PLAN_REPAIR_TASK>',
     `The previous plan was rejected: ${sanitizeRepairErrorText(input.validationError)}`,
     'Generate the plan again from request_data. Do not repeat, explain, quote, or repair the rejected response.',
@@ -639,7 +645,7 @@ export function buildBiographyPassagePrompt(input: {
   currentSceneSnapshot?: CurrentSceneSnapshot;
   /** P4-A：同 revision 已提交传记的低权连续性视图。 */
   continuityView?: ContinuityView;
-}): string {
+}, japaneseDraft = false): string {
   const registry = input.activeEvidence?.citationRegistry
     ? extendTaskCitationRegistry(input.activeEvidence.citationRegistry, [
         ...input.passage.sourceRefs,
@@ -652,6 +658,8 @@ export function buildBiographyPassagePrompt(input: {
     '<generation_contract>',
     input.rules.generationContract.trim(),
     '</generation_contract>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     ...BIOGRAPHY_SOURCE_PURPOSE_BLOCK,
     '<THREE_TIER_SOURCE_AUTHORITY>',
     '把史料分成三层：锁定层（世界书/MVU/正文已确认，不可改，可重释动机）；推演层（锁定事实间的因果空隙，不得伪造精确日期）；空白层（可自由原创，标 inference=true 与 sourceRefs）。',
@@ -747,9 +755,10 @@ export function buildBiographyPassagePrompt(input: {
 export function buildBiographyPassageRepairPrompt(
   input: Parameters<typeof buildBiographyPassagePrompt>[0]
     & { validationError: string; extraGuidance?: string },
+  japaneseDraft = false,
 ): string {
   return [
-    buildBiographyPassagePrompt(input),
+    buildBiographyPassagePrompt(input, japaneseDraft),
     '<BIOGRAPHY_PASSAGE_REPAIR_TASK>',
     `The previous response was rejected: ${sanitizeRepairErrorText(input.validationError)}`,
     ...(input.extraGuidance ? [input.extraGuidance] : []),
@@ -790,9 +799,9 @@ export function buildBiographyPassageBatchPrompt(input: {
   entityReview?: string[];
   /** 已通过结构校验的本批完整首稿；存在时进入一次整批自然语言连续性审阅。 */
   draftPassages?: BiographyPassageResponse[];
-  /** 若首轮原样返回，最多一次以旧作品原文为中心的定点复核。 */
-  focusedContinuityReview?: boolean;
-}): string {
+  /** 首轮指出的、仍能在本稿定位的事实冲突。 */
+  unresolvedContinuityIssues?: readonly import('../schemas/biography.ts').BiographyContinuityIssue[];
+}, japaneseDraft = false): string {
   const blockLines = input.passages.flatMap((block, index) => [
     `第 ${index + 1} 块：passageId=${block.passageId}；kind=${block.kind}；标题=${block.title}；起止=${block.span ?? '未定'}`,
     ...(block.theme ? [`　主题（对戏剧主线的推进）：${block.theme}`] : []),
@@ -815,6 +824,8 @@ export function buildBiographyPassageBatchPrompt(input: {
     '<generation_contract>',
     input.rules.generationContract.trim(),
     '</generation_contract>',
+    japaneseDraft ? WORLD_REGISTER_JAPANESE_DRAFT : WORLD_REGISTER_MAIN_CHAT,
+    WORLD_STORYTELLING_STYLE,
     ...BIOGRAPHY_SOURCE_PURPOSE_BLOCK,
     '<THREE_TIER_SOURCE_AUTHORITY>',
     '把史料分成三层：锁定层（世界书/MVU/正文已确认，不可改，可重释动机）；推演层（锁定事实间的因果空隙，不得伪造精确日期）；空白层（可自由原创，标 inference=true 与 sourceRefs）。',
@@ -851,11 +862,11 @@ export function buildBiographyPassageBatchPrompt(input: {
     ...renderBiographyContinuityContext(input.continuityPassages, input.continuityNames),
     ...renderContinuityView(input.continuityView, { includeRelations: true }),
     ...renderKnownEntityIdentityReview(input.entityReview),
-    ...(input.focusedContinuityReview
+    ...(input.unresolvedContinuityIssues?.length
       ? [
         '<COMMITTED_PROSE_FOCUSED_REVIEW>',
-        '这是本批最后一次定点复核。先逐段对照上方同 revision 已提交事件的原文摘录、现状摘录与本批草稿，明确区分事件当年、其后状态和新的确切修复/重建。若旧作品写明某场所已毁且至现状仍为废墟，不得在其后年份无过程地把原址写成仍在营业；可改用废墟、旧址、其他场所或有证据的重建。',
-        '只修改真正矛盾的自然语言；若没有冲突，原样返回。旧作品仍低于玩家明确指令与当前 Canon。不得新造修复过程来迁就草稿，不得输出技术判定句。',
+        '这是本批最后一次定点复核。只处理以下在现稿中已有具体原句、且与史料矛盾的问题。旧作品仍低于玩家明确指令与当前 Canon。',
+        JSON.stringify(input.unresolvedContinuityIssues),
         '</COMMITTED_PROSE_FOCUSED_REVIEW>',
       ]
       : []),
@@ -863,6 +874,22 @@ export function buildBiographyPassageBatchPrompt(input: {
       input.draftPassages,
       input.continuityPassages,
     ),
+    '<request_data>',
+    JSON.stringify({
+      schema: 'eyon.biography.passage.batch.request.v1',
+      requestId: input.requestId,
+      plan: buildPassagePlanDigest(input.plan),
+      passages: input.passages,
+    }),
+    '</request_data>',
+    ...(input.draftPassages ? [
+      '<BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>',
+      '直接用自然简体中文修复事实冲突，沿用原稿语气。逐字引用只出现一次的最短原句片段作为 from，to 写修复后的同一片段。同一段的替换不得重叠。完整段落、标题、事件标识和无冲突文字保持原样。',
+      '索引发生变化时，在同一 passageId 的 indexes 交付变更后的 people、factions、objects、locations、sourceRefs 或 biographyUsage 数组。既有不受影响的数组成员照录，仅用允许的史料句柄。没有索引变化时省略 indexes。',
+      '确有史料冲突且这轮未能修正时才写 unresolved，每项含 passageId、修订后仍存在的原句 quote 和说明对应史料事实的 reason。',
+      `只返回一个 JSON 对象，格式为 {"schema":"eyon.biography.continuity-patch.v1","requestId":${JSON.stringify(input.requestId)},"patches":[],"unresolved":[]}。patches 每项含 passageId 与 replacements 数组，每条替换含 from 和 to。无明确冲突时两个数组都为空。`,
+      '</BIOGRAPHY_CONTINUITY_PATCH_OUTPUT>',
+    ] : [
     '<PASSAGE_CONTENT_SKELETON>',
     `每块正文推荐 ${BIOGRAPHY_CONTRACT.targetPassageCharsMin}~${BIOGRAPHY_CONTRACT.targetPassageCharsMax} 个字符（去空白、含标点）；${BIOGRAPHY_CONTRACT.softMinPassageChars}~${BIOGRAPHY_CONTRACT.targetPassageCharsMin - 1} 字的完整段落同样有效。篇幅服务内容，不为凑字扩写，不按字符截断；低于 ${BIOGRAPHY_CONTRACT.softMinPassageChars} 字须补足具体内容。每块是一则自足的片段史，独立站得住，不必与前后块构成因果链：`,
     '1. 一个确切的时间/地点落点；2. 一两个立得住的人物，或（无人段落）一件被写活的器物/俗务；3. 一个值得记住的瞬间，也可以是安静日常，不必硬造转折；4. 一句有余味的收束（允许留白，禁止总结意义/代价）。',
@@ -879,16 +906,8 @@ export function buildBiographyPassageBatchPrompt(input: {
     'diceMaterial 是对象兴衰节律点与涌现方向的提示，请翻译成具体场景、人物或物件，不必在正文中复述。',
     '</PASSAGE_CONTENT_SKELETON>',
     '<GOLD_SAMPLE>',
-    '好的断代志段子长这样：「某年，街角酒馆挂出第三块新幌子——掌柜换成一个从前在边境军当火头的老兵，账台总摆着卷边儿的烤面包食谱。老窖里那坛陈年赛神酒被他挖了出来，头一晚就卖光；多年后人们记起这一年，想起的却是他给穷客人赊账时多画一杠的那只手。」——落点、立人、决定性瞬间、留白四样俱全，无需与上一段发生联系。',
+    '好的断代志段子长这样：「某年，街角酒馆挂出第三块新幌子——店主换成一个从前在边境军当伙夫的老兵，账台总摆着卷边的烤面包食谱。老窖里那坛陈年赛神酒被他挖了出来，头一晚就卖光；多年后人们记起这一年，想起的却是他给穷客人赊账时多画一杠的那只手。」——落点、立人、决定性瞬间、留白四样俱全，无需与上一段发生联系。',
     '</GOLD_SAMPLE>',
-    '<request_data>',
-    JSON.stringify({
-      schema: 'eyon.biography.passage.batch.request.v1',
-      requestId: input.requestId,
-      plan: buildPassagePlanDigest(input.plan),
-      passages: input.passages,
-    }),
-    '</request_data>',
     '<BIOGRAPHY_PASSAGE_BATCH_MANDATORY_OUTPUT_CONTRACT>',
     'Return exactly one raw JSON object. No Markdown fence, analysis, preface, suffix, examples, or second JSON object.',
     `The root field schema MUST equal "eyon.biography.passage.batch.v1" and requestId MUST equal ${JSON.stringify(input.requestId)}.`,
@@ -897,6 +916,7 @@ export function buildBiographyPassageBatchPrompt(input: {
     'inference 与 elementChecklist 三字段必须是 JSON 布尔值。elementChecklist（sceneGrounded / figureVivid / decisiveMoment）是诚实软自评，允许 false；不为满足文学评分硬造人物、转折或重写正文。既有事实、事件归属、时间与来源约束不因此放宽。',
     '正文是历史叙事，不是学术论文：禁止在正文中出现「根据《…》的记载」「据《…》所载」「《…》记载」等元表述，禁止提及任何资料条目名；sourceRefs 只是脚本内部记账，不进入正文。',
     '</BIOGRAPHY_PASSAGE_BATCH_MANDATORY_OUTPUT_CONTRACT>',
+    ]),
   ].join('\n\n');
   return registry ? maskTaskCitationIdentifiers(prompt, registry) : prompt;
 }

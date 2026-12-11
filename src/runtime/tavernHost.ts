@@ -13,6 +13,7 @@ import type { BiographyRepository } from '../storage/biographies.ts';
 import type { GenealogyRepository } from '../storage/genealogies.ts';
 import type { ButterflyRecord, ButterflyRepository } from '../storage/butterflies.ts';
 import type { CanonRepository } from '../storage/canon.ts';
+import type { ShixiangRepository } from '../alchemy/shixiangRepository.ts';
 import type {
   RuntimeWorldbookCorpus,
   RuntimeWorldbookSource,
@@ -28,9 +29,13 @@ import type {
 import { normalizeCommandInput } from '../core/commands.ts';
 import { isLatestVisibleTurnPair } from './visibleTurns.ts';
 import { loadCurrentButterflySources } from './butterflySources.ts';
+import { shixiangSources } from './shixiangSources.ts';
 import { fingerprintText } from './transactionIdentity.ts';
 import { genealogySources, projectGenealogyRecords, projectGenealogyRuinReferences } from './genealogySources.ts';
 import { currentGenealogyHistoryReferences } from './genealogyContinuity.ts';
+import { assessArtifactCanonBinding } from '../core/artifactCanonAssessment.ts';
+import { currentArtifactCanonAssessmentTarget } from '../core/artifactCanonConsumption.ts';
+import { readDestinyContractSnapshot } from '../ui/destinyContract.ts';
 import type { RuinSelectedCharacter } from '../storage/ruinReferences.ts';
 
 type Variables = Record<string, unknown>;
@@ -116,6 +121,7 @@ export class TavernContextSourceProvider implements RuntimeContextSourceProvider
   /** internal.87（§6 步 B）：蝴蝶史料源改为本地记录 + Canon 投影；未接线时返回空。 */
   private readonly butterflies?: ButterflyRepository;
   private readonly canon?: CanonRepository;
+  private readonly shixiang?: ShixiangRepository;
 
   constructor(
     bindings: TavernDataBindings,
@@ -127,6 +133,7 @@ export class TavernContextSourceProvider implements RuntimeContextSourceProvider
     ) => ReadonlySet<string> = () => new Set(),
     butterflies?: ButterflyRepository,
     canon?: CanonRepository,
+    shixiang?: ShixiangRepository,
   ) {
     this.bindings = bindings;
     this.biographies = biographies;
@@ -135,6 +142,7 @@ export class TavernContextSourceProvider implements RuntimeContextSourceProvider
     this.getExcludedWorldbookEntryKeys = getExcludedWorldbookEntryKeys;
     this.butterflies = butterflies;
     this.canon = canon;
+    this.shixiang = shixiang;
   }
 
   async getCurrentWorld() {
@@ -347,14 +355,63 @@ export class TavernContextSourceProvider implements RuntimeContextSourceProvider
   }
 
   async getBiographySources() {
-    const records = await this.biographies.list(this.getNamespace());
-    return records
-      .filter(record => record.status === 'committed')
-      .map(record => ({
+    const namespace = this.getNamespace();
+    const [records, branch] = await Promise.all([
+      this.biographies.list(namespace),
+      this.canon?.getBranch(namespace),
+    ]);
+    const committed = records.filter(record => record.status === 'committed');
+    if (!branch) {
+      return committed.map(record => ({
         sourceId: `biography:${record.biographyId}`,
         title: record.biography.target.name,
         content: JSON.stringify(record.biography),
       }));
+    }
+    const target = currentArtifactCanonAssessmentTarget({
+      bindings: committed.flatMap(record => record.canonBindings ?? []),
+      branch,
+    });
+    return committed
+      .flatMap(record => {
+        const ownBindings = record.canonBindings ?? [];
+        if (ownBindings.length === 0) {
+          return [{
+            sourceId: `biography:${record.biographyId}`,
+            title: record.biography.target.name,
+            content: JSON.stringify(record.biography),
+          }];
+        }
+        if (!ownBindings.some(binding => binding.branchId === branch.branchId)) return [];
+        const unitValid = (unitId: string): boolean => {
+          const binding = ownBindings.find(item => item.unitId === unitId);
+          if (!binding) return true;
+          if (binding.branchId !== branch.branchId || binding.boundView.resolvedRevision > branch.headRevision) {
+            return false;
+          }
+          try {
+            const assessment = assessArtifactCanonBinding({ binding, view: target, branch });
+            return !['stale', 'partially-stale', 'orphaned'].includes(assessment.status ?? '');
+          } catch {
+            return true;
+          }
+        };
+        const originValid = unitValid('origin');
+        const statusValid = unitValid('status');
+        const validStages = (record.biography.stages ?? []).filter(stage => unitValid(stage.id));
+        if (!originValid && !statusValid && validStages.length === 0) return [];
+        const filteredBio = {
+          ...record.biography,
+          ...(originValid ? {} : { origin: { ...record.biography.origin, content: '' } }),
+          stages: validStages,
+          ...(statusValid ? {} : { status: { ...record.biography.status, content: '' } }),
+        };
+        return [{
+          sourceId: `biography:${record.biographyId}`,
+          title: record.biography.target.name,
+          content: JSON.stringify(filteredBio),
+        }];
+      });
   }
 
   async getButterflySources() {
@@ -371,6 +428,21 @@ export class TavernContextSourceProvider implements RuntimeContextSourceProvider
         '[Eyon History Workbench] butterfly source projection failed',
         error,
       );
+      return [];
+    }
+  }
+
+  async getShixiangSources() {
+    if (!this.shixiang) return [];
+    const namespace = this.getNamespace();
+    try {
+      const [exhibits, branch] = await Promise.all([
+        this.shixiang.exhibits(namespace),
+        this.canon?.getBranch(namespace),
+      ]);
+      return shixiangSources(exhibits, branch);
+    } catch (error) {
+      console.warn('[Eyon History Workbench] shixiang source projection failed', error);
       return [];
     }
   }
@@ -446,6 +518,7 @@ export class TavernWorkbenchHost implements HostAdapter, ButterflyHostAdapter {
       ruinTime: textAt(state, ['墟境当前时间']),
       ruinLocation: textAt(state, ['墟境当前地点']),
       ruinTasks: readRuinTasks(stat),
+      destiny: readDestinyContractSnapshot(stat),
     };
   }
 
@@ -586,7 +659,8 @@ export class TavernWorkbenchHost implements HostAdapter, ButterflyHostAdapter {
     }
     await this.runtime.setChatMessages([{
       message_id: messageId,
-      message: message.message.replace(slot, content),
+      message: message.message.replace(slot, () => content),
+      ...(message.extra ? { extra: { ...message.extra } } : {}),
     }], { refresh: 'affected' });
   }
 
@@ -615,7 +689,7 @@ export class TavernWorkbenchHost implements HostAdapter, ButterflyHostAdapter {
       && existingRequest.requestId === requestId;
     const nextMessage = selfAdded || matches.length === 0
       ? insertButterflyPanelText(message.message, panel)
-      : message.message.replace(panelPattern, panel);
+      : message.message.replace(panelPattern, () => panel);
     if (
       existingRequest.requestId === requestId
       && nextMessage === message.message
@@ -845,8 +919,8 @@ export function readRuinTasks(stat: Variables): RuinTaskSnapshot[] {
 
 export function isTerminalRuinTaskStatus(statusValue: string): boolean {
   const status = statusValue.replace(/\s+/gu, '');
-  if (!status || /未完成|进行中|执行中|未结算/u.test(status)) return false;
-  return /^(?:已完成|完成|失败|已失败|已取消|取消|放弃|终止|已终止|已结算|可结算)$/u.test(status);
+  if (!status || /未完成|进行中|执行中|未结算|未结束/u.test(status)) return false;
+  return /^(?:已完成|完成|失败|已失败|已取消|取消|放弃|终止|已终止|已结束|结束|已结算|可结算)$/u.test(status);
 }
 
 function firstText(source: Variables, ...paths: string[][]): string {

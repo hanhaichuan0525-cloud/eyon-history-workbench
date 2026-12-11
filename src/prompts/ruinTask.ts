@@ -9,7 +9,7 @@ export interface RuinTaskPromptContext {
   scale: '即时互动' | '短程目标' | '阶段任务';
 }
 
-export function buildRuinTaskPrompt(context: RuinTaskPromptContext): string {
+export function buildRuinTaskPrompt(context: RuinTaskPromptContext, japaneseDraft = false): string {
   return [
     'TASK: 为当前已经进入的墟境拟定一项可执行、可验证的任务。',
     '',
@@ -45,7 +45,7 @@ export function buildRuinTaskPrompt(context: RuinTaskPromptContext): string {
     JSON.stringify({
       schema: 'eyon.ruin-task.v1',
       task: {
-        title: '不含[墟境任务]前缀的简短中文任务名',
+        title: japaneseDraft ? '不含[墟境任务]前缀的简短任务名' : '不含[墟境任务]前缀的简短中文任务名',
         mode: '个人|团队',
         status: '进行中',
         attention: '高|中|低',

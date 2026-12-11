@@ -15,6 +15,7 @@ import {
   type BiographyPassageBlock,
   type BiographyRuleSet,
 } from '../prompts/biography.ts';
+import { extractProtectedProperTerms } from '../prompts/proseDraft.ts';
 import {
   buildActiveEvidenceView,
   requestedEraFromText,
@@ -25,10 +26,11 @@ import {
   type BiographyRepository,
 } from '../storage/biographies.ts';
 import {
+  applyBiographyContinuityPatch,
   BiographyValidationError,
+  inspectBiographyPassageBatch,
   parseAndValidateBiography,
   parseAndValidateBiographyPassage,
-  parseAndValidateBiographyPassageBatch,
   parseAndValidateBiographyPlan,
 } from '../validators/biography.ts';
 import { insertRootTrace } from './messageAssembly.ts';
@@ -74,7 +76,7 @@ import {
 
 export interface BiographyShellAdapter {
   readAssistantMessage(messageId: number): Promise<string>;
-  writeAssistantMessage(messageId: number, content: string): Promise<void>;
+  writeAssistantMessage(messageId: number, content: string, expectedSource: string): Promise<void>;
   refreshAssistantMessage(messageId: number): Promise<void>;
 }
 
@@ -85,6 +87,7 @@ export interface BiographyWorkflowScope {
   };
   triggerMessageId: number;
 }
+
 
 export interface BiographyWorkflowDependencies {
   contextAssembler: BiographyContextAssembler;
@@ -189,12 +192,13 @@ export class BiographyWorkflow {
 
     // Step C：组装 + 整体校验（复用 parseAndValidateBiography 渲染 RootTrace）
     const biography = assembleBiography(plan, passages);
-    const validated = parseAndValidateBiography(JSON.stringify(biography), {
+    const validationContext = {
       requestId,
       directive: command.raw,
       context,
       stagePlan,
-    });
+    };
+    const validated = parseAndValidateBiography(JSON.stringify(biography), validationContext);
 
     await this.assertCurrent(initialScope, options);
     const biographyId = `bio-${requestId}`;
@@ -272,6 +276,37 @@ export class BiographyWorkflow {
     };
   }
 
+  /**
+   * 工作台内直接发起寻根溯源：不拦截聊天楼层、不插入 [RootTrace]，
+   * 生成校验完成后直接以 committed 状态收录至当前聊天的传记书库。
+   */
+  async generateInWorkbench(
+    directive: string,
+    options: BiographyPrepareOptions = {},
+  ): Promise<BiographyRecord> {
+    const trimmed = directive.trim();
+    if (!trimmed) {
+      throw new Error('请输入要寻根溯源的人物、地点或器物');
+    }
+    const rawDirective = trimmed.includes('寻根溯源') ? trimmed : `寻根溯源：${trimmed}`;
+    const preparation = await this.prepare(
+      {
+        type: 'biography.generate',
+        raw: rawDirective,
+        payload: trimmed,
+        source: 'button',
+      },
+      options,
+    );
+    options.assertActive?.();
+    await this.dependencies.repository.markCommitted(preparation.recordKey, -1);
+    const saved = await this.dependencies.repository.get(preparation.recordKey);
+    if (!saved) {
+      throw new Error('传记已生成但未能从资料库读回，请刷新传记书库');
+    }
+    return saved;
+  }
+
   private async plan(
     requestId: string,
     directive: string,
@@ -287,26 +322,31 @@ export class BiographyWorkflow {
       stagePlan,
     };
     const prompt = buildBiographyPlanPrompt(input);
+    const responseSelector = { schema: 'eyon.biography.plan.v1', discriminators: { requestId } };
     assertActive?.();
     const rawResult = await this.dependencies.generator.generate(
       'biography',
       prompt,
-      { progressLabel: '正在规划全篇 · 起源、5–8个阶段与现状' },
+      {
+        responseSelector, progressLabel: '正在规划全篇 · 起源、5–8个阶段与现状',
+      },
     );
     assertActive?.();
     try {
       return parseAndValidateBiographyPlan(rawResult, { requestId, directive, stagePlan, context });
     } catch (error) {
       if (!(error instanceof BiographyValidationError)) throw error;
-      const repairPrompt = buildBiographyPlanRepairPrompt({
+      const repairInput = {
         ...input,
         validationError: summarizeBiographyValidationError(error),
-      });
+      };
       assertActive?.();
       const repairedRaw = await this.dependencies.generator.generate(
         'biography',
-        repairPrompt,
-        { progressLabel: '规划需要修正 · 正在重新排页' },
+        buildBiographyPlanRepairPrompt(repairInput),
+        {
+          responseSelector, progressLabel: '规划需要修正 · 正在重新排页',
+        },
       );
       return parseAndValidateBiographyPlan(repairedRaw, { requestId, directive, stagePlan, context });
     }
@@ -343,13 +383,17 @@ export class BiographyWorkflow {
       ),
     );
     const taskAnchorAttachments = context.evidenceBundle.taskAnchorAttachments ?? [];
-    // 带完整人物锚的传记优先逐段生成。真实环境已证明长证据下批量响应会
-    // 连续截断并再降级，直接逐段可少一次失败调用，同时让每段看到同一证据包。
-    const preferSinglePassages = taskAnchorAttachments.some(attachment =>
-      attachment.purpose === 'direct-character-entry');
 
     const passages = new Map<string, BiographyPassageResponse>();
     const relationProposals: ResolvedContinuityRelationProposal[] = [];
+    let allPlannedEvidence: ContextSource[] = [];
+    const allStagePersonNotes = blocks
+      .flatMap(block => {
+        const group = stageTimeline.find(item => item.stageId === block.passageId);
+        return group
+          ? [{ passageId: group.stageId, assessments: group.assessments }]
+          : [];
+      });
     for (let index = 0; index < blocks.length; index += BIOGRAPHY_CONTRACT.batchSize) {
       const batch = blocks.slice(index, index + BIOGRAPHY_CONTRACT.batchSize);
       const writingProgress = biographyPassageProgressLabel(
@@ -370,6 +414,7 @@ export class BiographyWorkflow {
         )
         : [];
       for (const source of evidence) knownSources.add(source.sourceId);
+      allPlannedEvidence = mergeContextSources(allPlannedEvidence, evidence);
       const stagePersonNotes = batch
         .flatMap(block => {
           const group = stageTimeline.find(item => item.stageId === block.passageId);
@@ -399,293 +444,283 @@ export class BiographyWorkflow {
         currentSceneLocation: context.currentWorld.location,
         currentSceneSnapshot: context.currentSceneSnapshot,
       };
-      const generatedPassages = preferSinglePassages
-        ? await this.expandBatchIndividually(
-          promptInput,
-          knownSources,
-          writingProgress,
-          options.assertActive,
-        )
-        : await this.generateBatchWithRepair(
-          promptInput,
-          knownSources,
-          writingProgress,
-          options.assertActive,
-        );
-      // 每个原始批次只追加一次完整自然语言复核：关键词检测只补充高风险实体与资料，
-      // 不再决定某段是否有资格被审阅。否定范围、代词、部件与替代物交给模型结合
-      // 完整首稿理解，同时避免“每段再生成一次”的请求倍增。
-      // 正文复核只负责自然语言连续性，不再兼任 P4-A2/P4-C 结构化记账。
-      const reconciledPassages: BiographyPassageResponse[] = generatedPassages.map(passage => ({
-        ...passage,
-      }));
-      const reviewNames = new Set<string>();
-      let reviewEvidence = [...evidence];
-      const rollingContinuity = [...passages.values(), ...generatedPassages];
-      const revisionObjectEvidence = collectRevisionObjectEvidence(activeEvidence);
-      const revisionObjectNames = collectRevisionObjectNames(activeEvidence);
-      for (let offset = 0; offset < generatedPassages.length; offset += 1) {
-        const block = batch[offset];
-        const initialPassage = generatedPassages[offset];
-        if (!block || !initialPassage) continue;
-        const actualNames = [...new Set([
-          ...collectResponseEntityNames(initialPassage, plan),
-          ...knownNamesMentionedInPassage(initialPassage, context),
-          ...priorPeopleMentionedInPassage(initialPassage, rollingContinuity),
-        ])];
-        const lateEvidence = this.dependencies.resolveEvidence
-          ? await this.dependencies.resolveEvidence(
-            actualNames,
-            [...block.sourceRefs, ...initialPassage.sourceRefs],
-            context,
-            collectTimeHints([block], plan),
-          )
-          : [];
-        const mergedEvidence = mergeContextSources(evidence, lateEvidence);
-        const borrowedKnownNames = namesBorrowedFromKnownCanon(
+      const generatedPassages = await this.generateBatchWithRepair(
+        promptInput,
+        knownSources,
+        writingProgress,
+        options.assertActive,
+      );
+      for (const passage of generatedPassages) {
+        passages.set(passage.passageId, passage);
+      }
+      await this.assertCurrent(initialScope, options);
+    }
+
+    // 全部批次扩写完成后，统一做至多一次全文自然语言复核与事件裁判，
+    // 避免每个批次都触发独立复核/裁判导致整篇 API 调用次数成倍膨胀。
+    const allGeneratedPassages = blocks
+      .map(block => passages.get(block.passageId))
+      .filter((passage): passage is BiographyPassageResponse => Boolean(passage));
+    const reconciledPassages: BiographyPassageResponse[] = allGeneratedPassages.map(passage => ({
+      ...passage,
+    }));
+    const reviewNames = new Set<string>();
+    let reviewEvidence = [...allPlannedEvidence];
+    const revisionObjectEvidence = collectRevisionObjectEvidence(activeEvidence);
+    const revisionObjectNames = collectRevisionObjectNames(activeEvidence);
+    for (let offset = 0; offset < allGeneratedPassages.length; offset += 1) {
+      const initialPassage = allGeneratedPassages[offset];
+      const block = blocks.find(item => item.passageId === initialPassage?.passageId);
+      if (!block || !initialPassage) continue;
+      const actualNames = [...new Set([
+        ...collectResponseEntityNames(initialPassage, plan),
+        ...knownNamesMentionedInPassage(initialPassage, context),
+        ...priorPeopleMentionedInPassage(initialPassage, allGeneratedPassages),
+      ])];
+      const lateEvidence = this.dependencies.resolveEvidence
+        ? await this.dependencies.resolveEvidence(
           actualNames,
-          plan,
+          [...block.sourceRefs, ...initialPassage.sourceRefs],
           context,
-        );
-        const impossibleNames = impossiblePresenceNames(
-          initialPassage,
-          stagePersonNotes.find(group => group.passageId === block.passageId)?.assessments ?? [],
-        );
-        const ageConflictNames = explicitAgeConflictNames(
-          initialPassage.content,
-          stagePersonNotes.find(group => group.passageId === block.passageId)?.assessments ?? [],
-        );
-        const priorPassages = [...passages.values(), ...generatedPassages.slice(0, offset)];
-        const objectEvidence = [
-          ...revisionObjectEvidence,
-          ...collectPriorPassageObjectEvidence(priorPassages, plan, revisionObjectNames),
-        ];
-        const objectConflictNames = revisionObjectStateConflictNames(
-          initialPassage.content,
-          collectPassageObjectNames(initialPassage, plan, priorPassages, revisionObjectNames),
-          passageTimeWindow(block, plan),
-          objectEvidence,
-        );
-        const highRiskNames = [...new Set([
-          ...borrowedKnownNames,
-          ...impossibleNames,
-          ...ageConflictNames,
-          ...objectConflictNames,
-        ])];
-        for (const source of mergedEvidence) knownSources.add(source.sourceId);
-        reviewEvidence = mergeContextSources(reviewEvidence, mergedEvidence).slice(0, 8);
-        if (highRiskNames.length > 0) {
-          highRiskNames.forEach(name => reviewNames.add(name));
+          collectTimeHints([block], plan),
+        )
+        : [];
+      const mergedEvidence = mergeContextSources(allPlannedEvidence, lateEvidence);
+      const borrowedKnownNames = namesBorrowedFromKnownCanon(
+        actualNames,
+        plan,
+        context,
+      );
+      const impossibleNames = impossiblePresenceNames(
+        initialPassage,
+        allStagePersonNotes.find(group => group.passageId === block.passageId)?.assessments ?? [],
+      );
+      const ageConflictNames = explicitAgeConflictNames(
+        initialPassage.content,
+        allStagePersonNotes.find(group => group.passageId === block.passageId)?.assessments ?? [],
+      );
+      const priorPassages = allGeneratedPassages.slice(0, offset);
+      const objectEvidence = [
+        ...revisionObjectEvidence,
+        ...collectPriorPassageObjectEvidence(priorPassages, plan, revisionObjectNames),
+      ];
+      const objectConflictNames = revisionObjectStateConflictNames(
+        initialPassage.content,
+        collectPassageObjectNames(initialPassage, plan, priorPassages, revisionObjectNames),
+        passageTimeWindow(block, plan),
+        objectEvidence,
+      );
+      const highRiskNames = [...new Set([
+        ...borrowedKnownNames,
+        ...impossibleNames,
+        ...ageConflictNames,
+        ...objectConflictNames,
+      ])];
+      for (const source of mergedEvidence) knownSources.add(source.sourceId);
+      reviewEvidence = mergeContextSources(reviewEvidence, mergedEvidence).slice(0, 8);
+      if (highRiskNames.length > 0) {
+        highRiskNames.forEach(name => reviewNames.add(name));
+      }
+    }
+    let relationViewForAll = context.continuityView;
+    let eventPairCandidatesForAll: ContinuityEventPairCandidate[] = [];
+    try {
+      // 规划时还不知道全文会借用哪些旁支地点/物件。用全部首稿中的实际
+      // 指称重新筛一次同 revision 锚，让「地下出版」写到某间旧书店时，
+      // 复核能看见该店此前已焚毁的记录；失败仍沿用规划时的只读视图。
+      let reviewContinuityView = context.continuityView;
+      const canonView = context.evidenceBundle.canonResolvedView;
+      if (canonView) {
+        try {
+          const refreshed = buildContinuityViewSafely({
+            records: await this.dependencies.repository.list(initialScope.namespace),
+            branchId: canonView.branchId,
+            canonRevision: canonView.resolvedRevision,
+            query: [
+              plan.playerDirective.raw,
+              plan.target.name,
+              ...allGeneratedPassages.flatMap(passage => [
+                ...passage.people,
+                ...passage.factions,
+                ...passage.objects,
+                ...passage.locations,
+                passage.content,
+              ]),
+            ].join('\n'),
+            targetView: canonView,
+            includeCommittedProse: true,
+            branch: await loadCanonBranchSafely(
+              this.dependencies.canonRepository,
+              initialScope.namespace,
+            ),
+          });
+          if (refreshed.anchors.length > 0 || !reviewContinuityView?.anchors.length) {
+            reviewContinuityView = refreshed;
+          }
+        } catch (error) {
+          console.warn('[Eyon History Workbench] draft continuity refresh unavailable; keeping initial view', error);
         }
       }
-      let relationViewForBatch = context.continuityView;
-      let eventPairCandidatesForBatch: ContinuityEventPairCandidate[] = [];
-      try {
-        // 规划时还不知道本批会借用哪些旁支地点/物件。用完整首稿中的实际
-        // 指称重新筛一次同 revision 锚，让「地下出版」写到某间旧书店时，
-        // 复核能看见该店此前已焚毁的记录；失败仍沿用规划时的只读视图。
-        let reviewContinuityView = context.continuityView;
-        const canonView = context.evidenceBundle.canonResolvedView;
-        if (canonView) {
-          try {
-            const refreshed = buildContinuityViewSafely({
-              records: await this.dependencies.repository.list(initialScope.namespace),
-              branchId: canonView.branchId,
-              canonRevision: canonView.resolvedRevision,
-              query: [
-                plan.playerDirective.raw,
-                plan.target.name,
-                ...generatedPassages.flatMap(passage => [
-                  ...passage.people,
-                  ...passage.factions,
-                  ...passage.objects,
-                  ...passage.locations,
-                  passage.content,
-                ]),
-              ].join('\n'),
-              targetView: canonView,
-              includeCommittedProse: true,
-              branch: await loadCanonBranchSafely(
-                this.dependencies.canonRepository,
-                initialScope.namespace,
-              ),
-            });
-            if (refreshed.anchors.length > 0 || !reviewContinuityView?.anchors.length) {
-              reviewContinuityView = refreshed;
-            }
-          } catch (error) {
-            console.warn('[Eyon History Workbench] draft continuity refresh unavailable; keeping initial view', error);
-          }
-        }
-        relationViewForBatch = reviewContinuityView;
-        eventPairCandidatesForBatch = recallContinuityEventPairCandidates({
-          currentEvents: generatedPassages
-            .filter(passage => passage.eventUsage === 'occurs')
-            .map(passage => ({
-              producerUnitRef: passage.passageId,
-              currentEventRef: passage.eventId,
-              participants: [...passage.people, ...passage.factions],
-              locations: passage.locations,
-              objects: passage.objects,
-            })),
-          continuityView: reviewContinuityView,
-        });
+      relationViewForAll = reviewContinuityView;
+      eventPairCandidatesForAll = recallContinuityEventPairCandidates({
+        currentEvents: allGeneratedPassages
+          .filter(passage => passage.eventUsage === 'occurs')
+          .map(passage => ({
+            producerUnitRef: passage.passageId,
+            currentEventRef: passage.eventId,
+            participants: [...passage.people, ...passage.factions],
+            locations: passage.locations,
+            objects: passage.objects,
+          })),
+        continuityView: reviewContinuityView,
+      });
+      const needsSemanticReview = reviewNames.size > 0
+        || (reviewContinuityView?.anchors.length ?? 0) > 0
+        || revisionObjectEvidence.length > 0;
+      if (needsSemanticReview && allGeneratedPassages.length > 0) {
+        const allPlannedNames = collectPassageNames(blocks, plan);
         const reviewInput = {
-            ...promptInput,
-            continuityView: reviewContinuityView,
-            evidence: reviewEvidence,
-            continuityPassages: [...passages.values()],
-            continuityNames: [...new Set([
-              ...initialContinuityNames,
-              ...reviewNames,
-              ...collectPersistentContinuityNames(generatedPassages),
-            ])],
-            entityReview: [...reviewNames],
-            draftPassages: generatedPassages,
-          };
-        let reviewed = await this.reviewBatchOnce(
+          requestId,
+          plan,
+          passages: blocks,
+          rules: this.dependencies.rules,
+          evidence: reviewEvidence,
+          personCanonViews: context.evidenceBundle.personCanonViews,
+          activeEvidence,
+          taskAnchorAttachments,
+          stagePersonNotes: allStagePersonNotes,
+          personTimeline: context.evidenceBundle.personTimeline,
+          continuityPassages: [],
+          continuityNames: [...new Set([
+            ...allPlannedNames,
+            ...reviewNames,
+            ...collectPersistentContinuityNames(allGeneratedPassages),
+          ])],
+          continuityView: reviewContinuityView,
+          currentSceneLocation: context.currentWorld.location,
+          currentSceneSnapshot: context.currentSceneSnapshot,
+          entityReview: [...reviewNames],
+          draftPassages: allGeneratedPassages,
+        };
+        const review = await this.reviewBatchOnce(
           reviewInput,
           knownSources,
-          biographyPassageProgressLabel(plan, blocks, index, batch.length, 'review'),
+          biographyPassageProgressLabel(plan, blocks, 0, blocks.length, 'review'),
           options.assertActive,
         );
-        // 若相关旧作品的原文已送入复核，但本批仍有段落逐字未变，再给模型
-        // 一次聚焦比较机会。只重写本批，失败保留首轮结果；不靠词段判错或截断。
-        if (reviewContinuityView?.anchors.some(anchor => anchor.finalProseExcerpt)
-          && reviewed.some(passage => generatedPassages.some(draft =>
-            draft.passageId === passage.passageId && draft.content === passage.content))) {
-          try {
-            const focused = await this.reviewBatchOnce(
-              {
-                ...reviewInput,
-                draftPassages: reviewed,
-                focusedContinuityReview: true,
-              },
-              knownSources,
-              biographyPassageProgressLabel(plan, blocks, index, batch.length, 'focused'),
-              options.assertActive,
-            );
-            if (focused.some(passage => reviewed.some(previous =>
-              previous.passageId === passage.passageId && previous.content !== passage.content))) {
-              reviewed = focused;
-            }
-          } catch (error) {
-            if (isBiographyLifecycleError(error)) throw error;
-            console.warn('[Eyon History Workbench] focused continuity review unavailable; keeping first review', error);
-          }
-        }
+        const reviewed = review.passages;
         const reviewedById = new Map(reviewed.map(passage => [passage.passageId, passage]));
         for (let offset = 0; offset < reconciledPassages.length; offset += 1) {
           const replacement = reviewedById.get(reconciledPassages[offset]?.passageId ?? '');
           if (replacement) reconciledPassages[offset] = replacement;
         }
-      } catch (error) {
-        if (isBiographyLifecycleError(error)) throw error;
-        // 全文复核是可选质量增强；失败时保留已通过结构校验的首稿，不截断整篇。
-        console.warn(
-          '[Eyon History Workbench] optional biography full-passage review failed; keeping validated first drafts',
-          error,
+      }
+    } catch (error) {
+      if (isBiographyLifecycleError(error)) throw error;
+      // 全文复核是可选质量增强；失败时保留已通过结构校验的首稿，不截断整篇。
+      console.warn(
+        '[Eyon History Workbench] optional biography full-passage review failed; keeping validated first drafts',
+        error,
+      );
+    }
+    // 精确岁数可以按人物时间轴安全地删去；物品连续性涉及部件、功能、代词、
+    // 替代品与产出物，不能用逐字规则重写。物品复核失败时保留可用首稿，绝不
+    // 插入“原件已于某年毁坏”式技术句，也不把语义瑕疵升级成整篇报错。
+    for (let offset = 0; offset < reconciledPassages.length; offset += 1) {
+      const passage = reconciledPassages[offset];
+      const block = blocks.find(item => item.passageId === passage?.passageId);
+      if (!passage || !block) continue;
+      const assessments = allStagePersonNotes.find(group =>
+        group.passageId === block.passageId)?.assessments ?? [];
+      const ageReviewed = softenExplicitAgeConflicts(passage.content, assessments);
+      if (ageReviewed.content !== passage.content) {
+        // 最终正文在复核后又被确定性改写时，直接以改写后的正文作为后续裁判输入。
+        reconciledPassages[offset] = {
+          ...passage,
+          content: ageReviewed.content,
+        };
+      }
+    }
+    const eventPairById = new Map(eventPairCandidatesForAll.map(pair => [pair.pairId, pair]));
+    const reviewedEventPairs = new Map<string, {
+      verdict: 'sameEvent' | 'differentEvent' | 'uncertain';
+      dimension?: ResolvedContinuityRelationProposal['dimension'];
+      unitId: string;
+    }>();
+    if (eventPairCandidatesForAll.length > 0 && relationViewForAll) {
+      try {
+        options.assertActive?.();
+        const rawVerdicts = await this.dependencies.generator.generate(
+          'biography',
+          buildBiographyContinuityJudgePrompt({
+            requestId,
+            passages: reconciledPassages,
+            eventPairs: eventPairCandidatesForAll,
+            continuityView: relationViewForAll,
+          }),
+          {
+            progressLabel: biographyPassageProgressLabel(
+              plan,
+              blocks,
+              0,
+              blocks.length,
+              'judge',
+            ),
+          },
         );
-      }
-      // 精确岁数可以按人物时间轴安全地删去；物品连续性涉及部件、功能、代词、
-      // 替代品与产出物，不能用逐字规则重写。物品复核失败时保留可用首稿，绝不
-      // 插入“原件已于某年毁坏”式技术句，也不把语义瑕疵升级成整篇报错。
-      for (let offset = 0; offset < reconciledPassages.length; offset += 1) {
-        const passage = reconciledPassages[offset];
-        const block = batch.find(item => item.passageId === passage?.passageId);
-        if (!passage || !block) continue;
-        const assessments = stagePersonNotes.find(group =>
-          group.passageId === block.passageId)?.assessments ?? [];
-        const ageReviewed = softenExplicitAgeConflicts(passage.content, assessments);
-        if (ageReviewed.content !== passage.content) {
-          // 最终正文在复核后又被确定性改写时，直接以改写后的正文作为后续裁判输入。
-          reconciledPassages[offset] = {
-            ...passage,
-            content: ageReviewed.content,
-          };
-        }
-      }
-      const eventPairById = new Map(eventPairCandidatesForBatch.map(pair => [pair.pairId, pair]));
-      const reviewedEventPairs = new Map<string, {
-        verdict: 'sameEvent' | 'differentEvent' | 'uncertain';
-        dimension?: ResolvedContinuityRelationProposal['dimension'];
-        unitId: string;
-      }>();
-      if (eventPairCandidatesForBatch.length > 0 && relationViewForBatch) {
-        try {
-          options.assertActive?.();
-          const rawVerdicts = await this.dependencies.generator.generate(
-            'biography',
-            buildBiographyContinuityJudgePrompt({
-              requestId,
-              passages: reconciledPassages,
-              eventPairs: eventPairCandidatesForBatch,
-              continuityView: relationViewForBatch,
-            }),
-            {
-              progressLabel: biographyPassageProgressLabel(
-                plan,
-                blocks,
-                index,
-                batch.length,
-                'judge',
-              ),
-            },
-          );
-          options.assertActive?.();
-          for (const verdict of parseContinuityEventJudgeText(
-            rawVerdicts,
-            eventPairCandidatesForBatch,
-          )) {
-            const pair = eventPairById.get(verdict.pairId);
-            if (!pair) continue;
-            if (!reviewedEventPairs.has(pair.pairId)) {
-              reviewedEventPairs.set(pair.pairId, {
-                verdict: verdict.verdict,
-                dimension: verdict.dimension,
-                unitId: pair.producerUnitRef,
-              });
-            }
-            if (verdict.verdict !== 'sameEvent' || !verdict.dimension) continue;
-            relationProposals.push({
-              kind: 'auto',
-              currentEventRef: pair.currentEventRef,
-              otherHandle: pair.otherHandle,
+        options.assertActive?.();
+        for (const verdict of parseContinuityEventJudgeText(
+          rawVerdicts,
+          eventPairCandidatesForAll,
+        )) {
+          const pair = eventPairById.get(verdict.pairId);
+          if (!pair) continue;
+          if (!reviewedEventPairs.has(pair.pairId)) {
+            reviewedEventPairs.set(pair.pairId, {
+              verdict: verdict.verdict,
               dimension: verdict.dimension,
-              note: verdict.note,
-              producerUnitRef: pair.producerUnitRef,
-              otherAnchorId: pair.otherAnchorId,
+              unitId: pair.producerUnitRef,
             });
           }
-        } catch (error) {
-          if (isBiographyLifecycleError(error)) throw error;
-          console.warn('[Eyon History Workbench] continuity event judge unavailable; keeping biography without relations', error);
+          if (verdict.verdict !== 'sameEvent' || !verdict.dimension) continue;
+          relationProposals.push({
+            kind: 'auto',
+            currentEventRef: pair.currentEventRef,
+            otherHandle: pair.otherHandle,
+            dimension: verdict.dimension,
+            note: verdict.note,
+            producerUnitRef: pair.producerUnitRef,
+            otherAnchorId: pair.otherAnchorId,
+          });
         }
+      } catch (error) {
+        if (isBiographyLifecycleError(error)) throw error;
+        console.warn('[Eyon History Workbench] continuity event judge unavailable; keeping biography without relations', error);
       }
-      for (const passage of reconciledPassages) {
-        passages.set(passage.passageId, passage);
-      }
-      for (const pair of eventPairCandidatesForBatch) {
-        const review = reviewedEventPairs.get(pair.pairId);
-        const accepted = review?.verdict === 'sameEvent' && Boolean(review.dimension);
-        recordContinuityRelationDiagnostic({
-          code: accepted
-            ? 'event-pair-review-accepted'
-            : review
-              ? 'event-pair-review-rejected'
-              : 'event-pair-review-missing',
-          artifactId: `bio-${requestId}`,
-          unitId: pair.producerUnitRef,
-          message: accepted
-            ? `${pair.pairId} was accepted as the same event (${review.dimension})`
-            : review
-              ? `${pair.pairId} was reviewed as ${review.verdict}${review.verdict === 'sameEvent' ? ' without a usable difference dimension' : ''}`
-              : `${pair.pairId} was delivered to semantic review but returned no usable verdict`,
-          createdAt: this.dependencies.now(),
-        });
-      }
-      await this.assertCurrent(initialScope, options);
     }
+    for (const passage of reconciledPassages) {
+      passages.set(passage.passageId, passage);
+    }
+    for (const pair of eventPairCandidatesForAll) {
+      const review = reviewedEventPairs.get(pair.pairId);
+      const accepted = review?.verdict === 'sameEvent' && Boolean(review.dimension);
+      recordContinuityRelationDiagnostic({
+        code: accepted
+          ? 'event-pair-review-accepted'
+          : review
+            ? 'event-pair-review-rejected'
+            : 'event-pair-review-missing',
+        artifactId: `bio-${requestId}`,
+        unitId: pair.producerUnitRef,
+        message: accepted
+          ? `${pair.pairId} was accepted as the same event (${review.dimension})`
+          : review
+            ? `${pair.pairId} was reviewed as ${review.verdict}${review.verdict === 'sameEvent' ? ' without a usable difference dimension' : ''}`
+            : `${pair.pairId} was delivered to semantic review but returned no usable verdict`,
+        createdAt: this.dependencies.now(),
+      });
+    }
+    await this.assertCurrent(initialScope, options);
     return { passages, relationProposals };
   }
 
@@ -719,10 +754,124 @@ export class BiographyWorkflow {
       const raw = await this.dependencies.generator.generate(
         'biography',
         prompt,
-        { progressLabel },
+        {
+          progressLabel, prosePaths: ['passages.*.content'], proseGroup: input.requestId, proseSingleBatch: true,
+          proseProtectedTerms: extractProtectedProperTerms({
+            sources: input.evidence ?? [],
+            names: [
+              input.plan.target.name,
+              ...(input.plan.target.aliases ?? []),
+              ...(input.plan.indexes?.people ?? []),
+              ...(input.plan.indexes?.factions ?? []),
+              ...(input.plan.indexes?.objects ?? []).filter(name => name.trim().length >= 3),
+              ...(input.plan.stages ?? []).flatMap(stage => stage.introduced ?? []),
+            ],
+            locations: [
+              input.currentSceneLocation,
+              ...(input.plan.indexes?.locations ?? []),
+            ],
+          }),
+          responseSelector: { schema: 'eyon.biography.passage.batch.v1', discriminators: { requestId: input.requestId } },
+          buildJapanesePrompt: () => buildBiographyPassageBatchPrompt(input, true),
+        },
       );
       assertActive?.();
-      return parseAndValidateBiographyPassageBatch(raw, expected);
+      const inspected = inspectBiographyPassageBatch(raw, expected);
+      if (inspected.every(item => item.ok)) {
+        return inspected.map(item => item.passage);
+      }
+      // 批结构本身合法、仅个别段落校验未过时：保留已通过校验的段落，
+      // 只对失败的那几段做单块定向修订，避免整批连坐作废重跑逐段起稿与翻译。
+      const allBlocks = buildPassageBlocks(input.plan);
+      const continuityPassages = [...(input.continuityPassages ?? [])];
+      const result: BiographyPassageResponse[] = [];
+      for (let idx = 0; idx < inspected.length; idx += 1) {
+        const item = inspected[idx];
+        const block = input.passages[idx];
+        if (!item || !block) continue;
+        if (item.ok) {
+          result.push(item.passage);
+          continuityPassages.push(item.passage);
+          continue;
+        }
+        console.warn('[Eyon History Workbench] biography batch passage failed validation; repairing single passage only', {
+          passageId: block.passageId,
+          code: item.error.code,
+          message: item.error.message,
+        });
+        const singleInput = {
+          requestId: input.requestId,
+          plan: input.plan,
+          passage: block,
+          rules: input.rules,
+          evidence: input.evidence,
+          personCanonViews: input.personCanonViews,
+          activeEvidence: input.activeEvidence,
+          taskAnchorAttachments: input.taskAnchorAttachments,
+          stagePersonNotes: input.stagePersonNotes,
+          continuityPassages,
+          continuityNames: [...new Set([
+            ...collectPassageNames([block], input.plan),
+            ...collectPersistentContinuityNames(continuityPassages),
+          ])],
+          continuityView: input.continuityView,
+          currentSceneLocation: input.currentSceneLocation,
+          currentSceneSnapshot: input.currentSceneSnapshot,
+          entityReview: input.entityReview,
+        };
+        const singleExpected = {
+          requestId: input.requestId,
+          passageId: block.passageId,
+          kind: block.kind,
+          eventId: block.eventAssignment.eventId,
+          eventUsage: block.eventAssignment.usage,
+          knownSources,
+          citationRegistry: expected.citationRegistry,
+          directive: expected.directive,
+          targetName: expected.targetName,
+          currentSceneLocation: expected.currentSceneLocation,
+        };
+        const singleProgress = biographyPassageProgressLabel(
+          input.plan,
+          allBlocks,
+          Math.max(0, allBlocks.findIndex(candidate => candidate.passageId === block.passageId)),
+          1,
+          'writing',
+        );
+        let repaired: BiographyPassageResponse;
+        try {
+          const repairPrompt = buildBiographyPassageRepairPrompt({
+            ...singleInput,
+            validationError: summarizeBiographyValidationError(item.error),
+            extraGuidance: item.error.code === 'PASSAGE_CONTENT_TOO_SHORT'
+              ? '本次是正文太短：请把本段重写成至少 330 个字符（去除空白后的字符总数，含标点）。直接写一份更充实的完整段落，不要只补几个字。'
+              : undefined,
+          });
+          assertActive?.();
+          const repairedRaw = await this.dependencies.generator.generate('biography', repairPrompt, {
+            responseSelector: {
+              schema: 'eyon.biography.passage.v1',
+              discriminators: { requestId: input.requestId, passageId: block.passageId },
+            },
+            progressLabel: `${singleProgress || '当前正文'} · 正在修订本段`,
+          });
+          repaired = parseAndValidateBiographyPassage(repairedRaw, singleExpected);
+        } catch (repairError) {
+          const repairTruncated = repairError instanceof Error
+            && /(?:API response was truncated|incomplete JSON object|finish_reason=(?:length|max_tokens))/iu
+              .test(repairError.message);
+          if (!(repairError instanceof BiographyValidationError) && !repairTruncated) throw repairError;
+          repaired = await this.generatePassageWithRepair(
+            singleInput,
+            knownSources,
+            singleProgress,
+            assertActive,
+          );
+        }
+        result.push(repaired);
+        continuityPassages.push(repaired);
+      }
+      return result;
     } catch (error) {
       // 整批失败：降级为逐块独立生成（块间无需承接，各自成篇）。
       // 降级条件不限于校验错误：截断类错误（max_tokens 顶格无法翻倍、
@@ -733,28 +882,66 @@ export class BiographyWorkflow {
       if (!(error instanceof BiographyValidationError) && !truncated) {
         throw error;
       }
+      if (input.passages.length > 5) {
+        const mid = Math.ceil(input.passages.length / 2);
+        console.warn(
+          '[Eyon History Workbench] biography batch failed; splitting batch in half before per-passage fallback',
+          {
+            total: input.passages.length,
+            firstHalf: mid,
+            error: error instanceof BiographyValidationError ? { code: error.code, message: error.message } : error,
+          },
+        );
+        const combined: BiographyPassageResponse[] = [];
+        const continuityPassages = [...(input.continuityPassages ?? [])];
+        const continuityNames = new Set(input.continuityNames ?? []);
+        for (const half of [input.passages.slice(0, mid), input.passages.slice(mid)]) {
+          const halfIds = new Set(half.map(block => block.passageId));
+          const halfPassages = await this.generateBatchWithRepair(
+            {
+              ...input,
+              passages: half,
+              ...(input.stagePersonNotes
+                ? { stagePersonNotes: input.stagePersonNotes.filter(note => halfIds.has(note.passageId)) }
+                : {}),
+              continuityPassages: [...continuityPassages],
+              continuityNames: [...continuityNames],
+            },
+            knownSources,
+            progressLabel,
+            assertActive,
+          );
+          combined.push(...halfPassages);
+          continuityPassages.push(...halfPassages);
+          for (const name of collectPersistentContinuityNames(halfPassages)) {
+            continuityNames.add(name);
+          }
+        }
+        return combined;
+      }
+      console.warn(
+        '[Eyon History Workbench] biography batch failed; falling back to per-passage generation',
+        error instanceof BiographyValidationError ? { code: error.code, message: error.message } : error,
+      );
       return this.expandBatchIndividually(input, knownSources, progressLabel, assertActive);
     }
   }
 
   private async reviewBatchOnce(
-    input: Parameters<typeof buildBiographyPassageBatchPrompt>[0],
+    input: Parameters<typeof buildBiographyPassageBatchPrompt>[0] & { draftPassages: BiographyPassageResponse[] },
     knownSources: Set<string>,
     progressLabel: string,
     assertActive?: () => void,
-  ): Promise<BiographyPassageResponse[]> {
+  ) {
     const prompt = buildBiographyPassageBatchPrompt(input);
     assertActive?.();
-    const raw = await this.dependencies.generator.generate('biography', prompt, { progressLabel });
+    const raw = await this.dependencies.generator.generate('biography', prompt, {
+      progressLabel,
+      responseSelector: { schema: 'eyon.biography.continuity-patch.v1', discriminators: { requestId: input.requestId } },
+    });
     assertActive?.();
-    return parseAndValidateBiographyPassageBatch(raw, {
+    return applyBiographyContinuityPatch(raw, input.draftPassages, {
       requestId: input.requestId,
-      passages: input.passages.map(block => ({
-        passageId: block.passageId,
-        kind: block.kind,
-        eventId: block.eventAssignment.eventId,
-        eventUsage: block.eventAssignment.usage,
-      })),
       knownSources,
       citationRegistry: input.activeEvidence?.citationRegistry
         ? extendTaskCitationRegistry(input.activeEvidence.citationRegistry, [...knownSources])
@@ -820,11 +1007,36 @@ export class BiographyWorkflow {
     assertActive?: () => void,
   ): Promise<BiographyPassageResponse> {
     const prompt = buildBiographyPassagePrompt(input);
+    const prose = {
+      prosePaths: ['content'], proseGroup: input.requestId,
+      proseProtectedTerms: extractProtectedProperTerms({
+        sources: input.evidence ?? [],
+        names: [
+          input.plan.target.name,
+          ...(input.plan.target.aliases ?? []),
+          ...(input.plan.indexes?.people ?? []),
+          ...(input.plan.indexes?.factions ?? []),
+          ...(input.plan.indexes?.objects ?? []).filter(name => name.trim().length >= 3),
+          ...(input.plan.stages ?? []).flatMap(stage => stage.introduced ?? []),
+        ],
+        locations: [
+          input.currentSceneLocation,
+          ...(input.plan.indexes?.locations ?? []),
+        ],
+      }),
+      responseSelector: {
+        schema: 'eyon.biography.passage.v1',
+        discriminators: { requestId: input.requestId, passageId: input.passage.passageId },
+      },
+    };
     assertActive?.();
     const raw = await this.dependencies.generator.generate(
       'biography',
       prompt,
-      { progressLabel },
+      {
+        ...prose, progressLabel,
+        buildJapanesePrompt: () => buildBiographyPassagePrompt(input, true),
+      },
     );
     assertActive?.();
       const expected = {
@@ -845,16 +1057,18 @@ export class BiographyWorkflow {
       return parseAndValidateBiographyPassage(raw, expected);
     } catch (error) {
       if (!(error instanceof BiographyValidationError)) throw error;
-      const repairPrompt = buildBiographyPassageRepairPrompt({
+      const repairInput = {
         ...input,
         validationError: summarizeBiographyValidationError(error),
         // 正文太短的定向补救：让模型直接重写长版，而不是“只补几个字”。
         extraGuidance: error.code === 'PASSAGE_CONTENT_TOO_SHORT'
           ? '本次是正文太短：请把本段重写成至少 330 个字符（去除空白后的字符总数，含标点）。直接写一份更充实的完整段落，不要只补几个字。'
           : undefined,
-      });
+      };
+      const repairPrompt = buildBiographyPassageRepairPrompt(repairInput);
       assertActive?.();
       const repairedRaw = await this.dependencies.generator.generate('biography', repairPrompt, {
+        responseSelector: prose.responseSelector,
         progressLabel: `${progressLabel || '当前正文'} · 正在修订本段`,
       });
       return parseAndValidateBiographyPassage(repairedRaw, expected);
@@ -889,6 +1103,7 @@ export class BiographyWorkflow {
     await this.dependencies.shell.writeAssistantMessage(
       assistantMessageId,
       assembled.content,
+      message,
     );
     assertActive?.();
     await this.dependencies.shell.refreshAssistantMessage(assistantMessageId);
@@ -1206,6 +1421,7 @@ export function assembleBiography(
     },
     summary: plan.summary,
     indexes: plan.indexes,
+    ...(plan.explorationClues?.length ? { explorationClues: plan.explorationClues } : {}),
     // 占位，parseAndValidateBiography 会按结构化数据确定性重渲染
     rootTrace: '[RootTrace]\n[/RootTrace]',
     qualityChecks: {

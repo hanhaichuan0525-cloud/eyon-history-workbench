@@ -101,9 +101,10 @@ test('无关话题不凭归档权威保底触发传记', () => {
   assert.equal(snapshot([biography()], '今天去市场买苹果。').continuity.passageCount, 0);
 });
 
-test('传记明确事件题名和正文双词可召回，不要求点名主体', () => {
+test('传记明确事件题名可召回，不要求点名主体，普通泛词不误触发', () => {
   const bio = biography();
   assert.equal(snapshot([bio], '八岁生日的姐姐遇害事件').continuity.passageCount, 1);
+  // 独特物件名同样可召回，泛词本身仍不单独触发。
   assert.equal(snapshot([bio], '姐姐遇害 台灯永久保存').continuity.passageCount, 1);
 });
 
@@ -127,11 +128,12 @@ test('NFKC、大小写与空格差异不妨碍明确别名命中', () => {
   assert.ok(snapshot([bio], 'ＡＬＩＣＥ 的历史').injectedText.includes('台灯永久保存'));
 });
 
-test('通用词单独不召回，通用词加独立事件线索可召回', () => {
+test('通用亲属词不单独召回，明确事件题名或专名可精准召回', () => {
   const index = new ArchiveMemoryIndex();
-  index.sync('A', [{ key: 'one', title: '旧城事件', content: '姐姐遇害后留下台灯。', keywords: ['姐姐'] }]);
+  index.sync('A', [{ key: 'one', title: '旧城事件', content: '姐姐遇害后留下台灯。', keywords: ['姐姐', '旧城事件'] }]);
   assert.equal(index.score('one', '姐姐').score, 0);
-  assert.ok(index.score('one', '姐姐遇害').score > 0);
+  assert.equal(index.score('one', '姐姐遇害').score, 0);
+  assert.ok(index.score('one', '旧城事件').score > 0);
 });
 
 test('同一章节原文更新、删除、切作用域均更新派生索引', () => {
@@ -222,11 +224,11 @@ test('冲突关系缺失另一边原文时整组跳过，不把单边写成定�
   assert.ok(memory.warnings.some(item => item.includes('无法完整投递')));
 });
 
-test('传记数量预算不能切开四方冲突簇，三个完整章节仍可一起投递', () => {
+test('取消条数上限后四方冲突簇整体完整投递，不切开也不截断', () => {
   const records = ['甲', '乙', '丙', '丁'].map(name => biography(`档案${name}`));
   for (let i = 1; i < records.length; i++) relate(records[i - 1]!, records[i]!);
   const query = '八岁生日的姐姐遇害事件';
-  assert.equal(buildBiographyArchiveMemory({ records, branch: branch(), query }).passageCount, 0);
+  assert.equal(buildBiographyArchiveMemory({ records, branch: branch(), query }).passageCount, 4);
   records[2]!.continuityRelations = [];
   assert.equal(buildBiographyArchiveMemory({ records: records.slice(0, 3), branch: branch(), query }).passageCount, 3);
 });
@@ -261,6 +263,8 @@ test('一千楼之后当前关键词仍召回很早的传记和蝴蝶，不依�
   });
   await channel.refresh({ records: [old, butterfly('新事件A', 2), butterfly('新事件B', 3)], biographies: [bio],
     branch: branch(), currentInput: '八岁生日的姐姐遇害事件', trigger: 'before-generation', now: 1 });
+  // 较早的蝴蝶不仅留在蓝灯常驻总览中，命中标题/关键词时也应绿灯全文注入。
+  assert.ok(writes[0]!.includes('【蓝灯常驻·全部有效历史变动总览】'));
   assert.ok(writes[0]!.includes(old.result.effect.ruinActionRecord));
   assert.ok(writes[0]!.includes(bio.biography.stages[0]!.content));
 });

@@ -2,6 +2,7 @@ import type {
   RuntimeWorldbookCorpus,
   RuntimeWorldbookSource,
 } from '../retrieval/contracts.ts';
+import type { JsonSchemaObject } from './toolSchemas.ts';
 
 export type RuntimeRole = 'system' | 'assistant' | 'user';
 
@@ -112,10 +113,26 @@ export interface TavernRuntime {
   }): Promise<string>;
   generateCustomRaw?(config: {
     messages: RuntimePrompt[];
+    /** 只读档案布局；给了就按 archive → tools → plain 阶梯降级。 */
+    archiveMessages?: Array<{
+      role: 'system' | 'user' | 'assistant' | 'tool';
+      content: string | null;
+      tool_calls?: Array<{
+        id: string;
+        type: 'function';
+        function: { name: string; arguments: string };
+      }>;
+      tool_call_id?: string;
+      name?: string;
+    }>;
     custom_api: RuntimeCustomApi;
     signal?: AbortSignal;
     timeoutMs?: number;
+    stream?: boolean;
     deepseekStructured?: boolean;
+    toolCallStructured?: boolean;
+    /** 按模块契约生成的输出工具 document 参数 Schema；网关不兼容时自动降级到通用对象 Schema。 */
+    toolDocumentSchema?: JsonSchemaObject;
   }): Promise<unknown>;
 }
 
@@ -128,6 +145,7 @@ export interface RuntimeContextSourceProvider {
   getGenealogySources(): Promise<Array<{ sourceId: string; title: string; content: string }>>;
   getBiographySources(): Promise<Array<{ sourceId: string; title: string; content: string }>>;
   getButterflySources(): Promise<Array<{ sourceId: string; title: string; content: string }>>;
+  getShixiangSources?(): Promise<Array<{ sourceId: string; title: string; content: string; keywords?: string[] }>>;
 }
 
 /** 兼容仅实现旧来源数组的测试/第三方适配器；真实 Tavern 适配器总是返回 complete=true。 */

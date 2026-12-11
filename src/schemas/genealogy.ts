@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ExplorationClueSchema } from './biography.ts';
 
 z.config({ jitless: true });
 
@@ -139,6 +140,7 @@ export const GenealogyResultSchema = z.strictObject({
     onlyMvuNodesCanInjectToRuin: z.boolean().optional().default(false),
     noConflictNarrative: z.boolean(),
   }),
+  explorationClues: z.array(ExplorationClueSchema).max(3).optional(),
 });
 
 export const GenealogyErrorSchema = z.strictObject({

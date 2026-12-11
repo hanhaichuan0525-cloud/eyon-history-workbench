@@ -6,13 +6,17 @@ import type {
   PendingSettlement,
 } from '../storage/butterflies.ts';
 import type { GenealogyRecord } from '../storage/genealogies.ts';
-import type { RuinSelectedCharacter } from '../storage/ruinReferences.ts';
+import type {
+  MemoryLampMode,
+  RuinSelectedCharacter,
+  WorldSettingGenealogyRef,
+  WorldSettingGenealogyTreeRef,
+} from '../storage/ruinReferences.ts';
 import type { RuinCandidateRecord } from '../storage/ruins.ts';
 import type { WorkbenchSettings } from './workbenchSettings.ts';
 
 export interface WorkbenchDataCollection {
   alchemyCollections?: import('../alchemy/contracts.ts').AlchemyCollection[];
-  alchemyArtifacts?: import('../alchemy/contracts.ts').AlchemyArtifact[];
   biographies: BiographyRecord[];
   genealogies: GenealogyRecord[];
   ruins: RuinCandidateRecord[];
@@ -20,6 +24,15 @@ export interface WorkbenchDataCollection {
   pendingButterflies: PendingSettlement[];
   canonMemoryTombstones: CanonMemoryTombstone[];
   ruinReferences: RuinSelectedCharacter[];
+  worldSettingShixiangIds?: string[];
+  worldSettingBiographyIds?: string[];
+  worldSettingGenealogyNodes?: WorldSettingGenealogyRef[];
+  worldSettingGenealogyTrees?: WorldSettingGenealogyTreeRef[];
+  mutedShixiangIds?: string[];
+  mutedBiographyIds?: string[];
+  mutedButterflyRunIds?: string[];
+  memoryKeywordOverrides?: Record<string, string[]>;
+  memoryLampModes?: Record<string, MemoryLampMode>;
 }
 
 export interface WorkbenchDataInspection {
@@ -34,7 +47,6 @@ export interface WorkbenchDataInspection {
     canonMemoryTombstones: number;
     ruinReferences: number;
     alchemyCollections?: number;
-    alchemyArtifacts?: number;
   };
   issues: string[];
   healthy: boolean;
@@ -57,7 +69,6 @@ export function inspectWorkbenchData(
   const issues: string[] = [];
   const expectedNamespace = namespaceKey(namespace);
   inspectNamespacedRecords('因果材料', data.alchemyCollections ?? [], expectedNamespace, issues);
-  inspectNamespacedRecords('炼金卷宗', data.alchemyArtifacts ?? [], expectedNamespace, issues);
 
   inspectNamespacedRecords('传记', data.biographies, expectedNamespace, issues);
   inspectNamespacedRecords('宗族谱系', data.genealogies, expectedNamespace, issues);
@@ -108,7 +119,6 @@ export function inspectWorkbenchData(
       canonMemoryTombstones: data.canonMemoryTombstones.length,
       ruinReferences: data.ruinReferences.length,
       ...(data.alchemyCollections ? { alchemyCollections: data.alchemyCollections.length } : {}),
-      ...(data.alchemyArtifacts ? { alchemyArtifacts: data.alchemyArtifacts.length } : {}),
     },
     issues,
     healthy: issues.length === 0,

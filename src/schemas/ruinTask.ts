@@ -4,11 +4,11 @@ z.config({ jitless: true });
 import { parseSingleJsonObject } from '../core/json.ts';
 
 export const RUIN_TASK_FP = {
-  D: 100,
-  C: 300,
-  B: 900,
-  A: 2200,
-  S: 5000,
+  D: 200,
+  C: 500,
+  B: 1500,
+  A: 3500,
+  S: 10000,
 } as const;
 
 export const RuinTaskInterpretationSchema = z.enum([

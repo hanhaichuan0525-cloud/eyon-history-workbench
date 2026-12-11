@@ -26,6 +26,13 @@ test('配置保存不接受空地址；保存、重读与下一次生成使用�
   assert.deepEqual(await store.get('butterfly'), store.read().generation.butterfly);
   assert.equal(requireCustomApiBaseUrl((await store.get('butterfly')).apiurl, '蝴蝶效应结算'), valid.apiurl);
   assert.equal(store.read().generation.biography.apiurl, '', '未配置模块仍可读取，不自动继承');
+  assert.equal(store.read().generation.translation, undefined, '旧设置在运行时回退，未写入额外凭据');
+  const translator = { ...valid, apiurl: 'https://translation.example/v1', model: 'fixture-translator' };
+  store.setGeneration('translation', translator);
+  assert.deepEqual(await store.get('translation'), translator);
+  assert.deepEqual(await store.get('ruin'), valid, '翻译模型单独保存');
+  store.applyGenerationToAll(valid);
+  assert.deepEqual(await store.get('translation'), valid, '全部模块包含翻译');
   assert.deepEqual(variables.unrelated, { value: 7 });
 });
 

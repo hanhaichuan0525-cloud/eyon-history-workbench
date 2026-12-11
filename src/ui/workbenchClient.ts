@@ -2,6 +2,7 @@ import {
   WORKBENCH_DATA_CHANGED_EVENT,
   WORKBENCH_CONTEXT_EVENT,
   WORKBENCH_GLOBAL,
+  WORKBENCH_PROSE_PREVIEW_EVENT,
   WORKBENCH_READY_EVENT,
   WORKBENCH_RUIN_REFERENCES_EVENT,
   WORKBENCH_STATUS_EVENT,
@@ -11,10 +12,11 @@ import {
 } from '../runtime/facade.ts';
 import type { GenerationSettings } from '../runtime/settings.ts';
 import type {
-  GenerationTaskType,
+  GenerationApiModule,
   WorkbenchSettings,
 } from '../runtime/workbenchSettings.ts';
 import type { RuinRuntimeSnapshot } from '../adapters/host.ts';
+import type { MemoryLampMode } from '../storage/ruinReferences.ts';
 
 export interface WorkbenchUiSnapshot {
   version: string;
@@ -52,6 +54,11 @@ export class WorkbenchUiClient {
   onContextChanged(listener: () => void): () => void {
     this.events.addEventListener(WORKBENCH_CONTEXT_EVENT, listener);
     return () => this.events.removeEventListener(WORKBENCH_CONTEXT_EVENT, listener);
+  }
+
+  onProsePreviewChanged(listener: () => void): () => void {
+    this.events.addEventListener(WORKBENCH_PROSE_PREVIEW_EVENT, listener);
+    return () => this.events.removeEventListener(WORKBENCH_PROSE_PREVIEW_EVENT, listener);
   }
 
   /**
@@ -106,7 +113,7 @@ export class WorkbenchUiClient {
   }
 
   setGeneration(
-    taskType: GenerationTaskType,
+    taskType: GenerationApiModule,
     settings: GenerationSettings,
   ) {
     return this.facade().setGenerationSettings(taskType, settings);
@@ -196,6 +203,12 @@ export class WorkbenchUiClient {
     return result;
   }
 
+  async generateBiography(directive: string) {
+    const generate = this.facade().generateBiography;
+    if (!generate) throw new Error('当前脚本版本不支持在传记书库内直接发起寻根溯源，请刷新页面或重新加载脚本');
+    return generate(directive);
+  }
+
   listBiographies() {
     return this.facade().listBiographies();
   }
@@ -214,6 +227,64 @@ export class WorkbenchUiClient {
 
   removeRuinBiographyReference(referenceId: string) {
     return this.facade().removeRuinBiographyReference(referenceId);
+  }
+
+  listRuinShixiangReferences() {
+    return this.facade().listRuinShixiangReferences();
+  }
+
+  removeRuinShixiangReference(exhibitId: string) {
+    return this.facade().removeRuinShixiangReference(exhibitId);
+  }
+
+  listWorldSettingBiographyIds() {
+    return this.facade().listWorldSettingBiographyIds?.() ?? Promise.resolve([]);
+  }
+
+  async toggleWorldSettingBiography(biographyRecordKey: string) {
+    const toggle = this.facade().toggleWorldSettingBiography;
+    if (!toggle) throw new Error('当前脚本版本不支持传记主世界设定切换，请刷新页面或重新加载脚本');
+    return toggle(biographyRecordKey);
+  }
+
+  listMutedBiographyIds() {
+    return this.facade().listMutedBiographyIds?.() ?? Promise.resolve([]);
+  }
+
+  async toggleMutedBiography(biographyRecordKey: string) {
+    const toggle = this.facade().toggleMutedBiography;
+    if (!toggle) throw new Error('当前脚本版本不支持传记红灯禁令切换，请刷新页面或重新加载脚本');
+    return toggle(biographyRecordKey);
+  }
+
+  listMutedButterflyRunIds() {
+    return this.facade().listMutedButterflyRunIds?.() ?? Promise.resolve([]);
+  }
+
+  async toggleMutedButterfly(runId: string) {
+    const toggle = this.facade().toggleMutedButterfly;
+    if (!toggle) throw new Error('当前脚本版本不支持蝴蝶效应红灯禁令切换，请刷新页面或重新加载脚本');
+    return toggle(runId);
+  }
+
+  listWorldSettingGenealogyNodes() {
+    return this.facade().listWorldSettingGenealogyNodes?.() ?? Promise.resolve([]);
+  }
+
+  async toggleWorldSettingGenealogyNode(genealogyRecordKey: string, nodeId: string) {
+    const toggle = this.facade().toggleWorldSettingGenealogyNode;
+    if (!toggle) throw new Error('当前脚本版本不支持主世界设定切换，请刷新页面或重新加载脚本');
+    return toggle(genealogyRecordKey, nodeId);
+  }
+
+  listWorldSettingGenealogyTrees() {
+    return this.facade().listWorldSettingGenealogyTrees?.() ?? Promise.resolve([]);
+  }
+
+  async toggleWorldSettingGenealogyTree(genealogyRecordKey: string) {
+    const toggle = this.facade().toggleWorldSettingGenealogyTree;
+    if (!toggle) throw new Error('当前脚本版本不支持整树主世界设定切换，请刷新页面或重新加载脚本');
+    return toggle(genealogyRecordKey);
   }
 
   listButterflies() {
@@ -253,6 +324,28 @@ export class WorkbenchUiClient {
     return this.facade().refreshCanonMemory();
   }
 
+  listMemoryKeywordOverrides() {
+    const list = this.facade().listMemoryKeywordOverrides;
+    return list ? list() : Promise.resolve({});
+  }
+
+  setMemoryKeywordOverride(itemId: string, keywords: string[] | null) {
+    const update = this.facade().setMemoryKeywordOverride;
+    if (!update) throw new Error('当前脚本版本不支持自定义绿灯触发词');
+    return update(itemId, keywords);
+  }
+
+  listMemoryLampModes(): Promise<Record<string, MemoryLampMode>> {
+    const list = this.facade().listMemoryLampModes;
+    return list ? list() : Promise.resolve({});
+  }
+
+  setMemoryLampMode(itemId: string, mode: MemoryLampMode) {
+    const update = this.facade().setMemoryLampMode;
+    if (!update) throw new Error('当前脚本版本不支持切换记忆灯色');
+    return update(itemId, mode);
+  }
+
   inspectCurrentData() {
     return this.facade().inspectCurrentData();
   }
@@ -267,7 +360,7 @@ export class WorkbenchUiClient {
     if (context !== this.contextRevision()) throw new Error('聊天已切换，已忽略旧缓存清理通知');
     this.publishRuinReferences([]);
     this.publishDataChanged({
-      views: ['genealogy', 'ruin', 'settings'],
+      views: ['genealogy', 'ruin', 'biography', 'alchemy', 'settings'],
       reason: 'cache-cleared',
     });
     return result;
@@ -332,6 +425,14 @@ export class WorkbenchUiClient {
       views: ['ruin'], reason: 'ruin-candidate-retried',
     });
     return record;
+  }
+
+  async expandRuinCandidate(recordKey: string, candidateId: string) {
+    const facade = this.facade();
+    if (typeof facade.expandRuinCandidate !== 'function') {
+      throw new Error('当前脚本版本不支持点选扩写，请重新载入最新版脚本');
+    }
+    return facade.expandRuinCandidate(recordKey, candidateId);
   }
 
   enterRuin(

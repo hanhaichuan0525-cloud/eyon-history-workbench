@@ -7,6 +7,7 @@ import type {
 import { namespaceKey, type WorkbenchNamespace } from '../core/namespace.ts';
 import { GenerationCancelledError, isTaskCancellationError } from '../runtime/tavernGeneration.ts';
 import { buildRuinTaskPrompt } from '../prompts/ruinTask.ts';
+import { extractProtectedProperTerms } from '../prompts/proseDraft.ts';
 import { resolveRuinTaskEconomy } from '../core/ruinTaskEconomy.ts';
 import {
   materializeRuinTask,
@@ -101,12 +102,18 @@ export class RuinTaskWorkflow {
   };
   private review: RuinTaskReviewState | null = null;
   private pendingLock: RuinTaskFloorLock | null = null;
+  private clearedLock: RuinTaskFloorLock | null = null;
   private approvedLock: RuinTaskFloorLock | null = null;
   private inFlight: Promise<RuinTaskReviewSnapshot> | null = null;
   private confirming: Promise<RuinTaskSubmission> | null = null;
-  private settlePoll: ReturnType<typeof setInterval> | null = null;
+  private settlePoll: {
+    lock: RuinTaskFloorLock;
+    messageId: number;
+    timer: ReturnType<typeof setInterval>;
+  } | null = null;
   private terminalPoll: ReturnType<typeof setTimeout> | null = null;
   private terminalWatch: RuinTaskTerminalWatch | null = null;
+  private pendingTerminalMessageId: number | null = null;
 
   constructor(dependencies: {
     host: HostAdapter;
@@ -359,15 +366,12 @@ export class RuinTaskWorkflow {
     return true;
   }
 
-  async commitRendered(assistantMessageId: number): Promise<RuinTaskSubmission | null> {
+  async commitRendered(
+    assistantMessageId: number,
+    options?: { trustGenerationEnded?: boolean },
+  ): Promise<RuinTaskSubmission | null> {
     const epoch = this.epoch;
     const lock = this.pendingLock;
-    if (!this.dependencies.shell.readAssistantMessage(assistantMessageId).trim()) return null;
-    if (this.dependencies.runtime.isGenerating?.() === true) {
-      if (lock) this.ensureSettlePoll(lock, assistantMessageId);
-      return null;
-    }
-    let submission: RuinTaskSubmission | null = null;
     if (lock) {
       try {
         await this.dependencies.shell.assertRenderedFloor(lock, assistantMessageId);
@@ -377,11 +381,55 @@ export class RuinTaskWorkflow {
         console.warn('[Eyon History Workbench] ruin task rendered floor rejected; keeping transaction', error);
         return null;
       }
+      // 目标助手楼一旦确认，立即释放提示租约，避免假流式超时或换槽失败时污染后续楼层。
+      await this.releaseInjection(lock);
+      this.assertActive(epoch);
+    }
+    if (!this.dependencies.shell.readAssistantMessage(assistantMessageId).trim()) return null;
+    if (!options?.trustGenerationEnded && this.dependencies.runtime.isGenerating?.() === true) {
+      if (lock) this.ensureSettlePoll(lock, assistantMessageId);
+      if (this.terminalWatch) this.pendingTerminalMessageId = assistantMessageId;
+      return null;
+    }
+    let submission: RuinTaskSubmission | null = null;
+    if (lock) {
       submission = await this.commitLock(lock, assistantMessageId);
       this.assertActive(epoch);
     }
+    this.pendingTerminalMessageId = null;
     await this.commitTerminalTransition(assistantMessageId);
     return submission;
+  }
+
+  async onGenerationFinished(stopped = false): Promise<RuinTaskSubmission | null> {
+    const lock = this.pendingLock;
+    if (stopped) {
+      this.stopSettlePoll();
+      this.pendingTerminalMessageId = null;
+      if (!lock) return null;
+      this.pendingLock = null;
+      await this.releaseInjection(lock).catch(() => undefined);
+      this.dependencies.hooks?.onStatus?.('cancelled', '本次任务正文已停止', { phase: 'cancelled' });
+      return null;
+    }
+    if (!lock && !this.terminalWatch) return null;
+    const targetId = this.settlePoll?.messageId
+      ?? this.pendingTerminalMessageId
+      ?? this.dependencies.runtime.getLastMessageId();
+    if (!Number.isInteger(targetId) || targetId < 0) return null;
+    const target = this.dependencies.runtime
+      .getChatMessages(targetId, { include_swipes: false })
+      .find(item => item.message_id === targetId);
+    if (!target || target.role !== 'assistant' || target.is_hidden) return null;
+    return this.commitRendered(targetId, { trustGenerationEnded: true });
+  }
+
+  async releaseStaleNarrative(latestUserMessageId: number): Promise<void> {
+    const lock = this.pendingLock;
+    if (!lock || lock.triggerMessageId === latestUserMessageId) return;
+    this.stopSettlePoll();
+    this.pendingLock = null;
+    await this.releaseInjection(lock);
   }
 
   async onMessageDeleted(messageId: number): Promise<void> {
@@ -416,7 +464,8 @@ export class RuinTaskWorkflow {
     const lock = this.pendingLock;
     this.pendingLock = null;
     this.terminalWatch = null;
-    if (lock) await this.dependencies.shell.clear(lock).catch(() => undefined);
+    this.pendingTerminalMessageId = null;
+    if (lock) await this.releaseInjection(lock).catch(() => undefined);
     if (this.review?.phase === 'staged') this.review.phase = 'review';
   }
 
@@ -434,6 +483,14 @@ export class RuinTaskWorkflow {
     assertCanCreateTask(snapshot, request.direction);
     const runId = snapshot.runId;
     const context = readNarrativeContext(this.dependencies.runtime);
+    const promptInput = {
+      ...request,
+      runId,
+      ruinTime: snapshot.ruinTime,
+      ruinLocation: snapshot.ruinLocation,
+      entryHistory: context.entryHistory,
+      recentNarrative: context.recentNarrative,
+    };
     this.dependencies.hooks?.onStatus?.(
       'generating_ruin_task_draft',
       '伊雍正在按你选择的权限与规模拟定任务草案',
@@ -441,15 +498,17 @@ export class RuinTaskWorkflow {
     );
     const raw = await this.dependencies.generator.generate(
       'ruin',
-      buildRuinTaskPrompt({
-        ...request,
-        runId,
-        ruinTime: snapshot.ruinTime,
-        ruinLocation: snapshot.ruinLocation,
-        entryHistory: context.entryHistory,
-        recentNarrative: context.recentNarrative,
-      }),
-      { purpose: 'ruin-task', progressLabel: '正在拟定墟境任务草案' },
+      buildRuinTaskPrompt(promptInput),
+      {
+        purpose: 'ruin-task', progressLabel: '正在拟定墟境任务草案',
+        prosePaths: ['task.title', 'task.detail', 'task.objective', 'task.progress', 'task.itemReward'],
+        proseProtectedTerms: extractProtectedProperTerms({
+          sources: context.recentNarrative.map(({ text }) => ({ content: text })),
+          locations: [snapshot.ruinLocation],
+        }),
+        responseSelector: { schema: 'eyon.ruin-task.v1' },
+        buildJapanesePrompt: () => buildRuinTaskPrompt(promptInput, true),
+      },
     );
     assertActive();
     const draft = parseRuinTaskDraft(raw);
@@ -563,11 +622,22 @@ export class RuinTaskWorkflow {
       });
       assertActive();
       if (!armedLock) throw new Error('墟境任务确认楼创建失败');
-      this.dependencies.hooks?.onStatus?.(
-        'writing_ruin_task',
-        '任务已经封缄；后续重抽将始终复用这份文本',
-        { phase: 'running' },
-      );
+      if (this.pendingLock?.requestId === requestId) {
+        this.dependencies.hooks?.onStatus?.(
+          'writing_ruin_task',
+          '任务已经封缄；后续重抽将始终复用这份文本',
+          { phase: 'running' },
+        );
+        const lastId = this.dependencies.runtime.getLastMessageId();
+        if (lastId > messageId && this.dependencies.runtime.isGenerating?.() !== true) {
+          try {
+            await this.commitRendered(lastId);
+          } catch (commitError) {
+            if (isTaskCancellationError(commitError)) throw commitError;
+            console.error('[Eyon History Workbench] ruin task post-trigger commit failed', commitError);
+          }
+        }
+      }
       return {
         requestId,
         runId: review.runId,
@@ -657,9 +727,12 @@ export class RuinTaskWorkflow {
       task: terminal,
     }, assistantMessageId, buildRuinTaskTerminalPanel(terminal));
     if (epoch !== this.epoch) return false;
+    const statusLabel = terminal.status
+      ? (terminal.status.startsWith('已') ? terminal.status : `已${terminal.status}`)
+      : '已结束';
     this.dependencies.hooks?.onStatus?.(
       'ruin_task_terminal',
-      `墟境任务“${stripTaskPrefix(terminal.name)}”已${terminal.status || '结束'}`,
+      `墟境任务“${stripTaskPrefix(terminal.name)}”${statusLabel}`,
       { phase: 'success' },
     );
     return true;
@@ -678,10 +751,21 @@ export class RuinTaskWorkflow {
       );
       this.assertActive(epoch);
     } catch (error) {
-      if (epoch === this.epoch) this.pendingLock = lock;
+      await this.releaseInjection(lock).catch(() => undefined);
+      if (epoch === this.epoch) {
+        this.pendingLock = lock;
+        if (!isTaskCancellationError(error)) {
+          const detail = error instanceof Error ? error.message : String(error);
+          this.dependencies.hooks?.onStatus?.(
+            'failed',
+            `封缄任务卡未能写入正文：${detail}`,
+            { phase: 'error' },
+          );
+        }
+      }
       throw error;
     }
-    await this.dependencies.shell.clear(lock);
+    await this.releaseInjection(lock);
     this.assertActive(epoch);
     await this.dependencies.shell.attachMetadata(lock, assistantMessageId);
     this.assertActive(epoch);
@@ -702,9 +786,10 @@ export class RuinTaskWorkflow {
   }
 
   private ensureSettlePoll(lock: RuinTaskFloorLock, messageId: number): void {
-    if (this.settlePoll) return;
+    if (this.settlePoll && this.settlePoll.messageId === messageId) return;
+    this.stopSettlePoll();
     let checks = 0;
-    this.settlePoll = setInterval(() => {
+    const timer = setInterval(() => {
       checks += 1;
       if (this.pendingLock !== lock) return this.stopSettlePoll();
       if (this.dependencies.runtime.isGenerating?.() !== true) {
@@ -712,14 +797,34 @@ export class RuinTaskWorkflow {
         void this.commitLock(lock, messageId).catch(error => {
           console.error('[Eyon History Workbench] ruin task settle commit failed', error);
         });
-      } else if (checks >= 120) this.stopSettlePoll();
+      } else if (checks >= 600) {
+        this.stopSettlePoll();
+        this.dependencies.hooks?.onStatus?.(
+          'failed',
+          '等待本轮任务正文结束超时，请刷新后核对楼层状态',
+          { phase: 'error' },
+        );
+      }
     }, 500);
+    (timer as { unref?: () => void }).unref?.();
+    this.settlePoll = { lock, messageId, timer };
   }
 
   private stopSettlePoll(): void {
     if (!this.settlePoll) return;
-    clearInterval(this.settlePoll);
+    clearInterval(this.settlePoll.timer);
     this.settlePoll = null;
+  }
+
+  private async releaseInjection(lock: RuinTaskFloorLock): Promise<void> {
+    if (this.clearedLock === lock) return;
+    this.clearedLock = lock;
+    try {
+      await this.dependencies.shell.clear(lock);
+    } catch (error) {
+      if (this.clearedLock === lock) this.clearedLock = null;
+      throw error;
+    }
   }
 
   private stopTerminalPoll(): void {
@@ -839,6 +944,7 @@ export function buildRuinTaskContract(
     `封缄哈希：${approvedTaskHash}`,
     `资料标识：${requestId}`,
     '',
+    '【格式优先级】本契约只约束本楼封缄任务与对应变量条目，不得覆盖或省略当前角色卡、世界书与预设原本要求的思维链、开场标签、正文包裹格式及收尾结构；请先按原定思维链与开场格式正常起手，再在正文中自然嵌入任务占位符。',
     '这是<user>已在工作台检查并确认的唯一任务。不得改写、扩张、重拟任务，也不得替<user>补造动机、意义或期望结果。',
     '请承接上一楼现场，让任务面板自然出现；不要复述本契约，不要替<user>行动或宣布成功。本楼不发放奖励、不触发遣返。',
     '只有玩家在同一楼亲自写出的行动才可发生；若该楼只有确认语句，则仅确认委托成立，不得擅自让<user>开始执行、完成目标或移动到别处。',

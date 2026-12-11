@@ -353,6 +353,117 @@ export function parseWorldTime(value: string | undefined | null): ParsedWorldTim
   };
 }
 
+function boundedWorldTimeInt(raw: string, min: number, max: number): number | null {
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= min && value <= max ? value : null;
+}
+
+function parseWorldTimePoint(value: string | undefined | null): {
+  era: string;
+  year: number;
+  parts: Array<number | null>;
+} | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const segments = trimmed.split(/\s*(?:→|->)\s*/u).filter(Boolean);
+  let source: string;
+  if (segments.length > 1) {
+    const trailing = segments.at(-1)!;
+    const trailingParsed = parseWorldTime(trailing);
+    if (trailingParsed.era && trailingParsed.year !== null) {
+      source = trailing.normalize('NFKC');
+    } else {
+      const leadingNorm = segments[0].normalize('NFKC');
+      const leadingBase = parseWorldTime(leadingNorm);
+      if (!leadingBase.era || leadingBase.year === null) return null;
+      const leadingEraPos = leadingNorm.indexOf(leadingBase.era);
+      const leadingAfterEra = leadingEraPos >= 0
+        ? leadingNorm.slice(leadingEraPos + leadingBase.era.length)
+        : leadingNorm;
+      const leadingYearMatch = leadingAfterEra.match(/^(?:前)?\s*\d+\s*年/u);
+      if (!leadingYearMatch) return null;
+      const yearPrefix = `${leadingBase.era}${leadingYearMatch[0]}`;
+      const leadingTail = leadingAfterEra.slice(leadingYearMatch[0].length);
+      const leadingMonthMatch = leadingTail.match(/^[\s\-/.]*(\d{1,2})\s*月/u);
+      const leadingMonth = leadingMonthMatch ? boundedWorldTimeInt(leadingMonthMatch[1], 1, 12) : null;
+      if (leadingMonthMatch && leadingMonth === null) return null;
+      const trailingNorm = trailing.normalize('NFKC');
+      if (/^\d{1,2}\s*月/u.test(trailingNorm)) {
+        source = `${yearPrefix}-${trailingNorm}`;
+      } else if (/^\d{1,2}\s*[日号]/u.test(trailingNorm)) {
+        if (leadingMonth === null) return null;
+        source = `${yearPrefix}-${leadingMonth}月-${trailingNorm}`;
+      } else if (/^\d{1,2}\s*[:：]\s*\d{1,2}/u.test(trailingNorm)) {
+        const leadingAfterMonth = leadingMonthMatch ? leadingTail.slice(leadingMonthMatch[0].length) : '';
+        const leadingDayMatch = leadingMonth !== null ? leadingAfterMonth.match(/^[\s\-/.]*(\d{1,2})\s*[日号]/u) : null;
+        const leadingDay = leadingDayMatch ? boundedWorldTimeInt(leadingDayMatch[1], 1, 31) : null;
+        if (leadingMonth === null || leadingDay === null) return null;
+        source = `${yearPrefix}-${leadingMonth}月-${leadingDay}日-${trailingNorm}`;
+      } else {
+        return null;
+      }
+    }
+  } else {
+    source = trimmed.normalize('NFKC');
+  }
+  const base = parseWorldTime(source);
+  if (!base.era || base.year === null) return null;
+  const eraPos = source.indexOf(base.era);
+  const afterEra = eraPos >= 0 ? source.slice(eraPos + base.era.length) : source;
+  const yearMatch = afterEra.match(/^(?:前)?\s*\d+\s*年/u);
+  const tail = yearMatch ? afterEra.slice(yearMatch[0].length) : '';
+  const monthMatch = tail.match(/^[\s\-/.]*(\d{1,2})\s*月/u);
+  let month: number | null = null;
+  if (monthMatch) {
+    month = boundedWorldTimeInt(monthMatch[1], 1, 12);
+    if (month === null) return null;
+  }
+  const afterMonth = monthMatch ? tail.slice(monthMatch[0].length) : '';
+  const dayMatch = month !== null ? afterMonth.match(/^[\s\-/.]*(\d{1,2})\s*[日号]/u) : null;
+  let day: number | null = null;
+  if (dayMatch) {
+    day = boundedWorldTimeInt(dayMatch[1], 1, 31);
+    if (day === null) return null;
+  }
+  const afterDay = dayMatch ? afterMonth.slice(dayMatch[0].length) : '';
+  const timeMatch = day !== null ? afterDay.match(/^[^\d]{0,20}(\d{1,2})\s*[:：]\s*(\d{1,2})/u) : null;
+  let hour: number | null = null;
+  let minute: number | null = null;
+  if (timeMatch) {
+    const afterTime = afterDay.slice(timeMatch[0].length);
+    const endTimeMatch = afterTime.match(/^\s*(?:→|->)\s*(\d{1,2})\s*[:：]\s*(\d{1,2})/u);
+    hour = boundedWorldTimeInt(endTimeMatch ? endTimeMatch[1] : timeMatch[1], 0, 23);
+    minute = boundedWorldTimeInt(endTimeMatch ? endTimeMatch[2] : timeMatch[2], 0, 59);
+    if (hour === null || minute === null) return null;
+  }
+  return { era: base.era, year: base.year, parts: [month, day, hour, minute] };
+}
+
+/** 比较两个世界时间点的先后（支持纪元/年/月/日/中间星期或时段/时:分及 `→` 终点）；精度不足、格式越界或未知跨纪元返回 null。 */
+export function compareWorldTimes(
+  left: string | undefined | null,
+  right: string | undefined | null,
+): number | null {
+  const a = parseWorldTimePoint(left);
+  const b = parseWorldTimePoint(right);
+  if (!a || !b) return null;
+  if (a.era !== b.era) {
+    const ai = eraIndex(a.era);
+    const bi = eraIndex(b.era);
+    return ai === null || bi === null ? null : Math.sign(ai - bi);
+  }
+  if (a.year !== b.year) return Math.sign(a.year - b.year);
+  for (let index = 0; index < 4; index += 1) {
+    const av = a.parts[index];
+    const bv = b.parts[index];
+    if (av === null && bv === null) return 0;
+    if (av === null || bv === null) return null;
+    if (av !== bv) return Math.sign(av - bv);
+  }
+  return 0;
+}
+
 /**
  * 从人物实体 + 基准世界时间换算出生年（人物时间锚）。
  * 优先显式生卒年；只有年龄字段时用「基准年 − 年龄」换算（ageBased）。

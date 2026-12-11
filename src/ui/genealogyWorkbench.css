@@ -88,8 +88,8 @@ select {
 
 .genealogy-layout {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   align-items: start;
 }
 
@@ -102,27 +102,109 @@ select {
 
 .focus-person {
   display: grid;
-  gap: 13px;
-  padding: 15px;
+  gap: 0;
+  padding: 10px 14px;
+}
+
+.focus-bar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
 }
 
 .focus-heading {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 10px;
   align-items: center;
+  min-width: 0;
+}
+
+.focus-heading-text {
+  min-width: 0;
 }
 
 .large-avatar {
-  width: 58px;
-  height: 58px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   background: var(--surface-3);
   color: var(--gold-2);
-  font: 700 24px/1 var(--serif);
+  font: 700 17px/1 var(--serif);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.focus-character-select {
+  min-width: 150px;
+  flex: 0 1 210px;
+}
+
+.focus-character-select select {
+  min-height: 36px;
+}
+
+.focus-bar-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.config-toggle-button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.config-toggle-button small {
+  color: var(--faint);
+  font-weight: 400;
+  font-size: 10px;
+}
+
+.config-toggle-button i {
+  font-style: normal;
+  color: var(--gold);
+  font-size: 10px;
+}
+
+.config-toggle-button:hover,
+.config-toggle-button[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--gold) 52%, transparent);
+  color: var(--gold-2);
+}
+
+.focus-bar-actions .primary-button,
+.focus-bar-actions .clear-genealogy-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
 .focus-heading span,
@@ -195,6 +277,64 @@ select {
   margin: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.genealogy-config {
+  border: 0;
+  background: transparent;
+}
+
+.genealogy-config[hidden] {
+  display: none;
+}
+
+.genealogy-config:not([hidden]) {
+  margin-top: 10px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.genealogy-config-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(280px, 1.35fr);
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.config-col-left,
+.config-col-right {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stepper-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stepper-compact > strong {
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.stepper-compact .stepper {
+  grid-template-columns: 26px minmax(0, 1fr) 26px;
+  border-radius: 8px;
+}
+
+.stepper-compact .stepper button {
+  height: 30px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.stepper-compact .stepper strong {
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .stepper {
@@ -290,11 +430,52 @@ select:disabled {
 .kinship-toolbar {
   min-height: 48px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 11px;
+  gap: 10px 12px;
+  padding: 8px 11px;
   border-bottom: 1px solid var(--line);
+}
+
+.kinship-tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kinship-tree-actions button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.kinship-tree-actions button:hover:not(:disabled) {
+  border-color: var(--teal-line);
+  color: var(--ink);
+}
+
+.kinship-tree-actions button[aria-pressed="true"] {
+  border-color: var(--teal-line);
+  background: rgba(82, 184, 173, .14);
+  color: var(--teal-2);
+}
+
+.kinship-tree-actions button[data-toggle-tree-world][aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  color: var(--gold-2);
+}
+
+@media (max-width: 760px) {
+  .kinship-tree-actions button {
+    min-height: 44px;
+  }
 }
 
 .kinship-toolbar > div:first-child {
@@ -336,12 +517,290 @@ select:disabled {
 }
 .family-switch button[aria-pressed="true"] { color: var(--teal-2); border-color: var(--teal-line); background: rgba(82,184,173,.08); }
 .family-switch button:focus-visible { outline: 2px solid var(--teal-2); outline-offset: 2px; }
-.identity-supplement summary { color: var(--muted); cursor: pointer; min-height: 44px; display: flex; align-items: center; }
-.identity-supplement .field { margin-top: 6px; }
+.identity-supplement summary { color: var(--muted); cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 11px; }
+.identity-supplement .field { margin-top: 4px; }
+.identity-supplement .field small { display: block; margin-top: 4px; color: var(--faint); font-size: 10px; line-height: 1.45; }
 .kinship-board path.kin-edge-source, .kinship-board path.kin-edge-social {
   fill: none; stroke: var(--gold-2); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; opacity: .65;
 }
 .kinship-board path.kin-edge-social { stroke: var(--teal-2); stroke-dasharray: 5 4; }
+
+.inspector-toggle-button {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inspector-toggle-button:hover:not(:disabled) {
+  border-color: var(--teal-line);
+  color: var(--teal-2);
+}
+
+.inspector-toggle-button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  color: var(--gold-2);
+}
+
+.kinship-workspace {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.kinship-workspace.has-inspector {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.kinship-workspace.has-inspector .kinship-scroll {
+  min-height: 360px;
+  max-height: 490px;
+}
+
+.kinship-inspector-backdrop {
+  display: none;
+}
+
+.kinship-inspector {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface-2);
+}
+
+.inspector-sheet-handle {
+  display: none;
+}
+
+.kinship-inspector .focus-detail {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.dossier-header {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 15px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-3) 55%, transparent);
+}
+
+.dossier-seal {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--gold) 52%, transparent);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--gold-2);
+  font: 700 15px/1 var(--serif);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+.dossier-title {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.dossier-kicker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  order: 2;
+}
+
+.dossier-relation {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--gold-2);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.dossier-life-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.dossier-life-pill.is-alive {
+  color: var(--teal-2);
+}
+
+.dossier-life-pill.is-alive::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+
+.dossier-title strong {
+  display: inline-block;
+  margin: 0;
+  color: var(--ink);
+  font: 700 15px/1.3 var(--serif);
+  overflow-wrap: anywhere;
+  order: 1;
+}
+
+.dossier-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dossier-icon-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dossier-icon-btn:hover {
+  border-color: var(--teal-line);
+  color: var(--teal-2);
+}
+
+.dossier-body {
+  flex: 1 1 auto;
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 12px 15px 14px;
+  display: grid;
+  grid-template-columns: minmax(185px, 0.9fr) minmax(200px, 1fr) minmax(250px, 1.35fr);
+  align-items: start;
+  gap: 12px 16px;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.dossier-col {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.dossier-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.dossier-meta-item {
+  min-width: 0;
+}
+
+.dossier-meta-wide {
+  grid-column: 1 / -1;
+}
+
+.dossier-meta dt {
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.3;
+  margin-bottom: 2px;
+}
+
+.dossier-meta dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dossier-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--gold-2);
+  font: 700 11px/1.3 var(--serif);
+  letter-spacing: .04em;
+}
+
+.dossier-section-label::before {
+  content: "";
+  width: 10px;
+  height: 1px;
+  background: var(--gold);
+}
+
+.dossier-prose-block p {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--line-strong) 85%, transparent);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.dossier-kin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dossier-kin-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.dossier-kin-chip small {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.dossier-kin-chip:hover {
+  border-color: var(--teal-line);
+  background: color-mix(in srgb, var(--teal) 10%, var(--surface));
+}
 
 .icon-button {
   width: 34px;
@@ -404,27 +863,53 @@ select:disabled {
 .kinship-board path {
   fill: none;
   stroke: rgba(197, 164, 92, .5);
-  stroke-width: 1.2;
+  stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
+  transition: opacity .18s ease, stroke .18s ease, stroke-width .18s ease;
 }
 
 .kinship-board path.kin-edge-family {
   stroke: rgba(197, 164, 92, .62);
 }
 
+.kinship-board path.is-highlighted {
+  stroke: var(--teal-2);
+  stroke-width: 2.1;
+  opacity: 1;
+}
+
+.kinship-board path.kin-edge-family.is-highlighted {
+  stroke: var(--gold-2);
+}
+
+.kinship-board path.is-dimmed {
+  opacity: .18;
+}
+
+.generation-rule {
+  position: absolute;
+  left: 56px;
+  right: 18px;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--line-strong) 42%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .generation-mark {
   position: absolute;
-  left: 4px;
-  width: 44px;
+  left: 6px;
+  width: 42px;
   min-height: 78px;
   display: grid;
   place-items: center;
   padding: 6px 4px;
-  border-left: 2px solid var(--line-strong);
-  background: var(--surface-2);
-  color: var(--faint);
-  font-size: 10px;
-  line-height: 1.2;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--gold);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  color: var(--gold-2);
+  font: 600 10px/1.2 var(--serif);
   letter-spacing: 2px;
   writing-mode: vertical-rl;
   text-orientation: upright;
@@ -434,20 +919,49 @@ select:disabled {
 .kin-node {
   position: absolute;
   width: 156px;
-  min-height: 78px;
-  padding: 10px 13px;
+  min-height: 80px;
+  padding: 10px 12px 9px;
   transform: translateX(-50%);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--surface-2);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .24);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .2);
+  transition: opacity .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
 .genealogy-app[data-theme="light"] .kin-node {
-  box-shadow: 0 6px 16px rgba(39, 35, 28, .1);
+  box-shadow: 0 5px 14px rgba(39, 35, 28, .08);
+}
+
+.kin-node.is-direct {
+  border-top: 2px solid color-mix(in srgb, var(--gold) 68%, transparent);
+}
+
+.kin-node.collateral {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--surface) 74%, var(--surface-2));
+}
+
+.kin-node.is-focus {
+  border: 1px solid var(--teal-line);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--gold) 22%, transparent),
+    0 8px 20px rgba(0, 0, 0, .24);
+}
+
+.kin-node.is-focus::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  border: 1px solid var(--gold);
+  background: var(--surface-2);
 }
 
 .kin-node:hover {
@@ -457,45 +971,115 @@ select:disabled {
 .kin-node.active {
   border-color: var(--teal);
   box-shadow:
-    inset 0 0 0 1px rgba(82, 184, 173, .18),
-    0 8px 18px rgba(0, 0, 0, .28);
+    inset 0 0 0 1px rgba(82, 184, 173, .24),
+    0 8px 20px rgba(0, 0, 0, .26);
+}
+
+.kin-node.is-dimmed {
+  opacity: .42;
+}
+
+.kin-node.is-dimmed:hover {
+  opacity: .88;
+}
+
+.kin-node-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
 }
 
 .kin-node small {
   display: block;
+  min-width: 0;
   color: var(--muted);
   font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.kin-node-marks {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: -3px -6px 0 0;
 }
 
 .kin-node strong {
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--ink);
-  font: 700 13px/1.3 var(--serif);
+  font: 700 13.5px/1.3 var(--serif);
   overflow-wrap: anywhere;
 }
 
 .kin-node em {
-  display: block;
+  display: grid;
+  gap: 1px;
   margin-top: 5px;
   color: var(--teal-2);
   font: normal 10px/1.3 var(--sans);
+}
+
+.kin-node.is-deceased em {
+  color: var(--faint);
+}
+
+.kin-era {
+  display: block;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: .02em;
+}
+
+.kin-years {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kin-life-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--teal);
 }
 
 .kin-node.ruin-reference {
   border-color: var(--teal-line);
 }
 
+.kin-node.world-setting {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+
+.world-setting-mark {
+  display: inline-block;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--gold-2);
+  font: normal 9px/1.2 var(--sans);
+  white-space: nowrap;
+}
+
 .ruin-reference-mark {
-  position: absolute;
-  right: 7px;
-  top: 7px;
+  display: inline-block;
   padding: 2px 5px;
   border: 1px solid var(--teal-line);
   border-radius: 8px;
   background: var(--surface-3);
   color: var(--teal-2);
   font: normal 9px/1.2 var(--sans);
+  white-space: nowrap;
 }
 
 .context-menu-shade {
@@ -507,37 +1091,73 @@ select:disabled {
 .genealogy-context-menu {
   position: fixed;
   z-index: 40;
-  width: 226px;
-  padding: 7px;
+  width: min(232px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--surface-2);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, .38);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
 }
 
-.genealogy-context-menu small {
-  display: block;
-  padding: 5px 8px 7px;
-  color: var(--faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.genealogy-context-menu-heading {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  padding: 11px 13px 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--teal) 28%, var(--line));
+  background: color-mix(in srgb, var(--teal) 12%, var(--surface-2));
+  color: color-mix(in srgb, var(--teal-2) 60%, var(--ink));
+}
+
+.genealogy-context-menu-heading strong {
+  font: 700 15px/1.4 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+.genealogy-context-menu-heading span {
+  font: 600 11px/1.4 var(--sans);
+}
+
+.genealogy-context-menu-actions {
+  padding: 5px 7px;
 }
 
 .genealogy-context-menu button {
   width: 100%;
   min-height: 36px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--ink);
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
 
-.genealogy-context-menu button:hover {
+.genealogy-context-menu button:is(:hover, :focus-visible):not(:disabled) {
   background: rgba(82, 184, 173, .12);
   color: var(--teal-2);
+}
+
+.genealogy-context-menu button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
+.genealogy-context-menu-note {
+  padding: 8px 13px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+  .genealogy-context-menu button {
+    min-height: 44px;
+  }
 }
 
 .empty-state {
@@ -628,63 +1248,118 @@ select:disabled {
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 900px) {
-  .genealogy-layout {
-    grid-template-columns: 220px minmax(0, 1fr);
+@media (max-width: 960px) {
+  .genealogy-config-body {
+    grid-template-columns: 1fr;
+  }
+
+  .dossier-body {
+    grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.2fr);
+  }
+
+  .dossier-col-experience {
+    grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .kinship-toolbar { flex-wrap: wrap; }
   .family-switch { order: 3; flex-basis: 100%; }
   .genealogy-app {
     padding: 10px;
   }
 
-  .genealogy-layout {
-    grid-template-columns: 1fr;
-  }
-
   .focus-person {
-    gap: 11px;
-    padding: 13px;
+    padding: 10px 12px;
   }
 
-  .focus-heading {
-    grid-template-columns: 50px minmax(0, 1fr);
-  }
-
-  .large-avatar {
-    width: 50px;
-    height: 50px;
-    font-size: 21px;
+  .focus-bar-main {
+    gap: 8px 10px;
   }
 
   .focus-heading h2 {
-    font-size: 16px;
+    font-size: 15px;
   }
 
-  .character-brief dl,
-  .focus-detail dl {
+  .focus-character-select {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .focus-bar-actions {
+    margin-left: 0;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .focus-bar-actions .config-toggle-button,
+  .focus-bar-actions .primary-button,
+  .focus-bar-actions .clear-genealogy-button {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .config-toggle-button small {
+    display: none;
+  }
+
+  .kinship-inspector-backdrop,
+  .inspector-sheet-handle {
+    display: none;
+  }
+
+  .kinship-inspector {
+    position: static;
+    max-height: none;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .dossier-header {
+    padding: 9px 12px;
+  }
+
+  .dossier-body {
+    max-height: none;
+    overflow-y: visible;
+    padding: 10px 12px 12px;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .dossier-prose-block p {
+    font-size: 12px;
+    line-height: 1.65;
+  }
+
+  .character-brief dl {
     grid-template-columns: 42px minmax(0, 1fr);
     font-size: 12px;
   }
 
   .kinship-toolbar {
-    align-items: flex-start;
+    align-items: center;
+    padding: 7px 10px;
+    gap: 8px;
   }
 
   .kinship-toolbar span {
     display: block;
-    margin: 3px 0 0;
+    margin: 2px 0 0;
   }
 
-  .kinship-scroll {
+  .kinship-scroll,
+  .kinship-workspace.has-inspector .kinship-scroll {
     height: 55vh;
     height: 55dvh;
     min-height: 240px;
     max-height: 480px;
   }
+
   .empty-state {
     min-height: 280px;
   }

@@ -26,6 +26,34 @@ import { namespaceKey, type WorkbenchNamespace } from '../core/namespace.ts';
 
 const RECENT_MESSAGE_LIMIT = 6;
 const CURRENT_SCENE_MESSAGE_LIMIT = 12;
+const CHAT_SEARCH_MESSAGE_LIMIT = 150;
+
+function directiveChatFragments(directive: string, allowTwoCharGrams = false): string[] {
+  const cleaned = directive
+    .normalize('NFKC')
+    .toLocaleLowerCase('zh-CN')
+    .replace(/(?:寻根溯源|溯源|进行|请|帮我|检索|查询|生成|寻找|撰写|编写|续写|补写|写(?:一篇|一下|个|一个)?|讲讲|说说|聊聊|了解|补充|记录)/gu, ' ');
+  const parts = cleaned
+    .split(/[\s，,。；;：:、!?！？|/→>—-]+/u)
+    .flatMap(part => [
+      part,
+      ...part.split(/(?:的一生|的生平|的传记|的小传|的故事|的身世|的来历|一生|生平|传记|小传|故事|身世|来历|的|对|与|和|及|在|于)/u),
+    ])
+    .map(term => term.replace(/\s+/gu, '').trim())
+    .filter(term => term.length >= 2 && !/^(?:历史|资料|人物|故事|传记|世界|当前|现在)$/u.test(term));
+  if (!allowTwoCharGrams) return [...new Set(parts)];
+  const grams: string[] = [];
+  for (const part of parts) {
+    if (part.length <= 3) continue;
+    for (let index = 0; index <= part.length - 2; index += 1) {
+      const gram = part.slice(index, index + 2);
+      if (/^[\p{Script=Han}]{2}$/u.test(gram) && !/^(?:历史|资料|人物|故事|传记|世界|当前|现在|一下|一篇|这个|那个)$/u.test(gram)) {
+        grams.push(gram);
+      }
+    }
+  }
+  return [...new Set([...parts, ...grams])];
+}
 
 export class TavernBiographyContextAssembler implements BiographyContextAssembler {
   private readonly runtime: TavernRuntime;
@@ -71,6 +99,7 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       genealogy,
       biographies,
       butterflies,
+      shixiang,
     ] = await Promise.all([
       this.sources.getCurrentWorld(),
       loadRuntimeWorldbookCorpus(this.sources),
@@ -78,16 +107,39 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       this.sources.getGenealogySources(),
       this.sources.getBiographySources(),
       this.sources.getButterflySources(),
+      this.sources.getShixiangSources ? this.sources.getShixiangSources() : Promise.resolve([]),
     ]);
     // 原始语料与宿主开启回执不改；只限定传记可消费的资料用途，先于索引/人物附件。
     const worldbook = worldbookCorpus.sources.filter(source => mayUseBiographySource(
       { ...source, sourceType: 'worldbook' }, input.directive,
     ));
-    const recentWindow = this.buildRecentSources(
+    const chatWindow = this.buildRecentSources(
       input.triggerMessageId,
-      CURRENT_SCENE_MESSAGE_LIMIT,
+      CHAT_SEARCH_MESSAGE_LIMIT,
     );
+    const recentWindow = chatWindow.slice(-CURRENT_SCENE_MESSAGE_LIMIT);
     const recent = recentWindow.slice(-RECENT_MESSAGE_LIMIT);
+    const olderPool = chatWindow.slice(0, Math.max(0, chatWindow.length - RECENT_MESSAGE_LIMIT));
+    const exactFragments = directiveChatFragments(input.directive, false);
+    let olderMatched = exactFragments.length
+      ? olderPool
+        .filter(item => {
+          const normalized = item.content.normalize('NFKC').toLocaleLowerCase('zh-CN');
+          return exactFragments.some(fragment => normalized.includes(fragment));
+        })
+        .slice(-6)
+      : [];
+    if (olderMatched.length === 0) {
+      const gramFragments = directiveChatFragments(input.directive, true);
+      if (gramFragments.length > exactFragments.length) {
+        olderMatched = olderPool
+          .filter(item => {
+            const normalized = item.content.normalize('NFKC').toLocaleLowerCase('zh-CN');
+            return gramFragments.some(fragment => normalized.includes(fragment));
+          })
+          .slice(-4);
+      }
+    }
     const currentSceneSnapshot = buildCurrentSceneSnapshot(
       input.directive,
       currentWorld.location,
@@ -107,12 +159,14 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       content: digestBiographySource(source.content),
     })), 'biography', 70);
     const butterflyCandidates = mapSources(butterflies, 'butterfly', 70);
+    const shixiangCandidates = mapSources(shixiang, 'shixiang', 70);
     const worldbookContext = selectRelevantContextSources(
       worldbookCandidates,
       retrievalQuery,
       { limit: 12, fallbackCount: 4 },
     );
     const recentContext = mapSources(recent, 'chat', 80);
+    const retrievalChatContext = mapSources([...olderMatched, ...recent], 'chat', 80);
     const characterContext = selectRelevantContextSources(
       characterCandidates, retrievalQuery,
       { limit: 8, fallbackCount: 2 },
@@ -130,6 +184,10 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       butterflyCandidates, retrievalQuery,
       { limit: 5, fallbackCount: 0 },
     );
+    const shixiangRefs = selectRelevantContextSources(
+      shixiangCandidates, retrievalQuery,
+      { limit: 6, fallbackCount: 0 },
+    );
     const legacySourceIndex = [
       ...worldbookContext,
       ...characterContext,
@@ -137,6 +195,7 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       ...genealogyContext,
       ...biographyRefs,
       ...butterflyRefs,
+      ...shixiangRefs,
     ];
     const canonBranch = await this.canonRepository?.getBranch(input.namespace);
     const active = await resolveActiveRetrieval({
@@ -152,18 +211,20 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       runtimeCandidates: [
         ...worldbook.map(source => ({ ...source, sourceType: 'worldbook' as const })),
         ...characterCandidates,
-        ...recentContext,
+        ...retrievalChatContext,
         ...genealogyCandidates,
         ...biographyCandidates,
         ...butterflyCandidates,
+        ...shixiangCandidates,
       ],
       contextCandidates: [
         ...worldbookCandidates,
         ...characterCandidates,
-        ...recentContext,
+        ...retrievalChatContext,
         ...genealogyCandidates,
         ...biographyCandidates,
         ...butterflyCandidates,
+        ...shixiangCandidates,
       ],
       legacySourceIds: legacySourceIndex.map(source => source.sourceId),
       worldbookCorpusReceipt: worldbookCorpus.receipt,
@@ -186,6 +247,7 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
     const activeGenealogyContext = sourceIndex.filter(source => source.sourceType === 'genealogy');
     const activeBiographyRefs = sourceIndex.filter(source => source.sourceType === 'biography');
     const activeButterflyRefs = sourceIndex.filter(source => source.sourceType === 'butterfly');
+    const activeShixiangRefs = sourceIndex.filter(source => source.sourceType === 'shixiang');
     const warnings: string[] = [];
     if (worldbook.length !== worldbookCorpus.sources.length) warnings.push('biography_mechanism_sources_not_historical');
     if (activeWorldbookContext.length === 0) warnings.push('worldbook_context_empty');
@@ -208,6 +270,7 @@ export class TavernBiographyContextAssembler implements BiographyContextAssemble
       genealogyContext: activeGenealogyContext,
       biographyRefs: activeBiographyRefs,
       butterflyRefs: activeButterflyRefs,
+      ...(activeShixiangRefs.length ? { shixiangRefs: activeShixiangRefs } : {}),
       sourceIndex,
       evidenceBundle: active.bundle,
       ...(continuityView ? { continuityView } : {}),

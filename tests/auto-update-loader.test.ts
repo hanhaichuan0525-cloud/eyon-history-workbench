@@ -54,7 +54,7 @@ test('loader 0.3.5保留固定清单与缓存身份，并启用多源清单与�
  * 加载器整段不执行、控制台无日志；②悬浮球点击派发的 eyon-history-workbench:open
  * 原本只有原生扩展在监听；③运行时通知表只在 error/success/cancelled 上安排退场，
  * phase:'ready' 会永久驻留，悬浮球停在"加载完毕"不回 idle。
- * 因此这里锁死：整段内联、清单走 jsDelivr、桥接与通知退场补丁在位、魔术棒入口退役。
+ * 因此这里锁死：整段内联、清单多源（jsDelivr @main / raw / 提交固定地址，取版本最高）、桥接与通知退场补丁在位、魔术棒入口退役。
  */
 test('β1 加载器产物：整段内联 + CDN 清单 + 悬浮球桥接 + 通知退场，且不再挂魔术棒入口', async () => {
   const artifact = JSON.parse(await readFile(artifactPath, 'utf8')) as {

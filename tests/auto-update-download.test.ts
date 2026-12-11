@@ -49,9 +49,9 @@ function harness(fetcher: Fetch, initial = new Map<string, string>()) {
 
 test('CDN 403转同仓库raw，字节通过SHA校验后才接受，120秒覆盖整次代码下载', async () => {
   const h = harness(url => url.startsWith(base) ? new Response('50 MB limit', { status: 403 }) : new Response(workbench));
-  const bytes = await h.api.readBundle(base + 'dist/workbench.js?eyon_v=0.14.41', sha(workbench), '0.14.41', true);
+  const bytes = await h.api.readBundle(base + 'dist/workbench.js?eyon_v=0.15.1', sha(workbench), '0.15.1', true);
   assert.equal(new TextDecoder().decode(bytes), workbench);
-  assert.deepEqual(h.calls.map(call => call.url), [base + 'dist/workbench.js?eyon_v=0.14.41', raw + 'dist/workbench.js?eyon_v=0.14.41']);
+  assert.deepEqual(h.calls.map(call => call.url), [base + 'dist/workbench.js?eyon_v=0.15.1', raw + 'dist/workbench.js?eyon_v=0.15.1']);
   assert.ok(h.calls.every(call => call.options.credentials === 'omit' && call.options.cache === 'no-store'));
   assert.ok(h.timers.every(timer => timer.ms === 120000 && timer.cleared));
   assert.equal(h.writes.length, 0);
@@ -59,9 +59,9 @@ test('CDN 403转同仓库raw，字节通过SHA校验后才接受，120秒覆盖�
 
 test('主来源200但哈希错误仍尝试备用，双源错误不被当作成功', async () => {
   const valid = harness(url => new Response(url.startsWith(base) ? 'wrong body' : workbench));
-  assert.equal(new TextDecoder().decode(await valid.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.14.41', true)), workbench);
+  assert.equal(new TextDecoder().decode(await valid.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.15.1', true)), workbench);
   const invalid = harness(() => new Response('wrong body'));
-  await assert.rejects(invalid.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.14.41', true), /校验失败/u);
+  await assert.rejects(invalid.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.15.1', true), /校验失败/u);
   assert.equal(invalid.calls.length, 2);
   assert.equal(invalid.writes.length, 0);
 });
@@ -104,7 +104,7 @@ test('主下载超时会中止请求、清理定时器并切备用，不遗留�
       queueMicrotask(() => h.timers[0].run());
     });
   });
-  assert.equal(new TextDecoder().decode(await h.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.14.41', true)), workbench);
+  assert.equal(new TextDecoder().decode(await h.api.readBundle(base + 'dist/workbench.js', sha(workbench), '0.15.1', true)), workbench);
   assert.equal(h.calls[0].options.signal!.aborted, true);
   assert.ok(h.timers.every(timer => timer.cleared));
 });

@@ -22,6 +22,7 @@ import {
 } from '../storage/genealogies.ts';
 import {
   GenealogyValidationError,
+  isGenealogyDraftTranslatable,
   parseAndValidateGenealogy,
 } from '../validators/genealogy.ts';
 import {
@@ -109,6 +110,7 @@ export class GenealogyWorkflow {
         names: [input.focusCharacter.name, ...(input.focusCharacter.aliases ?? [])],
       }),
       responseSelector: { schema: 'eyon.genealogy.v2', discriminators: { requestId } },
+      shouldTranslateDraft: (draftRaw: string) => isGenealogyDraftTranslatable(draftRaw, { requestId, input }),
     };
     await this.dependencies.assertCurrent(identity);
     const rawResult = await this.dependencies.generator.generate('genealogy', prompt, {
@@ -298,6 +300,12 @@ function summarizeValidationError(error: GenealogyValidationError): string {
   if (error.code === 'CONTEXT_ECHO') return `${error.code}: ${error.message}`;
   if (['PROFILE_REQUIRED', 'CHRONOLOGY_INVALID'].includes(error.code)) {
     return `${error.code}: ${error.message}`;
+  }
+  if (error.code === 'SCHEMA_INVALID') {
+    const compact = error.message.replace(/\s+/gu, ' ').trim();
+    return compact
+      ? `${error.code}: ${compact.slice(0, 800)}`
+      : `${error.code}: 上一次结果不符合 eyon.genealogy.v2 的固定结构`;
   }
   return `${error.code}: 上一次结果不符合 eyon.genealogy.v2 的固定结构`;
 }

@@ -6192,3 +6192,25 @@ test('进入特异点提交：模型残留的 [RuinTrace] 块会被剥离，正�
   assert.match(cleaned, /尘埃扑面而来。/u);
   assert.equal(runtime.chatWrites[1].messages[0].message, cleaned);
 });
+
+test('墟境提纲校验兼容单个非空字符串形式的 materialConditions，不静默清空', () => {
+  const input = makeInput();
+  const raw = makeOutlineResponse();
+  const firstNode = raw.candidates[0]!.nodes[0] as unknown as Record<string, unknown>;
+  const secondNode = raw.candidates[1]!.nodes[0] as unknown as Record<string, unknown>;
+  const firstId = String(firstNode.id);
+  const secondId = String(secondNode.id);
+  firstNode.materialConditions = '港口封锁导致旧库燃料断绝';
+  secondNode.materialConditions = ['潮汐倒灌', '守门人减员'];
+
+  const result = parseAndNormalizeRuinOutlines(JSON.stringify(raw), {
+    requestId,
+    directive: '墟境探索',
+    input,
+    context: makeContext(),
+  });
+  const parsedFirst = result.candidates[0]!.nodes.find(node => node.id === firstId);
+  const parsedSecond = result.candidates[1]!.nodes.find(node => node.id === secondId);
+  assert.deepEqual(parsedFirst?.materialConditions, ['港口封锁导致旧库燃料断绝']);
+  assert.deepEqual(parsedSecond?.materialConditions, ['潮汐倒灌', '守门人减员']);
+});

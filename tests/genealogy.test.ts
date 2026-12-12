@@ -20,7 +20,11 @@ import {
   MemoryGenealogyRepository,
   genealogyRecordKey,
 } from '../src/storage/genealogies.ts';
-import { parseAndValidateGenealogy } from '../src/validators/genealogy.ts';
+import {
+  GenealogyValidationError,
+  isGenealogyDraftTranslatable,
+  parseAndValidateGenealogy,
+} from '../src/validators/genealogy.ts';
 import { GenealogyWorkflow } from '../src/workflows/genealogy.ts';
 import { fingerprintText } from '../src/runtime/transactionIdentity.ts';
 import { WorkbenchLifecycle } from '../src/runtime/workbenchLifecycle.ts';
@@ -1537,4 +1541,226 @@ test('宗族校验自动补齐模型省略的机械布尔与空数组字段', ()
   assert.ok(parsed.edges[0].sourceRefs.length > 0, '事实锁关系边应恢复来源');
   assert.deepEqual(parsed.referenceSummary.familyNames, []);
   assert.equal(parsed.qualityChecks.focusIsMvuCharacter, true);
+});
+
+test('宗族校验归一 Vertex 省略、字符串化及占位型的可空日期字段，并覆盖 identity 与 edge.period', () => {
+  const raw: Record<string, any> = structuredClone(makeResult());
+  raw.nodes[1].birth = {
+    status: '明确',
+    era: '复兴纪元',
+    year: '430',
+    precision: 'exact',
+    label: '约复兴纪元430年',
+  };
+  raw.nodes[1].death = {
+    status: 'known',
+    era: '复兴纪元',
+    year: '479',
+    month: '',
+    day: '不详',
+    precision: 'exact',
+    label: '复兴纪元479年',
+  };
+  raw.nodes.push({
+    ...structuredClone(makeResult().nodes[1]),
+    id: 'mother',
+    name: '测试母亲',
+    generation: -1,
+    provenance: 'generated',
+    relationToFocus: '母亲',
+    sourceRefs: [],
+    birth: { status: 'unknown', era: '', precision: 'unknown', label: '生年不详' },
+    death: { status: 'unknown', era: '', precision: 'unknown', label: '卒年不详' },
+  });
+  raw.edges[0].period = {
+    from: { status: 'unknown', era: '', precision: 'unknown', label: '不详' },
+    to: {
+      status: 'known',
+      era: '复兴纪元',
+      year: '479',
+      month: '0',
+      day: 'unknown',
+      precision: 'exact',
+      label: '复兴纪元479年',
+    },
+  };
+  raw.edges.push({
+    id: 'edge-mother',
+    from: 'mother',
+    to: 'focus',
+    relationType: 'parent',
+    label: '母女',
+    sourceRefs: [],
+  });
+
+  const parsed = parseAndValidateGenealogy(JSON.stringify(raw), {
+    requestId,
+    input,
+    context: makeContext(),
+  });
+  const father = parsed.nodes.find(node => node.id === 'father');
+  const mother = parsed.nodes.find(node => node.name === '测试母亲');
+  assert.equal(father?.birth.status, 'known');
+  assert.equal(father?.birth.year, 430);
+  assert.equal(father?.birth.month, null);
+  assert.equal(father?.birth.day, null);
+  assert.equal(father?.death.status, 'deceased');
+  assert.equal(father?.death.year, 479);
+  assert.equal(father?.death.month, null);
+  assert.equal(father?.death.day, null);
+  assert.equal(mother?.birth.year, null);
+  assert.equal(mother?.birth.month, null);
+  assert.equal(mother?.birth.day, null);
+  assert.equal(mother?.death.year, null);
+  assert.equal(parsed.edges[0]?.period?.from?.year, null);
+  assert.equal(parsed.edges[0]?.period?.from?.month, null);
+  assert.equal(parsed.edges[0]?.period?.to?.year, 479);
+  assert.equal(parsed.edges[0]?.period?.to?.month, null);
+  assert.equal(parsed.edges[0]?.period?.to?.day, null);
+
+  const crossContext = makeContext();
+  crossContext.evidenceBundle.personCanonViews![0].facts = [];
+  const crossRaw: Record<string, any> = structuredClone(makeResult());
+  crossRaw.nodes = [crossRaw.nodes[0]];
+  crossRaw.edges = [];
+  crossRaw.nodes[0].identity = {
+    lineageKind: 'cross-world-travel',
+    body: {
+      world: '地球',
+      birth: { status: 'known', era: '公元', year: '1950', precision: 'exact', label: '公元1950年' },
+    },
+    arrival: { status: 'known', era: '复兴纪元', year: '480', precision: 'exact', label: '复兴纪元480年' },
+    originAge: {
+      years: 60,
+      at: { status: 'known', era: '复兴纪元', year: '480', precision: 'exact', label: '复兴纪元480年' },
+    },
+  };
+  const parsedCross = parseAndValidateGenealogy(JSON.stringify(crossRaw), {
+    requestId,
+    input: { ...input, lineageKind: 'cross-world-travel' },
+    context: crossContext,
+  });
+  assert.equal(parsedCross.nodes[0]?.identity?.body?.birth?.year, 1950);
+  assert.equal(parsedCross.nodes[0]?.identity?.body?.birth?.month, null);
+  assert.equal(parsedCross.nodes[0]?.identity?.body?.birth?.day, null);
+  assert.equal(parsedCross.nodes[0]?.identity?.arrival?.year, 480);
+  assert.equal(parsedCross.nodes[0]?.identity?.originAge?.at.year, 480);
+
+  const malformed: Record<string, any> = structuredClone(makeResult());
+  malformed.nodes[1].birth.year = 'abc';
+  assert.throws(
+    () => parseAndValidateGenealogy(JSON.stringify(malformed), {
+      requestId,
+      input,
+      context: makeContext(),
+    }),
+    (error: unknown) => error instanceof GenealogyValidationError
+      && error.code === 'SCHEMA_INVALID'
+      && /nodes\[1\]\.birth\.year/u.test(error.message)
+      && /received="abc"/u.test(error.message),
+  );
+
+  const outOfRange: Record<string, any> = structuredClone(makeResult());
+  outOfRange.nodes[1].birth.month = '13';
+  assert.throws(
+    () => parseAndValidateGenealogy(JSON.stringify(outOfRange), {
+      requestId,
+      input,
+      context: makeContext(),
+    }),
+    (error: unknown) => error instanceof GenealogyValidationError
+      && error.code === 'SCHEMA_INVALID'
+      && /nodes\[1\]\.birth\.month/u.test(error.message)
+      && /received=13/u.test(error.message),
+  );
+});
+
+test('宗族译前门控跳过结构损坏或过半缺短传的日文草稿，并放行可局部补写的草稿', () => {
+  const japaneseValid: Record<string, any> = structuredClone(makeResult());
+  japaneseValid.nodes[1].summary = '先代の皇帝。';
+  japaneseValid.nodes[1].birth = {
+    status: 'known',
+    era: '旧紀元',
+    year: '-120',
+    month: '不明',
+    day: '不詳',
+    precision: 'approximate',
+    label: '旧紀元前120年頃',
+  };
+  delete japaneseValid.nodes[1].death.month;
+  delete japaneseValid.nodes[1].death.day;
+  assert.equal(isGenealogyDraftTranslatable(JSON.stringify(japaneseValid), { requestId, input }), true);
+
+  const malformed: Record<string, any> = structuredClone(japaneseValid);
+  malformed.nodes[1].birth.year = 'abc';
+  assert.equal(isGenealogyDraftTranslatable(JSON.stringify(malformed), { requestId, input }), false);
+
+  const halfMissing: Record<string, any> = structuredClone(japaneseValid);
+  halfMissing.nodes[1].profile = { personality: '', lifeExperience: '' };
+  assert.equal(isGenealogyDraftTranslatable(JSON.stringify(halfMissing), { requestId, input }), false);
+
+  const topUpRecoverable: Record<string, any> = structuredClone(japaneseValid);
+  topUpRecoverable.nodes[0].profile = { personality: '', lifeExperience: '' };
+  topUpRecoverable.nodes.push({
+    ...structuredClone(makeResult().nodes[1]),
+    id: 'mother',
+    name: '母后',
+    provenance: 'generated',
+    sourceRefs: [],
+  });
+  assert.equal(isGenealogyDraftTranslatable(JSON.stringify(topUpRecoverable), { requestId, input }), true);
+
+  const wrongRequest: Record<string, any> = structuredClone(japaneseValid);
+  wrongRequest.requestId = 'other-request';
+  assert.equal(isGenealogyDraftTranslatable(JSON.stringify(wrongRequest), { requestId, input }), false);
+});
+
+test('宗族工作流传入 shouldTranslateDraft 并在 SCHEMA_INVALID 修复提示中带出具体出错字段', async () => {
+  const repository = new MemoryGenealogyRepository();
+  const command = createButtonCommand('genealogy.generate', '对维奥莱塔·马克西姆·奥古斯塔生成宗族谱系');
+  assert.ok(command);
+  const broken: Record<string, any> = structuredClone(makeResult());
+  broken.nodes[1].birth.year = 'abc';
+  const brokenJson = JSON.stringify(broken);
+  const validJson = JSON.stringify(makeResult());
+
+  let calls = 0;
+  let repairPrompt = '';
+  let gateChecked = false;
+  const workflow = new GenealogyWorkflow({
+    contextAssembler: { async assemble() { return makeContext(); } },
+    generator: {
+      async generate(_taskType, prompt, options) {
+        calls += 1;
+        assert.equal(typeof options?.shouldTranslateDraft, 'function');
+        if (calls === 1) {
+          assert.equal(options!.shouldTranslateDraft!(brokenJson), false);
+          assert.equal(options!.shouldTranslateDraft!(validJson), true);
+          gateChecked = true;
+          return brokenJson;
+        }
+        repairPrompt = prompt;
+        return validJson;
+      },
+    },
+    repository,
+    rules: { generationContract: '宗族契约' },
+    createRequestId: () => requestId,
+    now: () => 1000,
+    async assertCurrent() {},
+  });
+
+  const record = await workflow.generate(command, input, {
+    namespace,
+    triggerMessageId: 8,
+    triggerTextHash: 'hash',
+    triggerSwipeId: 0,
+    lifecycleEpoch: 0,
+  });
+  assert.equal(calls, 2);
+  assert.equal(gateChecked, true);
+  assert.match(repairPrompt, /SCHEMA_INVALID/u);
+  assert.match(repairPrompt, /nodes\[1\]\.birth\.year/u);
+  assert.match(repairPrompt, /received="abc"/u);
+  assert.equal(record.result.nodes.length, 2);
 });

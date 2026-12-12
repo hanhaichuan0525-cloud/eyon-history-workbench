@@ -34,6 +34,63 @@ export class GenealogyValidationError extends Error {
   }
 }
 
+/**
+ * 译前结构门控：仅做语言无关的解析、占位归一、回显拦截、必需短传与 Schema 校验，
+ * 避免日文草稿本身就会整树进入修复时白白触发整棵谱系的回译。
+ */
+export function isGenealogyDraftTranslatable(
+  raw: string,
+  expected: {
+    requestId: string;
+    input: GenealogyGenerationInput;
+  },
+): boolean {
+  try {
+    let parsed: unknown = parseSingleJsonObject(raw, {
+      schema: 'eyon.genealogy.v2',
+      discriminators: { requestId: expected.requestId },
+    });
+    parsed = normalizeGenealogyModelPlaceholders(parsed, expected.input);
+    if (isGenealogyContextEcho(parsed)) return false;
+    if (GenealogyErrorSchema.safeParse(parsed).success) return false;
+    if (isRecord(parsed) && Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+      const missingCount = parsed.nodes.filter(node => {
+        if (!isRecord(node) || !isRecord(node.profile)) return true;
+        const personality = typeof node.profile.personality === 'string' ? node.profile.personality.trim() : '';
+        const lifeExperience = typeof node.profile.lifeExperience === 'string' ? node.profile.lifeExperience.trim() : '';
+        return !personality || !lifeExperience;
+      }).length;
+      if (missingCount * 2 >= parsed.nodes.length) return false;
+      // 少数节点（含中心人物）缺短传时，GenealogyWorkflow.tryProfileTopUp 会在译后局部补齐；
+      // 这里仅在本地副本上用占位文本放行 profile 字段，避免误跳过翻译导致日汉混排。
+      if (missingCount > 0) {
+        parsed = {
+          ...parsed,
+          nodes: parsed.nodes.map(node => (
+            isRecord(node) && isRecord(node.profile)
+              ? {
+                ...node,
+                profile: {
+                  personality: typeof node.profile.personality === 'string' && node.profile.personality.trim()
+                    ? node.profile.personality
+                    : 'placeholder',
+                  lifeExperience: typeof node.profile.lifeExperience === 'string' && node.profile.lifeExperience.trim()
+                    ? node.profile.lifeExperience
+                    : 'placeholder',
+                },
+              }
+              : node
+          )),
+        };
+      }
+    }
+    const result = GenealogyResultSchema.safeParse(parsed);
+    return result.success && result.data.requestId === expected.requestId;
+  } catch {
+    return false;
+  }
+}
+
 export function parseAndValidateGenealogy(
   raw: string,
   expected: {
@@ -75,7 +132,11 @@ export function parseAndValidateGenealogy(
 
   const result = GenealogyResultSchema.safeParse(parsed);
   if (!result.success) {
-    throw new GenealogyValidationError(result.error.message, 'SCHEMA_INVALID');
+    const summary = describeInvalidValues(result.error.issues, parsed);
+    const message = summary
+      ? `字段校验失败: ${summary}; ${result.error.message}`
+      : result.error.message;
+    throw new GenealogyValidationError(message, 'SCHEMA_INVALID');
   }
   const genealogy = result.data;
   const requestedKind = expected.input.lineageKind;
@@ -630,6 +691,7 @@ function normalizeGenealogyModelPlaceholders(
       isRecord(edge)
         ? {
           ...edge,
+          ...('period' in edge && edge.period !== undefined ? { period: normalizeEdgePeriod(edge.period) } : {}),
           sourceRefs: Array.isArray(edge.sourceRefs) ? edge.sourceRefs : [],
         }
         : edge
@@ -691,6 +753,9 @@ function normalizeGenealogyModelPlaceholders(
         identities: Array.isArray(node.identities) ? node.identities : [],
         lifeLevel: typeof node.lifeLevel === 'string' ? node.lifeLevel : '',
         sourceRefs: Array.isArray(node.sourceRefs) ? node.sourceRefs : [],
+        ...('identity' in cleanNode && cleanNode.identity !== undefined
+          ? { identity: normalizeIdentityDates(cleanNode.identity) }
+          : {}),
         birth: normalizeBirthDatePlaceholders(node.birth),
         death: normalizeDeathDatePlaceholders(node.death),
         professions: Array.isArray(node.professions) && node.professions.length === 0
@@ -711,9 +776,63 @@ function normalizeGenealogyModelPlaceholders(
   };
 }
 
+const EMPTY_DATE_NUMBER_PATTERN = /^(?:unknown|n\/?a|null|none|未知|不详|不詳|不明|无|無|待考|在世|存命)$/iu;
+
+function normalizeLifeDateNumber(value: unknown, allowZero: boolean): unknown {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') {
+    return !allowZero && value === 0 ? null : value;
+  }
+  if (typeof value !== 'string') return value;
+  const normalized = value.normalize('NFKC').trim();
+  if (!normalized || EMPTY_DATE_NUMBER_PATTERN.test(normalized)) return null;
+  if (/^[+-]?\d+$/u.test(normalized)) {
+    const parsed = Number(normalized);
+    if (Number.isSafeInteger(parsed)) {
+      return !allowZero && parsed === 0 ? null : parsed;
+    }
+  }
+  return value;
+}
+
+function normalizeEdgePeriod(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  return {
+    ...value,
+    ...('from' in value && value.from !== undefined ? { from: normalizeLifeDatePlaceholders(value.from) } : {}),
+    ...('to' in value && value.to !== undefined ? { to: normalizeLifeDatePlaceholders(value.to) } : {}),
+  };
+}
+
+function normalizeIdentityTrackDates(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  return {
+    ...value,
+    ...('birth' in value && value.birth !== undefined ? { birth: normalizeBirthDatePlaceholders(value.birth) } : {}),
+    ...('death' in value && value.death !== undefined ? { death: normalizeDeathDatePlaceholders(value.death) } : {}),
+  };
+}
+
+function normalizeIdentityDates(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  return {
+    ...value,
+    ...('body' in value && value.body !== undefined ? { body: normalizeIdentityTrackDates(value.body) } : {}),
+    ...('soul' in value && value.soul !== undefined ? { soul: normalizeIdentityTrackDates(value.soul) } : {}),
+    ...('arrival' in value && value.arrival !== undefined ? { arrival: normalizeLifeDatePlaceholders(value.arrival) } : {}),
+    ...('activation' in value && value.activation !== undefined ? { activation: normalizeLifeDatePlaceholders(value.activation) } : {}),
+    ...('incarnation' in value && value.incarnation !== undefined ? { incarnation: normalizeLifeDatePlaceholders(value.incarnation) } : {}),
+    ...('identityEnd' in value && value.identityEnd !== undefined ? { identityEnd: normalizeLifeDatePlaceholders(value.identityEnd) } : {}),
+    ...('originAge' in value && isRecord(value.originAge) && 'at' in value.originAge && value.originAge.at !== undefined
+      ? { originAge: { ...value.originAge, at: normalizeLifeDatePlaceholders(value.originAge.at) } }
+      : {}),
+  };
+}
+
 function normalizeBirthDatePlaceholders(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  const hasDate = typeof value.year === 'number';
+  const normalizedYear = normalizeLifeDateNumber(value.year, true);
+  const hasDate = typeof normalizedYear === 'number' && Number.isInteger(normalizedYear);
   const rawStatus = typeof value.status === 'string'
     ? value.status.normalize('NFKC').trim().toLowerCase()
     : value.status;
@@ -748,6 +867,8 @@ function normalizeDeathDatePlaceholders(value: unknown): unknown {
 }
 
 function normalizeDeathStatus(value: unknown, label: unknown, year: unknown): unknown {
+  const normalizedYear = normalizeLifeDateNumber(year, true);
+  const hasNumericYear = typeof normalizedYear === 'number' && Number.isInteger(normalizedYear);
   const normalized = typeof value === 'string'
     ? value.normalize('NFKC').trim().toLowerCase()
     : value;
@@ -760,9 +881,9 @@ function normalizeDeathStatus(value: unknown, label: unknown, year: unknown): un
   }
   if (['unknown', '未知', '不详'].includes(String(normalized))) return 'unknown';
   if (['known', '明确', '已知'].includes(String(normalized))) {
-    return typeof year === 'number' ? 'deceased' : 'unknown';
+    return hasNumericYear ? 'deceased' : 'unknown';
   }
-  return typeof year === 'number' ? 'deceased' : 'unknown';
+  return hasNumericYear ? 'deceased' : 'unknown';
 }
 
 function normalizeLifeDatePlaceholders(value: unknown): unknown {
@@ -782,9 +903,42 @@ function normalizeLifeDatePlaceholders(value: unknown): unknown {
   }
   return {
     ...value,
-    month: value.month === 0 ? null : value.month,
-    day: value.day === 0 ? null : value.day,
+    year: normalizeLifeDateNumber(value.year, true),
+    month: normalizeLifeDateNumber(value.month, false),
+    day: normalizeLifeDateNumber(value.day, false),
   };
+}
+
+function readPath(root: unknown, path: readonly PropertyKey[]): unknown {
+  let current = root;
+  for (const segment of path) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<PropertyKey, unknown>)[segment];
+  }
+  return current;
+}
+
+function formatIssuePath(path: readonly PropertyKey[]): string {
+  return path.reduce<string>((result, segment) => {
+    if (typeof segment === 'number') return `${result}[${segment}]`;
+    const key = String(segment);
+    return result ? `${result}.${key}` : key;
+  }, '');
+}
+
+function describeInvalidValues(
+  issues: ReadonlyArray<{ path: readonly PropertyKey[]; code: string }>,
+  parsed: unknown,
+): string {
+  const details = issues.slice(0, 6).map(issue => {
+    const path = formatIssuePath(issue.path) || '<root>';
+    const received = readPath(parsed, issue.path);
+    const rawRendered = received === undefined ? 'undefined' : (JSON.stringify(received) ?? String(received));
+    const rendered = rawRendered.length > 80 ? `${rawRendered.slice(0, 77)}...` : rawRendered;
+    return `${path} (${issue.code}) received=${rendered}`;
+  });
+  const suffix = issues.length > 6 ? ` 等共 ${issues.length} 处` : '';
+  return details.length ? `${details.join('; ')}${suffix}` : '';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

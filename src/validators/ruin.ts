@@ -320,7 +320,7 @@ function normalizeOutlineNodes(
       causalMechanism: textValue(source.causalMechanism) || nodeSummary,
       participants: stringArray(source.participants),
       interests: [],
-      materialConditions: stringArray(source.materialConditions),
+      materialConditions: materialConditionsArray(source.materialConditions),
       opposition: textValue(source.opposition),
       visibleTrace: textValue(source.visibleTrace) || nodeSummary,
       intervention: textValue(source.intervention) || defaultStageIntervention(kind),
@@ -352,7 +352,7 @@ function normalizeExpandedCandidate(
       causalMechanism: textValue(detail.causalMechanism) || node.causalMechanism,
       participants: mergeUniqueStrings(node.participants, stringArray(detail.participants)),
       interests: normalizeInterests(detail.interests),
-      materialConditions: stringArray(detail.materialConditions, node.materialConditions),
+      materialConditions: materialConditionsArray(detail.materialConditions, node.materialConditions),
       opposition: textValue(detail.opposition) || node.opposition,
       visibleTrace: textValue(detail.visibleTrace) || node.visibleTrace,
       intervention: textValue(detail.intervention) || node.intervention
@@ -1490,6 +1490,12 @@ function stringArray(value: unknown, fallback: string[] = []): string[] {
   if (!Array.isArray(value)) return [...fallback];
   const result = value.map(textValue).filter(Boolean);
   return result.length ? result : [...fallback];
+}
+
+function materialConditionsArray(value: unknown, fallback: string[] = []): string[] {
+  if (Array.isArray(value)) return stringArray(value, fallback);
+  const single = textValue(value);
+  return single ? [single] : [...fallback];
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {

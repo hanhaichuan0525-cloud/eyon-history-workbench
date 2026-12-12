@@ -189,7 +189,7 @@ const RUIN_NODE_SCHEMA: JsonSchemaObject = {
         required: ['actor', 'wants', 'fears'],
       },
     },
-    materialConditions: { type: 'string' },
+    materialConditions: { type: 'array', items: { type: 'string' } },
     opposition: { type: 'string' },
     visibleTrace: { type: 'string' },
     intervention: { type: 'string' },
@@ -298,7 +298,7 @@ const RUIN_TASK_V1_SCHEMA: JsonSchemaObject = {
       properties: {
         title: { type: 'string' },
         mode: { type: 'string', enum: ['个人', '团队'] },
-        status: { type: 'string' },
+        status: { type: 'string', enum: ['进行中'] },
         attention: { type: 'string', enum: ['高', '中', '低'] },
         progress: { type: 'string' },
         detail: { type: 'string' },
@@ -1136,6 +1136,8 @@ const SCHEMA_REGISTRY: Record<string, JsonSchemaObject> = {
   'eyon.shixiang.creature.v1': buildShixiangSchema('eyon.shixiang.creature.v1', SHIXIANG_DOSSIER_SCHEMAS.creature),
   'eyon.shixiang.place.v1': buildShixiangSchema('eyon.shixiang.place.v1', SHIXIANG_DOSSIER_SCHEMAS.place),
 };
+
+export const WORKBENCH_DOCUMENT_SCHEMA_IDS: readonly string[] = Object.keys(SCHEMA_REGISTRY);
 
 export function resolveWorkbenchDocumentSchema(
   schemaId?: string,

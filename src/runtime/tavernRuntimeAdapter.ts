@@ -51,14 +51,7 @@ interface TavernHostBindings {
   }): boolean;
   generate(config: Parameters<TavernRuntime['generate']>[0]): Promise<string>;
   generateRaw(config: Parameters<TavernRuntime['generateRaw']>[0]): Promise<string>;
-  generateCustomRaw?(config: {
-    messages: RuntimePrompt[];
-    custom_api: RuntimeCustomApi;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-    stream?: boolean;
-    deepseekStructured?: boolean;
-  }): Promise<unknown>;
+  generateCustomRaw?: TavernRuntime['generateCustomRaw'];
 }
 
 export type CustomApiFailureKind =
@@ -452,6 +445,12 @@ export async function requestCustomChatCompletion(
      * archive（工具档案） → tools（带模块 Schema 工具） → tools-generic（通用工具） → plain（纯 JSON）。
      */
     archiveMessages?: ToolTransportMessage[];
+    /** 内部/测试覆写：SSE 收到 finish_reason 后等待 [DONE] 或尾包 usage 的宽限毫秒数。 */
+    sseFinishGraceMs?: number;
+    /** 内部/测试覆写：非 plain 档位在未收到有效载荷前的静默降级阈值（毫秒，0 关闭）。 */
+    toolStallTimeoutMs?: number;
+    /** 内部/测试覆写：SSE 收到有效载荷后的完全静默断流阈值（毫秒，0 关闭）。 */
+    streamIdleTimeoutMs?: number;
   },
 ): Promise<unknown> {
   const endpoint = requireCustomApiBaseUrl(config.custom_api.apiurl ?? '');
@@ -536,65 +535,138 @@ export async function requestCustomChatCompletion(
 
   // 挂起保护：中转 API 上游可能既不返回也不报错（连接僵死、上游排队、半开连接），
   // 没有超时会导致生成任务无限等待、并发池槽位被永久占用。
-  // 超时后抛 transport 错误，由上层决定重试策略。
+  // 超时后抛 transport 错误（附带无密钥诊断摘要，供手机端错误日志定位），由上层决定重试策略。
   // timeoutMs <= 0 表示不限制（对齐参考工作流助手的无限等待语义）。
   const timeoutMs = config.timeoutMs ?? CUSTOM_API_TIMEOUT_MS;
+  const requestStartedAt = Date.now();
+  const sseFinishGraceMs = config.sseFinishGraceMs ?? DEFAULT_SSE_FINISH_GRACE_MS;
+  const streamIdleTimeoutMs = config.streamIdleTimeoutMs
+    ?? (timeoutMs > 0 ? Math.min(DEFAULT_STREAM_IDLE_TIMEOUT_MS, Math.max(30_000, timeoutMs)) : 0);
+  const visibilityTracker = trackPageHidden(globalObject);
   const timeoutController = new AbortController();
-  const timeoutError = new CustomApiRequestError(
-    'transport',
-    `Custom API request timed out after ${timeoutMs}ms`,
-  );
   let timedOut = false;
   const timeoutTimer = timeoutMs > 0
     ? setTimeout(() => {
       timedOut = true;
-      timeoutController.abort(timeoutError);
+      timeoutController.abort(new Error(`Custom API request timed out after ${timeoutMs}ms`));
     }, timeoutMs)
     : null;
   const onExternalAbort = () => timeoutController.abort(config.signal?.reason);
   if (config.signal?.aborted) onExternalAbort();
   else config.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  const executeAttempt = async (mode: DispatchMode): Promise<{ response: Response; rawBody: string }> => {
-    let res: Response;
-    try {
-      res = await fetchFunction('/api/backends/chat-completions/generate', {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildRequestBody(mode)),
-        signal: timeoutController.signal,
-      });
-    } catch (cause) {
-      if (config.signal?.aborted) throw cause;
-      if (timedOut) throw timeoutError;
-      throw new CustomApiRequestError(
-        'transport',
-        `Custom API transport failed: ${errorMessage(cause)}`,
-        { cause },
-      );
-    }
+  const attemptTrace: string[] = [];
+  const remainingTimeoutMs = () => (timeoutMs > 0 ? Math.max(0, timeoutMs - (Date.now() - requestStartedAt)) : 0);
+  const resolveToolStallMs = (mode: DispatchMode, hasPlainFallback: boolean): number => {
+    if (mode === 'plain' || !hasPlainFallback) return 0;
+    if (config.toolStallTimeoutMs !== undefined) return Math.max(0, config.toolStallTimeoutMs);
+    if (timeoutMs < 60_000) return 0;
+    return Math.min(DEFAULT_TOOL_STALL_TIMEOUT_MS, Math.floor(timeoutMs * 0.45));
+  };
+  const createTransportError = (
+    baseMessage: string,
+    telemetry: AttemptTelemetry,
+    options?: { status?: number; cause?: unknown },
+  ) => new CustomApiRequestError(
+    'transport',
+    `${baseMessage} ${formatTransportDiagnostic(attemptTrace, telemetry, visibilityTracker.wasHidden())}`,
+    options,
+  );
 
-    let bodyText = '';
-    try {
-      bodyText = await readResponseText(res);
-    } catch (cause) {
-      if (config.signal?.aborted) throw cause;
-      if (timedOut) throw timeoutError;
-      throw new CustomApiRequestError(
-        'transport',
-        `Custom API response stream closed prematurely: ${errorMessage(cause)}`,
-        { status: res.status, cause },
-      );
+  const executeAttempt = async (
+    mode: DispatchMode,
+    stallTimeoutMs: number,
+  ): Promise<
+    | { ok: true; response: Response; rawBody: string; telemetry: AttemptTelemetry }
+    | { ok: false; stalled: true; telemetry: AttemptTelemetry }
+  > => {
+    const telemetry = createAttemptTelemetry(mode, useStream);
+    const attemptController = new AbortController();
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+    const effectiveStallMs = stallTimeoutMs > 0 && timeoutMs > 0
+      ? Math.min(stallTimeoutMs, Math.max(1, remainingTimeoutMs()))
+      : stallTimeoutMs;
+    if (effectiveStallMs > 0) {
+      stallTimer = setTimeout(() => {
+        if (telemetry.firstPayloadAt !== null || timedOut || config.signal?.aborted) return;
+        stalled = true;
+        telemetry.endedBy = 'tool_stall';
+        attemptController.abort(new Error(`tool tier stalled after ${effectiveStallMs}ms`));
+      }, effectiveStallMs);
     }
-    return { response: res, rawBody: bodyText };
+    const onParentAbort = () => attemptController.abort(timeoutController.signal.reason);
+    if (timeoutController.signal.aborted) onParentAbort();
+    else timeoutController.signal.addEventListener('abort', onParentAbort, { once: true });
+
+    try {
+      let res: Response;
+      try {
+        res = await raceWithAbort(
+          fetchFunction('/api/backends/chat-completions/generate', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildRequestBody(mode)),
+            signal: attemptController.signal,
+          }),
+          attemptController.signal,
+        );
+        telemetry.headersAt = Date.now();
+        telemetry.status = res.status;
+      } catch (cause) {
+        if (config.signal?.aborted) throw cause;
+        if (timedOut) throw createTransportError(`Custom API request timed out after ${timeoutMs}ms`, telemetry, { cause });
+        if (stalled) return { ok: false, stalled: true, telemetry };
+        throw createTransportError(`Custom API transport failed: ${errorMessage(cause)}`, telemetry, { cause });
+      }
+
+      let bodyText = '';
+      try {
+        bodyText = await readResponseText(res, {
+          signal: attemptController.signal,
+          telemetry,
+          finishGraceMs: sseFinishGraceMs,
+          idleTimeoutMs: streamIdleTimeoutMs,
+          onFirstPayload: clearStallTimer,
+        });
+      } catch (cause) {
+        if (config.signal?.aborted) throw cause;
+        if (timedOut) {
+          throw createTransportError(`Custom API request timed out after ${timeoutMs}ms`, telemetry, { status: res.status, cause });
+        }
+        if (stalled) return { ok: false, stalled: true, telemetry };
+        if (telemetry.endedBy === 'idle_timeout') {
+          throw createTransportError(
+            `Custom API stream timed out after ${streamIdleTimeoutMs}ms without data`,
+            telemetry,
+            { status: res.status, cause },
+          );
+        }
+        throw createTransportError(
+          `Custom API response stream closed prematurely: ${errorMessage(cause)}`,
+          telemetry,
+          { status: res.status, cause },
+        );
+      }
+      return { ok: true, response: res, rawBody: bodyText, telemetry };
+    } finally {
+      clearStallTimer();
+      timeoutController.signal.removeEventListener('abort', onParentAbort);
+    }
   };
 
   let response: Response;
   let rawBody = '';
   try {
     // 阶梯：工具档案（模块 Schema） → 工具档案（通用 Schema） → 仅工具（模块 Schema） → 仅工具（通用 Schema） → 纯 JSON。
-    // 每一级只在「网关不接受该级参数」（400/422）或 HTTP 200 空回/畸形工具调用时下降，
-    // 并在当前宿主会话内按接口+模型记住降级结果，避免每次请求重复空回一次。
+    // 遇到 400/422 或 HTTP 200 空回/畸形工具调用时逐级下降并记住同会话档位；
+    // 若非 plain 档位长时间零有效载荷挂起，则在本轮直接切到 plain，避免单个档位吃满全部超时。
     const hostCache = getHostToolModeCache(globalObject);
     const modelKey = `${endpoint}::${config.custom_api.model ?? ''}`;
     const archiveBlockedKey = `${modelKey}::no-archive`;
@@ -617,8 +689,25 @@ export async function requestCustomChatCompletion(
       if (config.toolDocumentSchema || genericOnlyForSchema) planned.push('tools-generic');
     }
     planned.push('plain');
+    const plainIndex = planned.indexOf('plain');
     let index = 0;
-    let attempt = await executeAttempt(planned[index]!);
+    const runWithStallFallback = async () => {
+      const current = planned[index]!;
+      const outcome = await executeAttempt(current, resolveToolStallMs(current, plainIndex > index));
+      if (outcome.ok) return outcome;
+      if (outcome.stalled && plainIndex > index) {
+        const elapsedSec = formatSeconds(Date.now() - outcome.telemetry.startedAt);
+        const stageNote = outcome.telemetry.status === null ? '无响应头' : `HTTP ${outcome.telemetry.status} 无有效首字`;
+        attemptTrace.push(`${current}(卡顿 ${elapsedSec}, ${stageNote})`);
+        console.warn(`[伊雍工作台] 当前接口在 ${current} 档位等待 ${elapsedSec} 仍${stageNote}，本轮已自动回退为标准 JSON`);
+        index = plainIndex;
+        const plainOutcome = await executeAttempt('plain', 0);
+        if (plainOutcome.ok) return plainOutcome;
+        throw createTransportError(`Custom API request timed out after ${timeoutMs}ms`, plainOutcome.telemetry);
+      }
+      throw createTransportError(`Custom API request timed out after ${timeoutMs}ms`, outcome.telemetry);
+    };
+    let attempt = await runWithStallFallback();
     while (index < planned.length - 1) {
       const httpRejected = !attempt.response.ok
         && (attempt.response.status === 400 || attempt.response.status === 422);
@@ -645,6 +734,7 @@ export async function requestCustomChatCompletion(
       const causeText = httpRejected
         ? `返回 HTTP ${attempt.response.status}，不支持${label}`
         : `在${label}下返回 HTTP ${attempt.response.status} 空响应（${emptyToolResult!.reason}）`;
+      attemptTrace.push(`${current}(${httpRejected ? `HTTP ${attempt.response.status}` : emptyToolResult!.reason})`);
       console.warn(`[伊雍工作台] 当前接口${causeText}，已自动降级为 ${nextLabel}`);
       if ((current === 'archive' || current === 'archive-generic') && (next === 'tools' || next === 'tools-generic')) {
         hostCache.set(archiveBlockedKey, 'no-archive');
@@ -657,7 +747,7 @@ export async function requestCustomChatCompletion(
         hostCache.set(modelKey, 'plain');
       }
       index += 1;
-      attempt = await executeAttempt(next);
+      attempt = await runWithStallFallback();
     }
     // 若 archive / archive-generic 因网关拒绝档案消息而失败，但降级到带模块 Schema 的 tools 成功，
     // 说明模块 Schema 本身可用，撤销临时写入的 archive-generic 标记，仅保留 no-archive 标记。
@@ -669,6 +759,7 @@ export async function requestCustomChatCompletion(
   } finally {
     if (timeoutTimer !== null) clearTimeout(timeoutTimer);
     config.signal?.removeEventListener('abort', onExternalAbort);
+    visibilityTracker.dispose();
   }
   if (!response.ok) {
     throw new CustomApiRequestError(
@@ -924,38 +1015,360 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const SSE_DONE_LINE_RE = /(?:^|\r?\n)\s*data:\s*\[DONE\]\s*(?:\r?\n|$)/u;
+const DEFAULT_SSE_FINISH_GRACE_MS = 3_000;
+const DEFAULT_TOOL_STALL_TIMEOUT_MS = 150_000;
+const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 120_000;
 
-async function readResponseText(response: Response): Promise<string> {
+interface AttemptTelemetry {
+  mode: string;
+  stream: boolean;
+  startedAt: number;
+  headersAt: number | null;
+  firstPayloadAt: number | null;
+  lastChunkAt: number | null;
+  status: number | null;
+  isSse: boolean;
+  chunks: number;
+  bytes: number;
+  sawDone: boolean;
+  finishReasons: string[];
+  endedBy: 'pending' | 'eof' | 'done' | 'finish_reason_idle' | 'idle_timeout' | 'tool_stall';
+}
+
+function createAttemptTelemetry(mode: string, stream: boolean): AttemptTelemetry {
+  return {
+    mode,
+    stream,
+    startedAt: Date.now(),
+    headersAt: null,
+    firstPayloadAt: null,
+    lastChunkAt: null,
+    status: null,
+    isSse: false,
+    chunks: 0,
+    bytes: 0,
+    sawDone: false,
+    finishReasons: [],
+    endedBy: 'pending',
+  };
+}
+
+function formatSeconds(ms: number): string {
+  return `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+}
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)}KB` : `${bytes}B`;
+}
+
+function formatTransportDiagnostic(
+  attemptTrace: readonly string[],
+  current: AttemptTelemetry,
+  wasHidden: boolean,
+): string {
+  const now = Date.now();
+  const chain = [...attemptTrace, current.mode].join('→');
+  const statusText = current.status === null ? '无响应头' : `HTTP ${current.status}`;
+  const ttfbText = current.headersAt === null ? '未收到响应头' : `响应头 ${formatSeconds(current.headersAt - current.startedAt)}`;
+  const payloadText = current.firstPayloadAt === null
+    ? '有效首字 未收到'
+    : `有效首字 ${formatSeconds(current.firstPayloadAt - current.startedAt)}`;
+  const chunkText = current.chunks > 0 && current.lastChunkAt !== null
+    ? `分片 ${current.chunks}/${formatBytes(current.bytes)}，末包距今 ${formatSeconds(now - current.lastChunkAt)}`
+    : '分片 0';
+  const finishText = current.finishReasons.length ? current.finishReasons.join('|') : '无';
+  const parts = [
+    `mode=${chain}`,
+    `stream=${current.stream ? 'on' : 'off'}`,
+    statusText,
+    ttfbText,
+    payloadText,
+    chunkText,
+    `finish=${finishText}`,
+    `[DONE]=${current.sawDone ? '是' : '否'}`,
+    `曾切后台=${wasHidden ? '是' : '否'}`,
+  ];
+  return `[诊断 ${parts.join(' | ')}]`;
+}
+
+function trackPageHidden(globalObject: Record<string, unknown>): {
+  wasHidden: () => boolean;
+  dispose: () => void;
+} {
+  const rawDoc = globalObject.document;
+  if (!isRecord(rawDoc)) return { wasHidden: () => false, dispose: () => undefined };
+  let hidden = rawDoc.visibilityState === 'hidden';
+  const add = typeof rawDoc.addEventListener === 'function'
+    ? rawDoc.addEventListener as (type: string, listener: () => void) => void
+    : null;
+  const remove = typeof rawDoc.removeEventListener === 'function'
+    ? rawDoc.removeEventListener as (type: string, listener: () => void) => void
+    : null;
+  const onVisibilityChange = () => {
+    if (rawDoc.visibilityState === 'hidden') hidden = true;
+  };
+  try {
+    add?.call(rawDoc, 'visibilitychange', onVisibilityChange);
+  } catch {
+    // 非标准宿主 document 不支持监听时静默退回初始状态。
+  }
+  return {
+    wasHidden: () => hidden || rawDoc.visibilityState === 'hidden',
+    dispose: () => {
+      try {
+        remove?.call(rawDoc, 'visibilitychange', onVisibilityChange);
+      } catch {
+        // 清理失败不影响主流程。
+      }
+    },
+  };
+}
+
+async function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    throw signal.reason ?? new Error('request aborted');
+  }
+  let onAbort: (() => void) | null = null;
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      onAbort = () => {
+        void promise.catch(() => undefined);
+        reject(signal.reason ?? new Error('request aborted'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(resolve, reject);
+    });
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function cancelReaderBounded(reader: { cancel(reason?: unknown): Promise<unknown> }): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      reader.cancel().catch(() => undefined),
+      new Promise<void>(resolve => {
+        timer = setTimeout(resolve, 50);
+      }),
+    ]);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+function payloadHasActiveOutput(value: unknown, depth = 0): boolean {
+  if (value === null || value === undefined || depth > 6) return false;
+  if (payloadHasTextOrToolArgs(value, depth)) return true;
+  if (Array.isArray(value)) return value.some(item => payloadHasActiveOutput(item, depth + 1));
+  if (typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  for (const key of ['reasoning', 'reasoning_content', 'thinking'] as const) {
+    const val = record[key];
+    if (typeof val === 'string' && val.trim().length > 0) return true;
+  }
+  for (const nestedKey of ['choices', 'message', 'delta', 'candidates', 'content', 'parts'] as const) {
+    if (record[nestedKey] !== undefined && typeof record[nestedKey] === 'object'
+      && payloadHasActiveOutput(record[nestedKey], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface ReadResponseOptions {
+  signal: AbortSignal;
+  telemetry: AttemptTelemetry;
+  finishGraceMs: number;
+  idleTimeoutMs: number;
+  onFirstPayload: () => void;
+}
+
+async function readResponseText(response: Response, options: ReadResponseOptions): Promise<string> {
+  const { signal, telemetry, finishGraceMs, idleTimeoutMs, onFirstPayload } = options;
   if (!response.body || typeof response.body.getReader !== 'function') {
-    return response.text();
+    const text = await raceWithAbort(response.text(), signal);
+    if (text) {
+      const now = Date.now();
+      telemetry.chunks = 1;
+      telemetry.bytes = text.length;
+      telemetry.lastChunkAt = now;
+      if (telemetry.firstPayloadAt === null) {
+        telemetry.firstPayloadAt = now;
+        onFirstPayload();
+      }
+    }
+    telemetry.endedBy = 'eof';
+    return text;
   }
   const contentType = response.headers?.get?.('content-type') ?? '';
   let isSse = /text\/event-stream/iu.test(contentType);
+  telemetry.isSse = isSse;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const chunks: string[] = [];
   let tail = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value) {
-      const text = decoder.decode(value, { stream: true });
-      chunks.push(text);
-      if (!isSse && chunks.length <= 3 && /^\s*(?:data:|event:|:\s)/mu.test(text)) {
-        isSse = true;
+  let lineBuffer = '';
+  let finishGraceTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let interrupt: ((outcome: { kind: 'finish_grace' } | { kind: 'error'; error: unknown }) => void) | null = null;
+
+  const clearFinishGrace = () => {
+    if (finishGraceTimer !== null) {
+      clearTimeout(finishGraceTimer);
+      finishGraceTimer = null;
+    }
+  };
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+  const armFinishGrace = () => {
+    if (finishGraceMs <= 0) return;
+    clearFinishGrace();
+    finishGraceTimer = setTimeout(() => {
+      telemetry.endedBy = 'finish_reason_idle';
+      interrupt?.({ kind: 'finish_grace' });
+    }, finishGraceMs);
+  };
+  const armIdleTimer = () => {
+    if (!isSse || idleTimeoutMs <= 0 || telemetry.firstPayloadAt === null || telemetry.finishReasons.length > 0) {
+      clearIdleTimer();
+      return;
+    }
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      telemetry.endedBy = 'idle_timeout';
+      interrupt?.({ kind: 'error', error: new Error(`SSE stream idle for ${idleTimeoutMs}ms`) });
+    }, idleTimeoutMs);
+  };
+  const inspectSseLine = (rawLine: string): boolean => {
+    const trimmed = rawLine.trim();
+    if (!trimmed.startsWith('data:')) return false;
+    const payloadText = trimmed.slice(5).trim();
+    if (!payloadText) return false;
+    if (payloadText === '[DONE]') {
+      telemetry.sawDone = true;
+      return false;
+    }
+    try {
+      const parsed = JSON.parse(payloadText) as unknown;
+      const reasons = collectPayloadFinishReasons(parsed);
+      for (const reason of reasons) {
+        if (!telemetry.finishReasons.includes(reason)) telemetry.finishReasons.push(reason);
       }
-      if (isSse) {
-        const probe = `${tail}${text}`;
-        if (SSE_DONE_LINE_RE.test(probe)) {
-          await reader.cancel().catch(() => undefined);
-          break;
+      if (telemetry.firstPayloadAt === null && payloadHasActiveOutput(parsed)) {
+        telemetry.firstPayloadAt = Date.now();
+        onFirstPayload();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  try {
+    for (;;) {
+      const step = await new Promise<
+        | { kind: 'chunk'; value: Uint8Array<ArrayBufferLike> | undefined; done: boolean }
+        | { kind: 'finish_grace' }
+        | { kind: 'error'; error: unknown }
+      >(resolve => {
+        if (signal.aborted) {
+          resolve({ kind: 'error', error: signal.reason ?? new Error('request aborted') });
+          return;
         }
-        tail = probe.slice(-64);
+        if (telemetry.endedBy === 'finish_reason_idle') {
+          resolve({ kind: 'finish_grace' });
+          return;
+        }
+        if (telemetry.endedBy === 'idle_timeout') {
+          resolve({ kind: 'error', error: new Error(`SSE stream idle for ${idleTimeoutMs}ms`) });
+          return;
+        }
+        let settled = false;
+        const finish = (result:
+          | { kind: 'chunk'; value: Uint8Array<ArrayBufferLike> | undefined; done: boolean }
+          | { kind: 'finish_grace' }
+          | { kind: 'error'; error: unknown }) => {
+          if (settled) return;
+          settled = true;
+          interrupt = null;
+          signal.removeEventListener('abort', onAbort);
+          resolve(result);
+        };
+        const onAbort = () => finish({ kind: 'error', error: signal.reason ?? new Error('request aborted') });
+        interrupt = finish;
+        signal.addEventListener('abort', onAbort, { once: true });
+        reader.read().then(
+          ({ value, done }) => finish({ kind: 'chunk', value, done }),
+          error => finish({ kind: 'error', error }),
+        );
+      });
+      if (step.kind === 'finish_grace') {
+        await cancelReaderBounded(reader);
+        break;
+      }
+      if (step.kind === 'error') {
+        await cancelReaderBounded(reader);
+        throw step.error;
+      }
+      if (step.done) {
+        telemetry.endedBy = 'eof';
+        break;
+      }
+      if (step.value) {
+        const now = Date.now();
+        telemetry.chunks += 1;
+        telemetry.bytes += step.value.byteLength;
+        telemetry.lastChunkAt = now;
+        const text = decoder.decode(step.value, { stream: true });
+        chunks.push(text);
+        if (!isSse && chunks.length <= 3 && /^\s*(?:data:|event:|:\s)/mu.test(text)) {
+          isSse = true;
+          telemetry.isSse = true;
+        }
+        if (isSse) {
+          const probe = `${tail}${text}`;
+          if (SSE_DONE_LINE_RE.test(probe)) {
+            telemetry.sawDone = true;
+            telemetry.endedBy = 'done';
+            await cancelReaderBounded(reader);
+            break;
+          }
+          tail = probe.slice(-64);
+          const combined = `${lineBuffer}${text}`;
+          const lines = combined.split(/\r?\n/u);
+          lineBuffer = lines.pop() ?? '';
+          let sawJsonData = false;
+          for (const line of lines) {
+            if (inspectSseLine(line)) sawJsonData = true;
+          }
+          // 收到结束标记后仅留短暂宽限承接紧随其后的 usage 尾包；保活注释（: ping）不重置宽限。
+          if (telemetry.finishReasons.length > 0 && (finishGraceTimer === null || sawJsonData)) {
+            armFinishGrace();
+          }
+          armIdleTimer();
+        } else if (step.value.byteLength > 0 && telemetry.firstPayloadAt === null) {
+          telemetry.firstPayloadAt = now;
+          onFirstPayload();
+        }
       }
     }
+    const flushed = decoder.decode();
+    chunks.push(flushed);
+    if (isSse && `${lineBuffer}${flushed}`.trim()) {
+      inspectSseLine(`${lineBuffer}${flushed}`);
+    }
+    return chunks.join('');
+  } finally {
+    clearFinishGrace();
+    clearIdleTimer();
+    interrupt = null;
   }
-  chunks.push(decoder.decode());
-  return chunks.join('');
 }
 
 const TOOL_ONLY_AUDIT_KEYS = new Set(['audit', '_audit', 'reasoning', 'think', 'notes']);

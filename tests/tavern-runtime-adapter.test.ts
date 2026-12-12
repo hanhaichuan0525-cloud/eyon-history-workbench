@@ -710,3 +710,143 @@ test('档案布局遇空回时优先降级为 archive-generic 并缓存，网关
   assert.equal(bodiesB[3]!.custom_prompt_post_processing, 'strict');
   assert.match(String(bodiesB[3]!.custom_include_body ?? ''), /"required":\["schema"\]/u);
 });
+
+test('SSE 收到 finish_reason 后缺少 data: [DONE] 时在宽限后主动收口，并保留尾包 usage 且不被保活注释拖死', async () => {
+  const encoder = new TextEncoder();
+  let streamCancelled = false;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  const openEndedNoDone = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{\\"ok\\":true}"},"finish_reason":"stop"}]}\n\n'));
+      setTimeout(() => {
+        try {
+          controller.enqueue(encoder.encode('data: {"usage":{"total_tokens":77}}\n\n'));
+        } catch { /* stream already cancelled */ }
+      }, 15);
+      pingTimer = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(': keep-alive\n\n'));
+        } catch {
+          if (pingTimer) clearInterval(pingTimer);
+        }
+      }, 15);
+    },
+    cancel() {
+      streamCancelled = true;
+      if (pingTimer) clearInterval(pingTimer);
+    },
+  });
+  const payload = await requestCustomChatCompletion({
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async () => new Response(openEndedNoDone, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    }),
+  }, {
+    messages: [{ role: 'user', content: 'genealogy' }],
+    custom_api: { apiurl: 'https://relay.example.com', key: 'secret-key', model: 'vertex-m' },
+    stream: true,
+    timeoutMs: 2_000,
+    sseFinishGraceMs: 50,
+  });
+  assert.equal(streamCancelled, true, '宽限到期后应主动取消底层连接');
+  assert.ok(Array.isArray(payload) && payload.length === 2, '应保留宽限内到达的 usage 尾包');
+});
+
+test('非 plain 工具档位零有效载荷挂起时本轮直降 plain，且不永久锁死会话缓存', async () => {
+  const archiveMessages = [
+    { role: 'system' as const, content: 'sys' },
+    { role: 'user' as const, content: 'read archive' },
+    {
+      role: 'assistant' as const,
+      content: '',
+      tool_calls: [{ id: 'eyon_archive_1', type: 'function' as const, function: { name: 'read_context_archive', arguments: '{}' } }],
+    },
+    { role: 'tool' as const, tool_call_id: 'eyon_archive_1', name: 'read_context_archive', content: '{"sections":[]}' },
+    { role: 'user' as const, content: 'task' },
+  ];
+  const sent: Array<Record<string, unknown>> = [];
+  const host = {
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async (_url: string, init: { body: string; signal?: AbortSignal }) => {
+      const parsed = JSON.parse(init.body) as Record<string, unknown>;
+      sent.push(parsed);
+      if (sent.length === 1) {
+        return await new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }],
+      }), { status: 200 });
+    },
+  };
+  await requestCustomChatCompletion(host, {
+    messages: [{ role: 'user', content: 'task' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'secret-key', model: 'vertex-stall' },
+    stream: true,
+    toolCallStructured: true,
+    timeoutMs: 2_000,
+    toolStallTimeoutMs: 40,
+  });
+  assert.equal(sent.length, 2, 'archive 挂起后应直接回退到 plain，而非逐级重试全部工具档位');
+  assert.equal('custom_include_body' in sent[1]!, false);
+
+  await requestCustomChatCompletion(host, {
+    messages: [{ role: 'user', content: 'task2' }],
+    archiveMessages,
+    custom_api: { apiurl: 'https://relay.example.com', key: 'secret-key', model: 'vertex-stall' },
+    stream: true,
+    toolCallStructured: true,
+    timeoutMs: 2_000,
+    toolStallTimeoutMs: 40,
+  });
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2]!.custom_prompt_post_processing, 'none', '单次卡顿不应永久把同会话模型锁死为 plain');
+});
+
+test('超时与流中断流错误附带无密钥诊断摘要并记录切后台状态', async () => {
+  const encoder = new TextEncoder();
+  const listeners: Array<() => void> = [];
+  const fakeDoc = {
+    visibilityState: 'visible',
+    addEventListener: (type: string, fn: () => void) => {
+      if (type === 'visibilitychange') listeners.push(fn);
+    },
+    removeEventListener: (type: string, fn: () => void) => {
+      const idx = listeners.indexOf(fn);
+      if (idx >= 0) listeners.splice(idx, 1);
+    },
+  };
+  const stalledAfterChunk = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"{\\"partial\\":"}}]}\n\n'));
+      fakeDoc.visibilityState = 'hidden';
+      for (const fn of [...listeners]) fn();
+    },
+  });
+  const error = await requestCustomChatCompletion({
+    document: fakeDoc,
+    SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    fetch: async () => new Response(stalledAfterChunk, {
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream' },
+    }),
+  }, {
+    messages: [{ role: 'user', content: 'task' }],
+    custom_api: { apiurl: 'https://secret-relay.example.com', key: 'sk-super-secret', model: 'vertex-idle' },
+    stream: true,
+    timeoutMs: 2_000,
+    streamIdleTimeoutMs: 40,
+  }).catch(reason => reason);
+
+  assert.ok(error instanceof CustomApiRequestError);
+  assert.equal(error.kind, 'transport');
+  assert.match(error.message, /timed out/u);
+  assert.match(error.message, /\[诊断 mode=plain \| stream=on \| HTTP 200 \|/u);
+  assert.match(error.message, /分片 1\//u);
+  assert.match(error.message, /finish=无 \| \[DONE\]=否 \| 曾切后台=是\]/u);
+  assert.doesNotMatch(error.message, /sk-super-secret|secret-relay\.example\.com/u);
+  assert.equal(listeners.length, 0, '结束后应移除 visibilitychange 监听');
+});

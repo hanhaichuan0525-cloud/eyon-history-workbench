@@ -545,7 +545,11 @@ export class TavernGenerationAdapter implements GenerationAdapter {
         const toolDocumentSchema = toolCallEnabled
           ? resolveWorkbenchDocumentSchema(options.toolSchemaId ?? options.responseSelector?.schema)
           : undefined;
-        // 本侧也持有取消/超时门：上游或宿主忽略 abort 时，不能占住重试队列。
+        // 本侧也持有取消/超时门：留出短暂余量让底层 requestCustomChatCompletion 先触发中止，
+        // 保留带阶段/分片/finish_reason 的诊断文案；若宿主彻底忽略 abort 仍会在余量后兜底脱离队列。
+        const outerTimeoutMs = timeoutMs > 0
+          ? timeoutMs + Math.min(2_000, Math.max(50, Math.round(timeoutMs * 0.05)))
+          : 0;
         return withRequestTimeout(() => this.runtime.generateCustomRaw!({
           messages: [
             { role: 'system', content: instruction },
@@ -559,7 +563,7 @@ export class TavernGenerationAdapter implements GenerationAdapter {
           deepseekStructured,
           toolCallStructured: toolCallEnabled,
           ...(toolDocumentSchema ? { toolDocumentSchema } : {}),
-        }), timeoutMs, `Custom API request timed out after ${timeoutMs}ms`, controller.signal).then(captureUsage);
+        }), outerTimeoutMs, `Custom API request timed out after ${timeoutMs}ms`, controller.signal).then(captureUsage);
       }
       // 兜底通道（TavernHelper generateRaw + 显式 custom_api）：酒馆通道自身没有
       // 我们的超时控制，不包裹的话慢上游会无限等待（“停不下来”）。超时后底层请求

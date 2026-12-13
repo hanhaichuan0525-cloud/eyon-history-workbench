@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { buildAutomaticRuinEraPrompt, parseAutomaticRuinEra } from '../src/runtime/ruinAutomaticEra.ts';
+import {
+  AUTOMATIC_RUIN_ERA_SCHEMA_ID,
+  buildAutomaticRuinEraPrompt,
+  isRetryableAutomaticEraError,
+  parseAutomaticRuinEra,
+} from '../src/runtime/ruinAutomaticEra.ts';
+import { resolveWorkbenchDocumentSchema } from '../src/runtime/toolSchemas.ts';
 import type { RuinContextBundle } from '../src/core/context.ts';
 import { AUTO_RUIN_ERA, RuinGenerationInputSchema, type RuinGenerationInput } from '../src/schemas/ruin.ts';
 
@@ -71,4 +77,52 @@ test('未指向当前现场时自动纪元过滤近楼层聊天，仅在无其�
   const fallbackData = JSON.parse(buildAutomaticRuinEraPrompt(input, chatOnlyCtx).split('本次材料:\n')[1]!);
   assert.equal(fallbackData.sources.length, 1);
   assert.equal(fallbackData.sources[0].content, '仅有这段近期楼层');
+});
+
+test('自动纪元解析兼容冗余字段、空 error、单字符串引用、超长 reason 与额外包装层，并在缺字段时附带诊断信息', () => {
+  assert.deepEqual(
+    parseAutomaticRuinEra(JSON.stringify({
+      era: '神明纪元',
+      reason: '据初生记载',
+      sourceRefs: ['ERA1'],
+      confidence: 'high',
+      document: {},
+    }), context),
+    { era: '神明纪元', reason: '据初生记载', sourceRefs: ['worldbook:flower'] },
+  );
+  assert.equal(
+    parseAutomaticRuinEra(JSON.stringify({ era: '神明纪元', reason: '据载', sourceRefs: ['ERA1'], error: '' }), context).era,
+    '神明纪元',
+  );
+  assert.equal(
+    parseAutomaticRuinEra(JSON.stringify({ era: '神明纪元', reason: '据载', sourceRefs: ['ERA1'], error: null }), context).era,
+    '神明纪元',
+  );
+  assert.throws(() => parseAutomaticRuinEra('{"error":"资料矛盾"}', context), /未能自动识别.*资料矛盾/u);
+  assert.deepEqual(
+    parseAutomaticRuinEra(JSON.stringify({ era: '神明纪元', reason: '据载', sourceRefs: ' ERA1 ' }), context).sourceRefs,
+    ['worldbook:flower'],
+  );
+  assert.equal(
+    parseAutomaticRuinEra(JSON.stringify({ era: '神明纪元', reason: '史'.repeat(650), sourceRefs: ['ERA1'] }), context).reason.length,
+    600,
+  );
+  assert.equal(
+    parseAutomaticRuinEra(JSON.stringify({ result: { era: '神明纪元', reason: '据载', sourceRefs: ['ERA1'] } }), context).era,
+    '神明纪元',
+  );
+  assert.throws(
+    () => parseAutomaticRuinEra(JSON.stringify({ era: '神明纪元', reason: '据载' }), context),
+    /返回格式不完整[\s\S]*sourceRefs[\s\S]*返回键=era,reason/u,
+  );
+
+  const schema = resolveWorkbenchDocumentSchema(AUTOMATIC_RUIN_ERA_SCHEMA_ID);
+  assert.ok(schema);
+  assert.doesNotMatch(JSON.stringify(schema), /additionalProperties|oneOf|anyOf|const/);
+
+  assert.equal(isRetryableAutomaticEraError(new Error('自动纪元判定没有返回完整JSON，未继续生成史稿；请重试或手动指定纪元')), true);
+  assert.equal(isRetryableAutomaticEraError(new Error('自动纪元判定返回格式不完整，未继续生成史稿；可以补充方向或手动选择纪元（sourceRefs: Required）')), true);
+  assert.equal(isRetryableAutomaticEraError(new Error('未能自动识别纪元，请补充参考方向或手动选择纪元；未继续生成史稿（资料矛盾）')), false);
+  assert.equal(isRetryableAutomaticEraError(new Error('自动判定的纪元晚于当前剧情，未继续生成史稿')), false);
+  assert.equal(isRetryableAutomaticEraError(new Error('自动纪元判定引用了本次未提供的史料，未继续生成史稿')), false);
 });

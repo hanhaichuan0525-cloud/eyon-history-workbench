@@ -91,6 +91,8 @@ export interface GenerationOptions {
   responseSelector?: JsonObjectSelector;
   /** 可选工具参数 Schema 标识（适用于输出 JSON 本身不含 schema 字段的模块，如事相）。 */
   toolSchemaId?: string;
+  /** 为 true 时按纯文本协议发送（关闭 ToolCall 与 response_format，且不做 JSON 形态截断判定）。 */
+  plainText?: boolean;
   /** 明示可用日文起稿的字段。其余字段沿用原生成合同。 */
   prosePaths?: readonly string[];
   /** 新拟名称及引用与档案正文一起定稿，世界书专名使用原字。 */

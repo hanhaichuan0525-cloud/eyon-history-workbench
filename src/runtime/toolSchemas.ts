@@ -165,12 +165,203 @@ const GENEALOGY_V2_SCHEMA: JsonSchemaObject = {
   ],
 };
 
+const RUIN_PERIOD_ENUM = ['stable', 'transition', 'turbulent'] as const;
+const RUIN_CAST_KIND_ENUM = ['person', 'family', 'organization', 'faction', 'community'] as const;
+
+const RUIN_DATE_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    year: { type: 'integer' },
+    month: { type: 'integer' },
+    day: { type: 'integer' },
+  },
+  required: ['year', 'month', 'day'],
+};
+
+const RUIN_NODE_TIME_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    year: { type: 'integer' },
+    month: { type: 'integer' },
+    day: { type: 'integer' },
+    hour: { type: 'integer' },
+    minute: { type: 'integer' },
+    label: { type: 'string' },
+  },
+  required: ['year', 'month', 'day', 'hour', 'minute', 'label'],
+};
+
+const RUIN_SPAN_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    start: RUIN_DATE_SCHEMA,
+    end: RUIN_DATE_SCHEMA,
+    label: { type: 'string' },
+  },
+  required: ['start', 'end', 'label'],
+};
+
+const RUIN_OUTLINE_SHIFT_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    from: { type: 'string', enum: RUIN_PERIOD_ENUM },
+    to: { type: 'string', enum: RUIN_PERIOD_ENUM },
+    explanation: { type: 'string' },
+  },
+  required: ['from', 'to', 'explanation'],
+};
+
+const RUIN_EXPANSION_SHIFT_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    from: { type: 'string', enum: RUIN_PERIOD_ENUM },
+    to: { type: 'string', enum: RUIN_PERIOD_ENUM },
+    explanation: { type: 'string' },
+  },
+  required: ['explanation'],
+};
+
+const RUIN_OUTLINE_CAST_ITEM_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    kind: { type: 'string', enum: RUIN_CAST_KIND_ENUM },
+    identity: { type: 'string' },
+    role: { type: 'string' },
+  },
+  required: ['name', 'kind', 'identity', 'role'],
+};
+
+const RUIN_EXPANSION_CAST_ITEM_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    kind: { type: 'string', enum: RUIN_CAST_KIND_ENUM },
+    identity: { type: 'string' },
+    role: { type: 'string' },
+    desire: { type: 'string' },
+    constraint: { type: 'string' },
+    inference: { type: 'boolean' },
+  },
+  required: ['name', 'kind', 'identity', 'role', 'desire', 'constraint', 'inference'],
+};
+
+const RUIN_FUSION_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    normalOrder: { type: 'string' },
+    latentFault: { type: 'string' },
+    pressuredActors: { type: 'array', items: { type: 'string' } },
+    bridge: {
+      type: 'object',
+      properties: {
+        type: {
+          type: 'string',
+          enum: ['person', 'resource', 'institution', 'location', 'relationship', 'technology', 'custom', 'other'],
+        },
+        name: { type: 'string' },
+        explanation: { type: 'string' },
+      },
+      required: ['type', 'name', 'explanation'],
+    },
+    triggerImpact: { type: 'string' },
+    forcedDecision: { type: 'string' },
+    irreversibleTurn: { type: 'string' },
+    historicalResult: { type: 'string' },
+  },
+  required: [
+    'normalOrder', 'latentFault', 'pressuredActors', 'bridge',
+    'triggerImpact', 'forcedDecision', 'irreversibleTurn', 'historicalResult',
+  ],
+};
+
+const RUIN_CANON_INTERPRETATION_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    mode: { type: 'string', enum: ['independent-event', 'alternative-interpretation'] },
+    hypothesis: { type: 'string' },
+    evidenceFactRefs: { type: 'array', items: { type: 'string' } },
+    evidencePassageRefs: { type: 'array', items: { type: 'string' } },
+    eventUsages: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          eventRef: { type: 'string' },
+          usage: { type: 'string', enum: ['occurs', 'aftermath', 'recollection', 'evidence', 'background'] },
+          explanation: { type: 'string' },
+        },
+        required: ['eventRef', 'usage', 'explanation'],
+      },
+    },
+    assumptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          claim: { type: 'string' },
+          evidenceFactRefs: { type: 'array', items: { type: 'string' } },
+          evidencePassageRefs: { type: 'array', items: { type: 'string' } },
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+          alternatives: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['claim', 'evidenceFactRefs', 'evidencePassageRefs', 'confidence', 'alternatives'],
+      },
+    },
+  },
+  required: ['mode', 'hypothesis', 'evidenceFactRefs', 'evidencePassageRefs', 'eventUsages', 'assumptions'],
+};
+
+const RUIN_TASK_INTERPRETATION_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    sourceText: { type: 'string' },
+    primarySubject: { type: 'string' },
+    eventAnchor: { type: 'string' },
+    castDemand: {
+      type: 'object',
+      properties: {
+        mode: { type: 'string', enum: ['single', 'ensemble', 'open'] },
+        minimumDistinctActors: { type: 'integer' },
+        requiredKinds: { type: 'array', items: { type: 'string' } },
+        selectionRule: { type: 'string' },
+      },
+      required: ['mode', 'minimumDistinctActors', 'requiredKinds', 'selectionRule'],
+    },
+    mustServe: { type: 'array', items: { type: 'string' } },
+    materialRole: { type: 'string', enum: ['support-only'] },
+  },
+  required: ['sourceText', 'primarySubject', 'eventAnchor', 'castDemand', 'mustServe', 'materialRole'],
+};
+
+const RUIN_TASK_FIT_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    subjectServed: { type: 'string' },
+    eventAnchorServed: { type: 'string' },
+    servedRequirements: { type: 'array', items: { type: 'string' } },
+    contributions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          actor: { type: 'string' },
+          action: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        required: ['actor', 'action', 'reason'],
+      },
+    },
+  },
+  required: ['subjectServed', 'eventAnchorServed', 'servedRequirements', 'contributions'],
+};
+
 const RUIN_NODE_SCHEMA: JsonSchemaObject = {
   type: 'object',
   properties: {
     id: { type: 'string' },
     kind: { type: 'string', enum: ['origin', 'process', 'anomaly', 'result'] },
-    time: { type: 'object' },
+    time: RUIN_NODE_TIME_SCHEMA,
     location: { type: 'string' },
     title: { type: 'string' },
     summary: { type: 'string' },
@@ -209,14 +400,20 @@ const RUIN_NODE_SCHEMA: JsonSchemaObject = {
   required: ['id', 'title', 'summary'],
 };
 
+const RUIN_OUTLINE_NODE_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: RUIN_NODE_SCHEMA.properties,
+  required: ['id', 'kind', 'time', 'location', 'title', 'summary', 'visibleTrace', 'participants'],
+};
+
 const RUIN_OUTLINES_V1_SCHEMA: JsonSchemaObject = {
   type: 'object',
   description: 'Complete eyon.ruin.outlines.v1 JSON object.',
   properties: {
     schema: { type: 'string', enum: ['eyon.ruin.outlines.v1'] },
     requestId: { type: 'string' },
-    taskInterpretation: { type: 'object' },
-    sharedCast: { type: 'array', items: { type: 'object' } },
+    taskInterpretation: RUIN_TASK_INTERPRETATION_SCHEMA,
+    sharedCast: { type: 'array', items: RUIN_OUTLINE_CAST_ITEM_SCHEMA },
     candidates: {
       type: 'array',
       items: {
@@ -234,18 +431,18 @@ const RUIN_OUTLINES_V1_SCHEMA: JsonSchemaObject = {
             },
             required: ['actor', 'action', 'object', 'mechanism', 'outcome'],
           },
-          taskFit: { type: 'object' },
-          canonInterpretation: { type: 'object' },
+          taskFit: RUIN_TASK_FIT_SCHEMA,
+          canonInterpretation: RUIN_CANON_INTERPRETATION_SCHEMA,
           title: { type: 'string' },
           premise: { type: 'string' },
           summary: { type: 'string' },
           historicalResult: { type: 'string' },
-          span: { type: 'object' },
-          shift: { type: 'object' },
-          cast: { type: 'array', items: { type: 'object' } },
-          nodes: { type: 'array', items: RUIN_NODE_SCHEMA },
+          span: RUIN_SPAN_SCHEMA,
+          shift: RUIN_OUTLINE_SHIFT_SCHEMA,
+          cast: { type: 'array', items: RUIN_OUTLINE_CAST_ITEM_SCHEMA },
+          nodes: { type: 'array', items: RUIN_OUTLINE_NODE_SCHEMA },
         },
-        required: ['candidateKey', 'title', 'premise', 'summary', 'span', 'nodes', 'cast'],
+        required: ['candidateKey', 'branchSignature', 'title', 'premise', 'summary', 'span', 'shift', 'nodes', 'cast'],
       },
     },
   },
@@ -266,10 +463,10 @@ const RUIN_EXPANSION_V1_SCHEMA: JsonSchemaObject = {
         premise: { type: 'string' },
         summary: { type: 'string' },
         historyProse: { type: 'string' },
-        fusion: { type: 'object' },
-        shift: { type: 'object' },
+        fusion: RUIN_FUSION_SCHEMA,
+        shift: RUIN_EXPANSION_SHIFT_SCHEMA,
         nodes: { type: 'array', items: RUIN_NODE_SCHEMA },
-        cast: { type: 'array', items: { type: 'object' } },
+        cast: { type: 'array', items: RUIN_EXPANSION_CAST_ITEM_SCHEMA },
         historicalTexture: {
           type: 'object',
           properties: {
@@ -312,6 +509,29 @@ const RUIN_TASK_V1_SCHEMA: JsonSchemaObject = {
   required: ['schema', 'task'],
 };
 
+const BIOGRAPHY_DATE_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    year: { type: 'integer', nullable: true, description: 'Integer calendar year, or null when using age-only mode or unknown.' },
+    month: { type: 'integer', nullable: true, description: 'Month 1-12, or null when unknown.' },
+    day: { type: 'integer', nullable: true, description: 'Day 1-31, or null when unknown.' },
+    hour: { type: 'integer', nullable: true, description: 'Optional hour precision, or null/omitted when unused.' },
+    age: { type: 'integer', nullable: true, description: 'Integer character age, or null when using calendar-only mode or unknown.' },
+    era: { type: 'string', description: 'Optional historical era name.' },
+  },
+  required: ['year', 'month', 'day', 'age'],
+};
+
+const BIOGRAPHY_USAGE_ITEM_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    biographyId: { type: 'string' },
+    stageId: { type: 'string' },
+    usage: { type: 'string', enum: ['factAnchor', 'parallelView', 'relationshipBridge', 'legacy', 'sourceConflict'] },
+  },
+  required: ['biographyId', 'stageId', 'usage'],
+};
+
 const BIOGRAPHY_PLAN_V1_SCHEMA: JsonSchemaObject = {
   type: 'object',
   description: 'Complete eyon.biography.plan.v1 JSON object.',
@@ -342,7 +562,13 @@ const BIOGRAPHY_PLAN_V1_SCHEMA: JsonSchemaObject = {
       },
       required: ['name', 'aliases', 'sourceRefs'],
     },
-    presentation: { type: 'object' },
+    presentation: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        subtitle: { type: 'string' },
+      },
+    },
     subjectAnchor: { type: 'string' },
     changeAxis: { type: 'string' },
     meaningCarrier: { type: 'string' },
@@ -352,15 +578,28 @@ const BIOGRAPHY_PLAN_V1_SCHEMA: JsonSchemaObject = {
       type: 'object',
       properties: {
         mode: { type: 'string', enum: ['calendar', 'age', 'mixed'] },
-        start: { type: 'object' },
-        end: { type: 'object' },
+        start: BIOGRAPHY_DATE_SCHEMA,
+        end: BIOGRAPHY_DATE_SCHEMA,
         label: { type: 'string' },
       },
       required: ['mode', 'start', 'end'],
     },
     originTitle: { type: 'string' },
     statusTitle: { type: 'string' },
-    eventAssignments: { type: 'array', items: { type: 'object' } },
+    eventAssignments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          passageId: { type: 'string' },
+          eventId: { type: 'string' },
+          summary: { type: 'string' },
+          usage: { type: 'string', enum: ['occurs', 'aftermath', 'recollection', 'evidence', 'background'] },
+          sourceRefs: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['passageId', 'eventId', 'summary', 'usage', 'sourceRefs'],
+      },
+    },
     stages: {
       type: 'array',
       items: {
@@ -370,7 +609,14 @@ const BIOGRAPHY_PLAN_V1_SCHEMA: JsonSchemaObject = {
           type: { type: 'string', enum: ['stable', 'transition', 'turbulent'] },
           diceMaterial: { type: 'string' },
           title: { type: 'string' },
-          span: { type: 'object' },
+          span: {
+            type: 'object',
+            properties: {
+              start: BIOGRAPHY_DATE_SCHEMA,
+              end: BIOGRAPHY_DATE_SCHEMA,
+            },
+            required: ['start', 'end'],
+          },
           theme: { type: 'string' },
           introduced: { type: 'array', items: { type: 'string' } },
           stalled: { type: 'boolean' },
@@ -411,7 +657,23 @@ const BIOGRAPHY_PLAN_V1_SCHEMA: JsonSchemaObject = {
       ],
     },
     sourceRefs: { type: 'array', items: { type: 'string' } },
-    explorationClues: { type: 'array', items: { type: 'object' } },
+    explorationClues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          era: { type: 'string' },
+          timeLabel: { type: 'string' },
+          place: { type: 'string' },
+          targetLabel: { type: 'string' },
+          gap: { type: 'string' },
+          steps: { type: 'array', items: { type: 'string' } },
+          stake: { type: 'string' },
+        },
+        required: ['title', 'gap'],
+      },
+    },
   },
   required: [
     'schema', 'requestId', 'target', 'span', 'originTitle', 'statusTitle',
@@ -434,7 +696,7 @@ const BIOGRAPHY_PASSAGE_V1_SCHEMA: JsonSchemaObject = {
     objects: { type: 'array', items: { type: 'string' } },
     locations: { type: 'array', items: { type: 'string' } },
     sourceRefs: { type: 'array', items: { type: 'string' } },
-    biographyUsage: { type: 'array', items: { type: 'object' } },
+    biographyUsage: { type: 'array', items: BIOGRAPHY_USAGE_ITEM_SCHEMA },
     eventId: { type: 'string' },
     eventUsage: { type: 'string', enum: ['occurs', 'aftermath', 'recollection', 'evidence', 'background'] },
     inference: { type: 'boolean' },
@@ -520,7 +782,17 @@ const BUTTERFLY_V1_SCHEMA: JsonSchemaObject = {
           time: { type: 'string' },
           stateHint: { type: 'string' },
           change: { type: 'string' },
-          continuousState: { type: 'object' },
+          continuousState: {
+            type: 'object',
+            properties: {
+              dimension: { type: 'string' },
+              value: { type: 'string' },
+              start: { type: 'string' },
+              end: { type: 'string' },
+              world: { type: 'string' },
+            },
+            required: ['dimension', 'value', 'start'],
+          },
         },
         required: ['subject', 'change'],
       },
@@ -1116,15 +1388,165 @@ export function shixiangToolSchemaIdForForm(form: string): string {
   return SHIXIANG_FORM_SCHEMA_IDS[form] ?? 'eyon.shixiang.v1';
 }
 
+const RUIN_AUTOMATIC_ERA_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  // 不使用 oneOf/anyOf/additionalProperties/const 以兼容 Vertex；可判定时填 era/reason/sourceRefs，无法判定时仅填 error。
+  description: 'Complete eyon.ruin.automatic-era.v1 JSON object resolving the single target historical era (or error when unresolvable).',
+  properties: {
+    era: {
+      type: 'string',
+      description: 'Resolved real historical era name; omit when returning error.',
+    },
+    reason: {
+      type: 'string',
+      description: 'Concise historical basis (at most 600 characters); omit when returning error.',
+    },
+    sourceRefs: {
+      type: 'array',
+      description: 'Non-empty list of sourceId handles (e.g. ERA1) referenced from the provided sources.',
+      items: { type: 'string' },
+    },
+    error: {
+      type: 'string',
+      description: 'Only set when sources contradict materially, requested era does not exist, or the sole matching era is after present time; omit otherwise.',
+    },
+  },
+};
+
+const GENEALOGY_PROFILE_TOPUP_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  description: 'Complete eyon.genealogy.profile-topup.v1 JSON object supplying missing personality and lifeExperience profiles for genealogy nodes.',
+  properties: {
+    profiles: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          personality: { type: 'string' },
+          lifeExperience: { type: 'string' },
+        },
+        required: ['name', 'personality', 'lifeExperience'],
+      },
+    },
+  },
+  required: ['profiles'],
+};
+
+const RUIN_AGE_REVIEW_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  description: 'Complete eyon.ruin.age-review.v1 JSON object returning the age-reviewed historyProse for one ruin candidate.',
+  properties: {
+    schema: { type: 'string', enum: ['eyon.ruin.age-review.v1'] },
+    requestId: { type: 'string' },
+    candidateKey: { type: 'string' },
+    historyProse: { type: 'string' },
+  },
+  required: ['schema', 'requestId', 'candidateKey', 'historyProse'],
+};
+
+const RUIN_CUTOFF_VERDICT_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  description: 'Complete eyon.ruin.cutoff-verdict.v1 JSON object indicating PASS or BLOCK for earlier historical cutoff verification.',
+  properties: {
+    verdict: { type: 'string', enum: ['PASS', 'BLOCK'] },
+  },
+  required: ['verdict'],
+};
+
+const BIOGRAPHY_CONTINUITY_PATCH_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  description: 'Complete eyon.biography.continuity-patch.v1 JSON object containing minimal text replacement patches and unresolved continuity issues.',
+  properties: {
+    schema: { type: 'string', enum: ['eyon.biography.continuity-patch.v1'] },
+    requestId: { type: 'string' },
+    patches: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          passageId: { type: 'string' },
+          replacements: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                from: { type: 'string' },
+                to: { type: 'string' },
+              },
+              required: ['from', 'to'],
+            },
+          },
+          indexes: {
+            type: 'object',
+            properties: {
+              people: { type: 'array', items: { type: 'string' } },
+              factions: { type: 'array', items: { type: 'string' } },
+              objects: { type: 'array', items: { type: 'string' } },
+              locations: { type: 'array', items: { type: 'string' } },
+              sourceRefs: { type: 'array', items: { type: 'string' } },
+              biographyUsage: { type: 'array', items: BIOGRAPHY_USAGE_ITEM_SCHEMA },
+            },
+          },
+        },
+        required: ['passageId', 'replacements'],
+      },
+    },
+    unresolved: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          passageId: { type: 'string' },
+          quote: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        required: ['passageId', 'quote', 'reason'],
+      },
+    },
+  },
+  required: ['schema', 'requestId', 'patches', 'unresolved'],
+};
+
+const CANON_RECONCILE_PROPOSAL_V1_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  description: 'Complete eyon.canon.reconcile-proposal.v1 JSON object listing reconciliation decisions for affected Canon handles.',
+  properties: {
+    schema: { type: 'string', enum: ['eyon.canon.reconcile-proposal.v1'] },
+    proposals: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          target: { type: 'string' },
+          decision: { type: 'string', enum: ['keep', 'reconnect', 'replace', 'retire', 'uncertain'] },
+          sources: { type: 'array', items: { type: 'string' } },
+          claim: { type: 'string' },
+          inputs: { type: 'array', items: { type: 'string' } },
+          via: { type: 'string' },
+        },
+        required: ['target', 'decision', 'sources'],
+      },
+    },
+  },
+  required: ['schema', 'proposals'],
+};
+
 const SCHEMA_REGISTRY: Record<string, JsonSchemaObject> = {
   'eyon.genealogy.v2': GENEALOGY_V2_SCHEMA,
+  'eyon.genealogy.profile-topup.v1': GENEALOGY_PROFILE_TOPUP_V1_SCHEMA,
+  'eyon.ruin.automatic-era.v1': RUIN_AUTOMATIC_ERA_V1_SCHEMA,
   'eyon.ruin.outlines.v1': RUIN_OUTLINES_V1_SCHEMA,
   'eyon.ruin.expansion.v1': RUIN_EXPANSION_V1_SCHEMA,
+  'eyon.ruin.age-review.v1': RUIN_AGE_REVIEW_V1_SCHEMA,
+  'eyon.ruin.cutoff-verdict.v1': RUIN_CUTOFF_VERDICT_V1_SCHEMA,
   'eyon.ruin-task.v1': RUIN_TASK_V1_SCHEMA,
   'eyon.biography.plan.v1': BIOGRAPHY_PLAN_V1_SCHEMA,
   'eyon.biography.passage.batch.v1': BIOGRAPHY_PASSAGE_BATCH_V1_SCHEMA,
   'eyon.biography.passage.v1': BIOGRAPHY_PASSAGE_V1_SCHEMA,
+  'eyon.biography.continuity-patch.v1': BIOGRAPHY_CONTINUITY_PATCH_V1_SCHEMA,
   'eyon.butterfly.v1': BUTTERFLY_V1_SCHEMA,
+  'eyon.canon.reconcile-proposal.v1': CANON_RECONCILE_PROPOSAL_V1_SCHEMA,
   'eyon.shixiang.v1': SHIXIANG_V1_SCHEMA,
   'eyon.shixiang.history-revision.v1': SHIXIANG_HISTORY_REVISION_V1_SCHEMA,
   'eyon.shixiang.person.v1': buildShixiangSchema('eyon.shixiang.person.v1', SHIXIANG_DOSSIER_SCHEMAS.person),
@@ -1195,7 +1617,10 @@ export const ENVELOPE_AUXILIARY_KEYS = new Set<string>([
 function hasRecognizedDocumentKey(record: Record<string, unknown>): boolean {
   return 'schema' in record || 'nodes' in record || 'candidates' in record || 'candidate' in record
     || 'passages' in record || 'effect' in record || 'annals' in record || 'dossier' in record
-    || 'history' in record;
+    || 'history' in record || 'historyProse' in record || 'verdict' in record
+    || 'profiles' in record || 'patches' in record || 'proposals' in record || 'translations' in record
+    || ('era' in record && ('reason' in record || 'sourceRefs' in record))
+    || (typeof record.error === 'string' && record.error.trim().length > 0 && Object.keys(record).length === 1);
 }
 
 function hasWrappedDocument(record: Record<string, unknown>, schemaId?: string, depth = 0): boolean {

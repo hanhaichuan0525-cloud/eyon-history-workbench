@@ -659,6 +659,7 @@ export class BiographyWorkflow {
             continuityView: relationViewForAll,
           }),
           {
+            plainText: true,
             progressLabel: biographyPassageProgressLabel(
               plan,
               blocks,

@@ -29,7 +29,14 @@ import {
   type RuinGenerationInput,
 } from '../schemas/ruin.ts';
 import { resolveAutomaticRuinRange } from '../runtime/ruinAutomaticRange.ts';
-import { buildAutomaticRuinEraPrompt, parseAutomaticRuinEra, type RuinEraResolution } from '../runtime/ruinAutomaticEra.ts';
+import {
+  AUTOMATIC_RUIN_ERA_SCHEMA_ID,
+  buildAutomaticRuinEraPrompt,
+  buildAutomaticRuinEraRepairPrompt,
+  isRetryableAutomaticEraError,
+  parseAutomaticRuinEra,
+  type RuinEraResolution,
+} from '../runtime/ruinAutomaticEra.ts';
 import {
   buildRuinPresenceDiagnostic,
   recordRuinPresenceDiagnostic,
@@ -143,9 +150,27 @@ export class RuinWorkflow {
       await this.dependencies.assertCurrent(identity);
       assertContextIdentity(context, identity);
       const prompt = buildAutomaticRuinEraPrompt(input, context);
-      const raw = await this.dependencies.generator.generate('ruin', prompt, { progressLabel: '正在依据史料识别纪元' });
+      const raw = await this.dependencies.generator.generate('ruin', prompt, {
+        progressLabel: '正在依据史料识别纪元',
+        toolSchemaId: AUTOMATIC_RUIN_ERA_SCHEMA_ID,
+      });
       await this.dependencies.assertCurrent(identity);
-      automaticEraResolution = parseAutomaticRuinEra(raw, context);
+      try {
+        automaticEraResolution = parseAutomaticRuinEra(raw, context);
+      } catch (error) {
+        if (!isRetryableAutomaticEraError(error)) throw error;
+        const reason = error instanceof Error ? error.message : String(error ?? '');
+        const repairedRaw = await this.dependencies.generator.generate(
+          'ruin',
+          buildAutomaticRuinEraRepairPrompt(prompt, reason),
+          {
+            progressLabel: '正在修正纪元识别格式',
+            toolSchemaId: AUTOMATIC_RUIN_ERA_SCHEMA_ID,
+          },
+        );
+        await this.dependencies.assertCurrent(identity);
+        automaticEraResolution = parseAutomaticRuinEra(repairedRaw, context);
+      }
       input = { ...input, era: automaticEraResolution.era };
       // Resolve once, before outline generation. Candidate expansion/retry still
       // reuses the one final frozen context instead of reopening retrieval.
@@ -483,7 +508,10 @@ export class RuinWorkflow {
             outline,
             candidate: expanded,
           }),
-          { progressLabel: '正在完成本份史稿的时间边界校验' },
+          {
+            progressLabel: '正在完成本份史稿的时间边界校验',
+            toolSchemaId: 'eyon.ruin.cutoff-verdict.v1',
+          },
         );
         if (parseRuinEarlierWindowCutoffVerdict(verdictRaw) !== 'PASS') {
           throw new RuinValidationError(

@@ -240,7 +240,10 @@ export class GenealogyWorkflow {
             ...(entry.summary ? { summary: entry.summary } : {}),
           })),
         }),
-        { progressLabel: '正在补写人物侧写' },
+        {
+          progressLabel: '正在补写人物侧写',
+          toolSchemaId: 'eyon.genealogy.profile-topup.v1',
+        },
       );
       await this.dependencies.assertCurrent(identity);
       const merged = mergeProfileTopUp(rawResult, reply);

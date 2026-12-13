@@ -1372,37 +1372,40 @@ async function readResponseText(response: Response, options: ReadResponseOptions
 }
 
 const TOOL_ONLY_AUDIT_KEYS = new Set(['audit', '_audit', 'reasoning', 'think', 'notes']);
+const TOOL_ONLY_WRAPPER_KEYS = new Set(['document', 'json_payload', 'payload_json', 'payload', 'data', 'result', 'output', 'response']);
 
-function hasMeaningfulToolArgs(args: unknown): boolean {
+function hasMeaningfulToolArgs(args: unknown, depth = 0): boolean {
+  if (depth > 4) return false;
   let obj: Record<string, unknown> | null = null;
   if (typeof args === 'string') {
     const trimmed = args.trim();
     if (!trimmed) return false;
+    const stripped = trimmed.replace(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/iu, '$1').trim();
+    if (!stripped) return false;
     try {
-      const parsed = JSON.parse(trimmed) as unknown;
+      const parsed = JSON.parse(stripped) as unknown;
       if (isRecord(parsed)) obj = parsed;
-      else return trimmed.length > 0;
+      else return stripped.length > 0;
     } catch {
       // 半截 JSON 交给上层或 finish_reason 判断；此处只认非空非孤括号。
-      return trimmed !== '{' && trimmed !== '{}';
+      return stripped !== '{' && stripped !== '{}';
     }
+  } else if (Array.isArray(args)) {
+    return args.length > 0;
   } else if (isRecord(args)) {
     obj = args;
   } else {
     return false;
   }
-  const businessKeys = Object.keys(obj).filter(key => !TOOL_ONLY_AUDIT_KEYS.has(key));
+  const businessKeys = Object.keys(obj).filter(key => !TOOL_ONLY_AUDIT_KEYS.has(key.toLowerCase()));
   if (!businessKeys.length) return false;
-  if (businessKeys.length === 1 && (businessKeys[0] === 'document' || businessKeys[0] === 'json_payload')) {
-    const inner = obj[businessKeys[0]];
-    if (typeof inner === 'string') return inner.trim().length > 0 && inner.trim() !== '{}';
-    if (isRecord(inner)) return Object.keys(inner).length > 0;
-    return false;
+  if (businessKeys.every(key => TOOL_ONLY_WRAPPER_KEYS.has(key.toLowerCase()))) {
+    return businessKeys.some(key => hasMeaningfulToolArgs(obj![key], depth + 1));
   }
   return true;
 }
 
-function inspectEmptyToolPayload(
+export function inspectEmptyToolPayload(
   rawBody: string,
   contentType: string,
 ): { empty: boolean; reason: string } {

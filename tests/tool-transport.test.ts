@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanToolCallJsonString } from '../src/runtime/tavernGeneration.ts';
+import { cleanToolCallJsonString, normalizeGenerationResponse } from '../src/runtime/tavernGeneration.ts';
 
 const doc = { schema: 'eyon.genealogy.v2', nodes: [{ id: 'n1', name: '洛文' }] };
 
@@ -288,4 +288,136 @@ test('事相 Schema 具备独立描述、规范品质枚举并支持带辅助兄
   });
   const revisionUnwrapped = JSON.parse(preNormalizeDraftForTranslation(revisionWrapped, 'eyon.shixiang.history-revision.v1'));
   assert.deepEqual(revisionUnwrapped, { history: '她在雾港守灯四十年。' });
+});
+
+test('cleanToolCallJsonString 处理空 document 配 json_payload、重复/空兄弟包装键、双层外壳与纯空壳', () => {
+  const eraDoc = { era: '神明纪元', reason: '据初生史料', sourceRefs: ['ERA1'] };
+  assert.deepEqual(
+    JSON.parse(cleanToolCallJsonString(JSON.stringify({ document: {}, json_payload: JSON.stringify(eraDoc) }))),
+    eraDoc,
+  );
+  assert.deepEqual(
+    JSON.parse(cleanToolCallJsonString(JSON.stringify({
+      document: '',
+      json_payload: `\`\`\`json\n${JSON.stringify(eraDoc)}\n\`\`\``,
+    }))),
+    eraDoc,
+  );
+  assert.deepEqual(
+    JSON.parse(cleanToolCallJsonString(JSON.stringify({ document: eraDoc, json_payload: '' }))),
+    eraDoc,
+  );
+  assert.deepEqual(
+    JSON.parse(cleanToolCallJsonString(JSON.stringify({ document: eraDoc, json_payload: JSON.stringify(eraDoc) }))),
+    eraDoc,
+  );
+  assert.deepEqual(
+    JSON.parse(cleanToolCallJsonString(JSON.stringify({ document: { document: eraDoc } }))),
+    eraDoc,
+  );
+  assert.equal(cleanToolCallJsonString(JSON.stringify({ document: {} })), '');
+  assert.equal(cleanToolCallJsonString(JSON.stringify({ document: null })), '');
+  assert.equal(cleanToolCallJsonString(JSON.stringify({ document: {}, json_payload: '' })), '');
+  assert.match(
+    cleanToolCallJsonString(JSON.stringify({ reasoning: '抱歉，我无法满足这个请求。', document: {} })),
+    /无法满足/u,
+  );
+});
+
+test('inspectEmptyToolPayload 识别多包装键空壳与嵌套纯旁注工具参数，不误判非空 json_payload', async () => {
+  const { inspectEmptyToolPayload } = await import('../src/runtime/tavernRuntimeAdapter.ts');
+  const wrapToolArgs = (args: unknown) => JSON.stringify({
+    choices: [{
+      finish_reason: 'tool_calls',
+      message: {
+        tool_calls: [{
+          function: {
+            name: 'submit_workbench_json',
+            arguments: JSON.stringify(args),
+          },
+        }],
+      },
+    }],
+  });
+  assert.equal(inspectEmptyToolPayload(wrapToolArgs({ document: {}, json_payload: '' }), 'application/json').empty, true);
+  assert.equal(inspectEmptyToolPayload(wrapToolArgs({ document: {}, json_payload: '{}' }), 'application/json').empty, true);
+  assert.equal(inspectEmptyToolPayload(wrapToolArgs({ document: { reasoning: '仅旁注' } }), 'application/json').empty, true);
+  assert.equal(inspectEmptyToolPayload(wrapToolArgs({ document: { document: {} } }), 'application/json').empty, true);
+  assert.equal(
+    inspectEmptyToolPayload(
+      wrapToolArgs({ document: {}, json_payload: JSON.stringify({ era: '神明纪元', reason: '据载', sourceRefs: ['ERA1'] }) }),
+      'application/json',
+    ).empty,
+    false,
+  );
+});
+
+test('normalizeGenerationResponse 兼容深层 Gemini functionCall 帧、对象增量参数、空首槽回退、Claude 多工具分桶与 plainText', () => {
+  const geminiFrames = [
+    {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                functionCall: {
+                  name: 'submit_workbench_json',
+                  args: { document: { verdict: 'PASS' } },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ];
+  assert.deepEqual(JSON.parse(normalizeGenerationResponse(geminiFrames)), { verdict: 'PASS' });
+
+  const openAiMultiSlot = [
+    {
+      choices: [{
+        delta: {
+          tool_calls: [
+            { index: 0, function: { name: 'submit_workbench_json', arguments: '{"document":{}}' } },
+            { index: 1, function: { name: 'submit_workbench_json', arguments: {} } },
+            { index: 1, function: { arguments: { document: { verdict: 'BLOCK' } } } },
+          ],
+        },
+      }],
+    },
+  ];
+  assert.deepEqual(JSON.parse(normalizeGenerationResponse(openAiMultiSlot)), { verdict: 'BLOCK' });
+
+  const openAiLegacyFnObject = [
+    {
+      choices: [{
+        delta: {
+          function_call: {
+            name: 'submit_workbench_json',
+            arguments: { document: { profiles: [{ name: '洛文', personality: '沉静', lifeExperience: '守灯十年' }] } },
+          },
+        },
+      }],
+    },
+  ];
+  assert.equal(JSON.parse(normalizeGenerationResponse(openAiLegacyFnObject)).profiles[0].name, '洛文');
+
+  const claudeMultiBlocks = [
+    { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', name: 'read_workbench_archive', input: {} } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"section":"a"}' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', name: 'submit_workbench_json', input: {} } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"document":{}}' } },
+    { type: 'content_block_stop', index: 1 },
+    { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', name: 'submit_workbench_json', input: {} } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"document":{"verdict":' } },
+    { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '"PASS"}}' } },
+    { type: 'content_block_stop', index: 2 },
+  ];
+  assert.deepEqual(JSON.parse(normalizeGenerationResponse(claudeMultiBlocks)), { verdict: 'PASS' });
+
+  assert.equal(
+    normalizeGenerationResponse('[1] 事件A早于事件B，未见冲突。', undefined, true),
+    '[1] 事件A早于事件B，未见冲突。',
+  );
 });

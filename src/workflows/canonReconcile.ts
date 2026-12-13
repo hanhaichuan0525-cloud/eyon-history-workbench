@@ -10,6 +10,7 @@ import type {
   InterventionDeltaOperation,
 } from '../retrieval/contracts.ts';
 import { isTaskCancellationError } from '../runtime/tavernGeneration.ts';
+import { unwrapExtraEnvelope } from '../runtime/toolSchemas.ts';
 import {
   previewCanonIntervention,
   type CanonRepository,
@@ -63,6 +64,8 @@ export async function reconcileCanonIntervention(input: {
     let raw = await input.generator.generate('butterfly', task.prompt, {
       purpose: 'canon-reconcile',
       progressLabel: '局部因果协调',
+      toolSchemaId: 'eyon.canon.reconcile-proposal.v1',
+      responseSelector: { schema: 'eyon.canon.reconcile-proposal.v1' },
     });
     let parsed = parseEnvelope(raw, task);
     if (!parsed.envelopeValid) {
@@ -70,7 +73,12 @@ export async function reconcileCanonIntervention(input: {
       raw = await input.generator.generate(
         'butterfly',
         buildRepairPrompt(task.prompt, parsed.error),
-        { purpose: 'canon-reconcile', progressLabel: '局部因果协调修复' },
+        {
+          purpose: 'canon-reconcile',
+          progressLabel: '局部因果协调修复',
+          toolSchemaId: 'eyon.canon.reconcile-proposal.v1',
+          responseSelector: { schema: 'eyon.canon.reconcile-proposal.v1' },
+        },
       );
       parsed = parseEnvelope(raw, task);
     }
@@ -276,7 +284,10 @@ function parseEnvelope(raw: string, task: ReconcileTask): {
 } {
   let value: unknown;
   try {
-    value = stripTranslationDraftCommentsFromValue(JSON.parse(stripCodeFence(raw)));
+    const parsedJson = stripTranslationDraftCommentsFromValue(JSON.parse(stripCodeFence(raw)));
+    value = isRecord(parsedJson)
+      ? unwrapExtraEnvelope(parsedJson, 'eyon.canon.reconcile-proposal.v1')
+      : parsedJson;
   } catch {
     return invalidEnvelope('response-is-not-json');
   }

@@ -3,9 +3,59 @@ import type { RuinContextBundle } from '../core/context.ts';
 import { parseSingleJsonObject } from '../core/json.ts';
 import { AUTO_RUIN_ERA, EyonEraSchema, KNOWN_EYON_ERAS, type RuinGenerationInput } from '../schemas/ruin.ts';
 import { parseWorldTime } from '../retrieval/temporal.ts';
+import { unwrapExtraEnvelope } from './toolSchemas.ts';
 
+export const AUTOMATIC_RUIN_ERA_SCHEMA_ID = 'eyon.ruin.automatic-era.v1';
 export interface RuinEraResolution { era: string; reason: string; sourceRefs: string[] }
-const Resolution = z.strictObject({ era: EyonEraSchema, reason: z.string().trim().min(1).max(600), sourceRefs: z.array(z.string().min(1)).min(1) });
+
+const MAX_REASON_LENGTH = 600;
+const Resolution = z.object({
+  era: EyonEraSchema,
+  reason: z.preprocess(
+    value => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim();
+      return trimmed.length > MAX_REASON_LENGTH ? trimmed.slice(0, MAX_REASON_LENGTH).trim() : trimmed;
+    },
+    z.string().min(1),
+  ),
+  sourceRefs: z.preprocess(
+    value => {
+      const items = typeof value === 'string' ? [value] : Array.isArray(value) ? value : null;
+      if (!items) return value;
+      return items
+        .map(item => (typeof item === 'string' ? item.trim() : item))
+        .filter(item => item !== '');
+    },
+    z.array(z.string().min(1)).min(1),
+  ),
+});
+
+function formatAutomaticEraIssues(
+  issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }>,
+  value: unknown,
+): string {
+  const issueText = issues
+    .slice(0, 4)
+    .map(issue => `${issue.path.length ? issue.path.map(String).join('.') : '<root>'}: ${issue.message}`)
+    .join('; ');
+  const keys = value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.keys(value as Record<string, unknown>).slice(0, 8).join(',')
+    : typeof value;
+  const parts = [issueText, keys ? `返回键=${keys}` : ''].filter(Boolean).join(' | ');
+  if (!parts) return '';
+  return `（${parts.length > 260 ? `${parts.slice(0, 260)}…` : parts}）`;
+}
+
+export function isRetryableAutomaticEraError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.includes('自动纪元判定没有返回完整JSON')
+    || message.includes('自动纪元判定返回格式不完整');
+}
+
+export function buildAutomaticRuinEraRepairPrompt(originalPrompt: string, errorMessage: string): string {
+  return `${originalPrompt}\n\n上次输出未通过格式校验（${errorMessage}）。请严格只返回单个 JSON 对象：{"era":"真实纪元名","reason":"简短史料依据（不超过600字）","sourceRefs":["ERA1"]}；仅在资料实质矛盾、纪年不存在或唯一指向晚于当前剧情时返回 {"error":"需要补充的具体信息"}。不要返回空对象、额外外层壳或空字段。`;
+}
 
 function eraSources(context: RuinContextBundle) {
   // Use the already task-selected evidence, never reopen the entire worldbook
@@ -58,9 +108,26 @@ export function parseAutomaticRuinEra(raw: string, context: RuinContextBundle): 
   let parsed: unknown;
   try { parsed = parseSingleJsonObject(raw); }
   catch { throw new Error('自动纪元判定没有返回完整JSON，未继续生成史稿；请重试或手动指定纪元'); }
-  if (parsed && typeof parsed === 'object' && 'error' in parsed) throw new Error('未能自动识别纪元，请补充参考方向或手动选择纪元；未继续生成史稿');
-  const result = Resolution.safeParse(parsed);
-  if (!result.success) throw new Error('自动纪元判定返回格式不完整，未继续生成史稿；可以补充方向或手动选择纪元');
+  const normalized = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? unwrapExtraEnvelope(parsed as Record<string, unknown>, AUTOMATIC_RUIN_ERA_SCHEMA_ID)
+    : parsed;
+  if (normalized && typeof normalized === 'object' && !Array.isArray(normalized) && 'error' in normalized) {
+    const record = normalized as Record<string, unknown>;
+    const errVal = record.error;
+    const errText = typeof errVal === 'string' ? errVal.trim() : '';
+    const hasEra = typeof record.era === 'string' && record.era.trim().length > 0;
+    if (errText) {
+      const detail = errText.length > 160 ? `${errText.slice(0, 160).trim()}…` : errText;
+      throw new Error(`未能自动识别纪元，请补充参考方向或手动选择纪元；未继续生成史稿（${detail}）`);
+    }
+    if (!hasEra && errVal !== null && errVal !== undefined && errVal !== '') {
+      throw new Error('未能自动识别纪元，请补充参考方向或手动选择纪元；未继续生成史稿');
+    }
+  }
+  const result = Resolution.safeParse(normalized);
+  if (!result.success) {
+    throw new Error(`自动纪元判定返回格式不完整，未继续生成史稿；可以补充方向或手动选择纪元${formatAutomaticEraIssues(result.error.issues, normalized)}`);
+  }
   if (result.data.era === AUTO_RUIN_ERA || /^(?:自动|自定义|未知|不明|现世)$/u.test(result.data.era)) throw new Error('自动纪元判定没有给出真实纪年，未继续生成史稿');
   const ids = new Map(eraSources(context).map(item => [item.handle, item.sourceId]));
   if (result.data.sourceRefs.some(id => !ids.has(id))) throw new Error('自动纪元判定引用了本次未提供的史料，未继续生成史稿');

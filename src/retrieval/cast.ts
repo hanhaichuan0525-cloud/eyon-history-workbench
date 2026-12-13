@@ -100,6 +100,8 @@ export function buildCastManifest(
   options: {
     focusEntityNames?: string[];
     requiredDirectEntityIds?: string[];
+    /** 调用方显式传入的舞台/疆域地点名，命中且非人物时不进入演员表。 */
+    territorialNames?: string[];
     actionQuery?: string;
     /** 实际任务要求全体时保留完整群体；调用者仍负责限定行动范围。 */
     completeExhaustiveGroups?: boolean;
@@ -107,6 +109,7 @@ export function buildCastManifest(
 ): CastManifest {
   const byId = new Map(catalog.entities.map(entity => [entity.entityId, entity]));
   const focusNames = new Set((options.focusEntityNames ?? []).map(normalize).filter(Boolean));
+  const territorialNames = new Set((options.territorialNames ?? []).map(normalize).filter(Boolean));
   const requiredDirectIds = options.requiredDirectEntityIds === undefined
     ? null
     : new Set(options.requiredDirectEntityIds);
@@ -115,8 +118,10 @@ export function buildCastManifest(
   for (const entityId of frame.directEntityIds) {
     const entity = byId.get(entityId);
     if (!entity || !isDirectCastEntity(entity)) continue;
-    // 表单地点是舞台，不因名称也属于势力/组织而被误塞进演员表。
-    if (frame.locationEntityIds.includes(entityId) && !entity.kinds.includes('person')) continue;
+    // 表单地点是舞台，不因名称也属于势力/组织（或未被识别为 place）而被误塞进演员表。
+    const isTerritorialStage = frame.locationEntityIds.includes(entityId)
+      || entityNames(entity).some(name => territorialNames.has(normalize(name)));
+    if (isTerritorialStage && !entity.kinds.includes('person')) continue;
     const explicitlyRequired = requiredDirectIds?.has(entityId) ?? false;
     const focusReference = !explicitlyRequired && (
       entityNames(entity).some(name => focusNames.has(normalize(name)))

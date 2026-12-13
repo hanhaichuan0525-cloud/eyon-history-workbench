@@ -100,6 +100,7 @@ export interface ActiveEvidenceView {
       aliases: string[];
       kinds: string[];
       identities: string[];
+      affiliations?: string[];
       temporalScopes: string[];
       locationScopes: string[];
     };
@@ -275,6 +276,7 @@ export function buildActiveEvidenceView(
           aliases: [...entry.identity.aliases],
           kinds: [...entry.identity.kinds],
           identities: [...entry.identity.identities],
+          affiliations: [...(entry.identity.affiliations ?? [])],
           temporalScopes: [...entry.identity.temporalScopes],
           locationScopes: [...entry.identity.locationScopes],
         },

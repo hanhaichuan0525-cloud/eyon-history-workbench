@@ -6214,3 +6214,168 @@ test('墟境提纲校验兼容单个非空字符串形式的 materialConditions�
   assert.deepEqual(parsedFirst?.materialConditions, ['港口封锁导致旧库燃料断绝']);
   assert.deepEqual(parsedSecond?.materialConditions, ['潮汐倒灌', '守门人减员']);
 });
+
+test('非必选已知实体身份改写时保留当期描述并无损补附原档，匹配次项或纯地点时直接放行', () => {
+  const input = makeInput();
+  const baseContext = makeContext();
+  baseContext.evidenceBundle.castManifest = {
+    schema: 'eyon.retrieval.cast-manifest.v1',
+    entries: [{
+      entityId: 'entity:holy-wing-order',
+      disposition: 'recommended',
+      role: 'participant',
+      reasons: ['relation:belongs_to'],
+      identity: {
+        canonicalName: '圣翼骑士团',
+        aliases: [],
+        kinds: ['organization'],
+        identities: ['梵尼亚翼民空军骑士组织', '空骑巡逻编队'],
+        affiliations: ['梵尼亚'],
+        temporalScopes: ['复兴纪元'],
+        locationScopes: ['梵尼亚'],
+        sourceSnapshotIds: [],
+        passageIds: [],
+      },
+    }],
+    groupCoverage: [],
+  };
+
+  // 1) 保留归属但改写身份：不抛错，补附原档首项且保留当期描述。
+  const paraphrased = makeOutlineResponse(input);
+  paraphrased.candidates.forEach(candidate => {
+    candidate.cast.push({
+      name: '圣翼骑士团',
+      kind: 'organization',
+      identity: '梵尼亚旧堡空防分队',
+      role: '协防边境',
+    });
+  });
+  const parsedParaphrased = parseAndNormalizeRuinOutlines(JSON.stringify(paraphrased), {
+    requestId,
+    directive: '墟境探索',
+    input,
+    context: baseContext,
+  });
+  for (const candidate of parsedParaphrased.candidates) {
+    const member = candidate.cast.find(item => item.name === '圣翼骑士团');
+    assert.equal(member?.identity, '梵尼亚旧堡空防分队（原档：梵尼亚翼民空军骑士组织）');
+  }
+
+  // 2) 幂等性与次项匹配：命中 identities[1] 时原样保留，不重复拼接原档。
+  const secondary = makeOutlineResponse(input);
+  secondary.candidates.forEach(candidate => {
+    candidate.cast.push({
+      name: '圣翼骑士团',
+      kind: 'organization',
+      identity: '梵尼亚空骑巡逻编队',
+      role: '例行巡航',
+    });
+  });
+  const parsedSecondary = parseAndNormalizeRuinOutlines(JSON.stringify(secondary), {
+    requestId,
+    directive: '墟境探索',
+    input,
+    context: baseContext,
+  });
+  for (const candidate of parsedSecondary.candidates) {
+    const member = candidate.cast.find(item => item.name === '圣翼骑士团');
+    assert.equal(member?.identity, '梵尼亚空骑巡逻编队');
+  }
+
+  // 3) 归属缺失仍硬拦（不能被原档首项里含有的「梵尼亚」掩盖），且报错带期望值与实际值。
+  const missingAffiliation = makeOutlineResponse(input);
+  missingAffiliation.candidates.forEach(candidate => {
+    candidate.cast.push({
+      name: '圣翼骑士团',
+      kind: 'organization',
+      identity: '边境空防分队',
+      role: '协防边境',
+    });
+  });
+  assert.throws(
+    () => parseAndNormalizeRuinOutlines(JSON.stringify(missingAffiliation), {
+      requestId,
+      directive: '墟境探索',
+      input,
+      context: baseContext,
+    }),
+    (error: unknown) => error instanceof RuinValidationError
+      && error.code === 'KNOWN_ENTITY_AFFILIATION_CHANGED'
+      && error.message.includes('梵尼亚')
+      && error.message.includes('边境空防分队'),
+  );
+
+  // 4) 类型错配报错带期望值与实际值。
+  const wrongKind = makeOutlineResponse(input);
+  wrongKind.candidates.forEach(candidate => {
+    candidate.cast.push({
+      name: '圣翼骑士团',
+      kind: 'faction',
+      identity: '梵尼亚翼民空军骑士组织',
+      role: '协防边境',
+    });
+  });
+  assert.throws(
+    () => parseAndNormalizeRuinOutlines(JSON.stringify(wrongKind), {
+      requestId,
+      directive: '墟境探索',
+      input,
+      context: baseContext,
+    }),
+    (error: unknown) => error instanceof RuinValidationError
+      && error.code === 'KNOWN_ENTITY_KIND_CHANGED'
+      && error.message.includes('organization')
+      && error.message.includes('faction'),
+  );
+
+  // 5) 非人物的 place 实体跳过已知演员硬校验。
+  const placeContext = makeContext();
+  placeContext.evidenceBundle.castManifest = {
+    schema: 'eyon.retrieval.cast-manifest.v1',
+    entries: [{
+      entityId: 'entity:mist-crystal-port',
+      disposition: 'recommended',
+      role: 'context',
+      reasons: ['direct-query-entity'],
+      identity: {
+        canonicalName: '雾晶港',
+        aliases: [],
+        kinds: ['place', 'collective'],
+        identities: ['雾晶港（商港）'],
+        temporalScopes: ['复兴纪元'],
+        locationScopes: [],
+        sourceSnapshotIds: [],
+        passageIds: [],
+      },
+    }],
+    groupCoverage: [],
+  };
+  const withPlace = makeOutlineResponse(input);
+  withPlace.candidates.forEach(candidate => {
+    candidate.cast.push({
+      name: '雾晶港',
+      kind: 'community',
+      identity: '受潮汐与关税波动影响的沿岸港口',
+      role: '事发舞台',
+    });
+  });
+  assert.doesNotThrow(() => parseAndNormalizeRuinOutlines(JSON.stringify(withPlace), {
+    requestId,
+    directive: '墟境探索',
+    input,
+    context: placeContext,
+  }));
+
+  // 6) 日语草稿提示词保中文列表包含 cast[].identity，且大纲/修复提示词指明 castManifest 真实位置。
+  const jpPrompt = buildRuinOutlineBatchApiPrompt({
+    requestId,
+    directive: '墟境探索',
+    generationInput: input,
+    context: baseContext,
+    rules: { generationContract: 'generation contract' },
+  }, true);
+  assert.ok(jpPrompt.includes('cast[].name, cast[].identity'));
+  assert.ok(jpPrompt.includes('<REFERENCE_DATA_READ_ONLY> (CAST_MANIFEST_READ_ONLY)'));
+  const repairPrompt = buildRuinOutlineRepairPrompt(jpPrompt, 'Known entity kind changed: 圣翼骑士团');
+  assert.ok(repairPrompt.includes('KNOWN_ENTITY_*'));
+});

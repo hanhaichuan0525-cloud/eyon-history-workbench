@@ -839,6 +839,7 @@ function validateManifestCast(
         ...item.identity.aliases,
       ].some(name => normalizeText(name) === normalizeText(member.name)));
       if (!entry) continue; // 未在目录中命中的局部原创人物/组织是合法的。
+      if (entry.identity.kinds.includes('place') && !entry.identity.kinds.includes('person')) continue;
       const temporalExcluded = entry.disposition === 'excluded'
         && entry.reasons.includes('temporal-scope-incompatible');
       const statedEras = entry.identity.temporalScopes
@@ -848,33 +849,49 @@ function validateManifestCast(
         && !statedEras.includes(input.era.trim())
         && !entry.reasons.includes('direct-query-entity-temporal-conflict-degraded');
       if (temporalExcluded || eraChanged) {
+        const expectedEras = statedEras.length > 0 ? statedEras.join('、') : 'unspecified';
         throw new RuinValidationError(
-          `Known entity is unavailable in the requested era: ${member.name}`,
+          `Known entity is unavailable in the requested era: ${member.name} (expected era: ${expectedEras}, requested: ${input.era.trim() || 'unspecified'}; omit from cast and use a local actor)`,
           'KNOWN_ENTITY_TEMPORAL_SCOPE_CHANGED',
         );
       }
       const expectedKind = manifestCastKind(entry.identity.kinds);
       if (member.kind !== expectedKind) {
         throw new RuinValidationError(
-          `Known entity kind changed: ${member.name}`,
+          `Known entity kind changed: ${member.name} (expected "${expectedKind}", got "${member.kind}"; align kind with castManifest or omit from cast)`,
           'KNOWN_ENTITY_KIND_CHANGED',
         );
       }
-      const canonicalIdentity = entry.identity.identities[0];
-      if (canonicalIdentity
-        && !normalizeText(member.identity).includes(normalizeText(canonicalIdentity))) {
-        throw new RuinValidationError(
-          `Known entity identity changed: ${member.name}`,
-          'KNOWN_ENTITY_IDENTITY_CHANGED',
-        );
-      }
+      const normalizedMemberIdentity = normalizeIdentityText(member.identity);
       const affiliations = entry.identity.affiliations ?? [];
-      if (affiliations.length > 0 && !affiliations.some(affiliation =>
-        normalizeText(member.identity).includes(normalizeText(affiliation)))) {
+      // 先按模型原始 identity 核验归属，避免下方补附原档标签掩盖阵营改写。
+      if (affiliations.length > 0 && !affiliations.some(affiliation => {
+        const normalizedAffiliation = normalizeIdentityText(affiliation);
+        return normalizedAffiliation.length > 0 && normalizedMemberIdentity.includes(normalizedAffiliation);
+      })) {
         throw new RuinValidationError(
-          `Known entity affiliation is missing or changed: ${member.name}`,
+          `Known entity affiliation is missing or changed: ${member.name} (expected identity to include one of: ${affiliations.join('、')}; got "${member.identity || '(empty)'}")`,
           'KNOWN_ENTITY_AFFILIATION_CHANGED',
         );
+      }
+      const knownIdentities = entry.identity.identities.map(value => value.trim()).filter(Boolean);
+      const matchedIdentity = knownIdentities.some(identity => {
+        const normalizedKnown = normalizeIdentityText(identity);
+        return normalizedKnown.length > 0 && normalizedMemberIdentity.includes(normalizedKnown);
+      });
+      if (knownIdentities.length > 0 && !matchedIdentity) {
+        const canonicalIdentity = knownIdentities[0]!;
+        if (['required', 'group-required'].includes(entry.disposition)) {
+          throw new RuinValidationError(
+            `Known entity identity changed: ${member.name} (expected identity to include "${canonicalIdentity}", got "${member.identity || '(empty)'}"; copy canonical identity from castManifest)`,
+            'KNOWN_ENTITY_IDENTITY_CHANGED',
+          );
+        }
+        // 非必选已知实体保留模型给出的当期阶段描述，仅无损补附原档首项（幂等）。
+        const currentIdentity = member.identity.trim();
+        member.identity = currentIdentity
+          ? `${currentIdentity}（原档：${canonicalIdentity}）`
+          : canonicalIdentity;
       }
     }
   }
@@ -1524,6 +1541,13 @@ function calendarPart(value: unknown, fallback: number | null, maximum: number):
 
 function normalizeText(source: string): string {
   return source.replace(/\s+/gu, ' ').trim();
+}
+
+function normalizeIdentityText(source: string): string {
+  return source
+    .normalize('NFKC')
+    .toLocaleLowerCase('zh-CN')
+    .replace(/[\s·・,，、;；:：()（）]/gu, '');
 }
 
 function readPath(root: unknown, path: PropertyKey[]): unknown {

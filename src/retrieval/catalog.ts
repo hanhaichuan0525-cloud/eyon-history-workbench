@@ -237,7 +237,8 @@ function extractSnapshotSeeds(snapshot: SourceSnapshot): {
       const name = markdown[1].trim();
       currentGroup = name;
       if (isEntityName(name) && !FIELD_NAMES.has(name) && !GENERIC_TITLES.has(name)) {
-        entities.push(entitySeed(snapshot, name, inferKind(name, '群体'), true, lineStart));
+        // 不注入硬编码「群体」上下文，避免未识别的普通章节或地名标题被批量标成 collective 混入演员表。
+        entities.push(entitySeed(snapshot, name, inferKind(name, ''), true, lineStart));
       }
       continue;
     }
@@ -871,7 +872,7 @@ function inferKind(name: string, context: string): KnowledgeEntityKind {
   // 「山/河/岛」常出现在人名里（如“玲山”），不能仅凭一个字把人名判成地点。
   // 上下文明确写地点时照常识别；仅看名称时只接受较强的地点后缀。
   if (/(?:地点|城市|大陆|地区|草原|森林|神殿)/u.test(context)
-    || /(?:城市|城|镇|村|大陆|地区|草原|森林|皇宫|宫殿|神殿|高塔|之塔)$/u.test(name)) return 'place';
+    || /(?:城市|城|镇|村|港口|港|海湾|海峡|大陆|地区|草原|森林|山脉|群岛|皇宫|宫殿|神殿|高塔|之塔|要塞|关隘|遗迹)$/u.test(name)) return 'place';
   if (/(?:家族|氏族|宗族)/u.test(value)) return 'family';
   if (/(?:议会|教会|协会|组织|公会|军团|学院|神系)/u.test(value)) return 'organization';
   if (/(?:帝国|王国|公国|势力|阵营|部族)/u.test(value)) return 'faction';

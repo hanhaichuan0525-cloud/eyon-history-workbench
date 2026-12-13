@@ -2211,3 +2211,38 @@ test('传记引用强制通道：时间资格门仍生效（纪元不符的选�
     '强制通道不绕过时间资格门：复兴纪元传记不得进入英雄纪元任务',
   );
 });
+
+test('Markdown 标题不强标为 collective，且显式 territorialReferences 中的非人物不进入演员表', async () => {
+  const portDoc = snapshot(
+    'worldbook:mist-crystal-port',
+    '沿岸地理志',
+    [
+      '## 雾晶港',
+      '雾晶港是复兴纪元重要的海雾贸易码头。',
+      '## 潮汐税则',
+      '潮汐税则规定满潮日减半征收泊位费。',
+      '## 银锚商会',
+      '银锚商会负责雾晶港的仓储转运。',
+    ].join('\n'),
+  );
+  const factionDoc = snapshot(
+    'worldbook:storm-pact',
+    '[势力]雾湾同盟',
+    '雾湾同盟控制着西北沿岸航道与数座灯塔。',
+  );
+  const engine = new UnifiedShadowRetrievalEngine([portDoc, factionDoc]);
+  const result = await engine.retrieve({
+    requestId: 'territorial-stage-filter',
+    taskType: 'ruin',
+    query: '复兴纪元\n雾湾同盟-雾晶港\n关于潮汐税则引起的码头争执',
+    castRequirementQuery: '复兴纪元\n雾湾同盟-雾晶港\n关于潮汐税则引起的码头争执',
+    territorialReferences: ['雾湾同盟', '雾晶港'],
+    mode: 'active',
+  });
+  const castNames = (result.bundle.castManifest?.entries ?? []).map(entry => entry.identity.canonicalName);
+  assert.ok(!castNames.includes('雾晶港'), '港口标题不得被误收进 castManifest');
+  assert.ok(!castNames.includes('潮汐税则'), '普通章节标题不得被误标为 collective 收进 castManifest');
+  assert.ok(!castNames.includes('雾湾同盟'), '显式舞台疆域中的非人物势力不得进入 castManifest');
+  assert.ok(result.bundle.sourceSnapshots.some(s => s.logicalId === 'worldbook:mist-crystal-port'));
+  assert.ok(result.bundle.sourceSnapshots.some(s => s.logicalId === 'worldbook:storm-pact'));
+});

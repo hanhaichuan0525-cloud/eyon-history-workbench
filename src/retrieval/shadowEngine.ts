@@ -157,6 +157,7 @@ export class UnifiedShadowRetrievalEngine {
     const initialCastManifest = buildCastManifest(castFrame, index.catalog, {
       focusEntityNames: input.focusEntityNames,
       requiredDirectEntityIds: castRequirementFrame.directEntityIds,
+      territorialNames: input.territorialReferences,
       actionQuery: input.castRequirementQuery === undefined ? undefined : entityRecognitionText(input.castRequirementQuery),
       completeExhaustiveGroups: input.taskType === 'butterfly',
     });

@@ -17,7 +17,10 @@ import {
   type WorkbenchViewId,
 } from './workbenchNavigation.ts';
 import shellCss from './workbenchShell.css?raw';
-import { COURT_ART, acquireCourtFonts } from './courtAssets.ts';
+import { binding, crestIndex, illustration, recolor } from './eclipse/art.ts';
+import { ic } from './eclipse/ornaments.ts';
+import { courtSheets } from './eclipse/sheets.ts';
+import { acquireCourtFonts } from './courtAssets.ts';
 
 type ModuleHandle =
   TimelineWorkbenchHandle
@@ -48,8 +51,7 @@ export function mountWorkbenchShell(
   const root = host.attachShadow({ mode: 'open' });
   container.replaceChildren(host);
   const releaseFonts = acquireCourtFonts(host.ownerDocument);
-  host.style.setProperty('--court-night-image', `url("${COURT_ART.palaceNight}")`);
-  host.style.setProperty('--court-day-image', `url("${COURT_ART.palaceDay}")`);
+  host.style.setProperty('--nightbook', 'url("' + binding + '")');
   let active = normalizeWorkbenchView(options.initialView ?? 'timeline');
   let appearance: WorkbenchAppearance = {
     mode: 'light',
@@ -100,24 +102,19 @@ export function mountWorkbenchShell(
 
   function renderShell(): void {
     root.innerHTML = `
-      <style>${shellCss}</style>
+      <style>${shellCss}
+${courtSheets(root, 'shell')}</style>
       <div class="app">
         <aside class="rail">
-          <div class="brand">
-            <div class="brand-mark" aria-hidden="true">
-              <img src="${COURT_ART.crest}" alt="" width="72" height="72">
-            </div>
-            <div>
-              <strong class="court-brand-name">Eyon</strong>
-              <small>影蛇王庭 · 档案院</small>
-              <span class="brand-version" title="伊雍历史工作台 ${WORKBENCH_VERSION}">${WORKBENCH_VERSION_LABEL}</span>
-            </div>
+          <div class="brand" title="伊雍历史工作台 ${WORKBENCH_VERSION_LABEL} · ${WORKBENCH_VERSION}">
+            ${illustration(crestIndex, appearance.mode, 'seal')}
+            <div><b>虚嗣王庭</b><small>E Y O N  /  C O U R T</small></div>
           </div>
           <span class="rail-label">见证档案院</span>
           <nav class="nav" aria-label="工作台模块">
             ${WORKBENCH_VIEWS.map(view => `
               <button class="nav-button" type="button" data-view="${view.id}" aria-current="${view.id === active ? 'page' : 'false'}" ${view.id === 'ruin' ? 'aria-expanded="false" aria-controls="ruin-nav-children"' : ''} title="${view.label}">
-                <span class="nav-icon" aria-hidden="true">${view.icon}</span>
+                <span class="nav-icon" aria-hidden="true">${ic(view.id)}</span>
                 <span class="nav-label"><span class="nav-full-label">${view.label}</span><span class="nav-short-label">${view.shortLabel}</span></span>
               </button>${view.id === 'ruin' ? `<div class="ruin-nav-children" id="ruin-nav-children" data-ruin-children hidden>${RUIN_PANELS.map(panel => `<button type="button" data-ruin-child="${panel}" aria-current="${ruinPanel === panel ? 'page' : 'false'}" disabled>${{ generation: '墟境生成', tasks: '墟境任务', butterfly: '蝴蝶效应' }[panel]}</button>`).join('')}</div>` : ''}`).join('')}
           </nav>
@@ -131,8 +128,13 @@ export function mountWorkbenchShell(
             </svg>
           </div>
           <div class="rail-status">
-            <strong><i aria-hidden="true"></i>档案连接稳定</strong>
-            <span data-status>${statusText}</span>
+            <details data-court-status>
+              <summary class="p-state" title="查看工作台状态"><i aria-hidden="true"></i><span data-mode-label>同步中</span>${ic('more')}</summary>
+              <div class="court-status-note">
+                <strong>工作台状态</strong><span data-status role="status"></span>
+                <small>伊雍历史工作台 ${WORKBENCH_VERSION_LABEL} · ${WORKBENCH_VERSION}</small>
+              </div>
+            </details>
           </div>
         </aside>
         <main class="workspace">
@@ -142,6 +144,7 @@ export function mountWorkbenchShell(
               <h2 data-context></h2>
             </div>
             <div class="top-actions">
+              <button type="button" class="press-tool p-moon" aria-label="夜间模式" title="切换日夜" aria-pressed="false">${ic('sun')}${ic('moon')}</button>
               <button class="icon-button" type="button" data-action="refresh" title="刷新当前模块" aria-label="刷新当前模块">
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6v5h-5"/><path d="M18.5 15.5A7 7 0 1 1 19 8l1 3"/></svg>
               </button>
@@ -151,9 +154,6 @@ export function mountWorkbenchShell(
             </div>
           </header>
           <div class="content">
-            <section class="palace-hero" aria-label="影蛇王庭">
-              <img class="court-art-title" src="${COURT_ART.title}" alt="影蛇王庭 · Court of Shadow Serpents" width="1200" height="400">
-            </section>
             <header class="module-intro">
               <div class="module-copy">
                 <span data-kicker></span>
@@ -179,6 +179,40 @@ export function mountWorkbenchShell(
           <span class="status-toast-countdown" data-toast-countdown aria-label="通知剩余时间"></span>
         </aside>
       </div>`;
+    const status = root.querySelector<HTMLDetailsElement>('[data-court-status]')!;
+    root.addEventListener('click', event => {
+      const target = event.target as Element;
+      if (!target.closest('[data-court-status]')) status.open = false;
+      if (ruinMenuExpanded && !target.closest('[data-view="ruin"], [data-ruin-children]')) {
+        ruinMenuExpanded = false;
+        updateChrome();
+      }
+    });
+    root.addEventListener('keydown', event => {
+      if ((event as KeyboardEvent).key !== 'Escape') return;
+      if (status.open) {
+        status.open = false;
+        status.querySelector('summary')?.focus();
+      } else if (ruinMenuExpanded) {
+        ruinMenuExpanded = false;
+        updateChrome();
+        root.querySelector<HTMLButtonElement>('[data-view="ruin"]')?.focus();
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    root.querySelector<HTMLButtonElement>('.p-moon')!.addEventListener('click', () => {
+      try {
+        const current = client.isReady() ? client.facade().getSettings().appearance : appearance;
+        const next: WorkbenchAppearance = { ...current, mode: current.mode === 'dark' ? 'light' : 'dark' };
+        if (client.isReady()) client.updateSettings({ appearance: next });
+        applyWorkbenchAppearance(next);
+      } catch (error) {
+        statusText = '切换日夜失败，' + (error instanceof Error ? error.message : String(error));
+        status.open = true;
+        updateChrome();
+      }
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button => {
       button.addEventListener('click', () => {
         const view = normalizeWorkbenchView(button.dataset.view ?? '');
@@ -189,12 +223,14 @@ export function mountWorkbenchShell(
           }
           return;
         }
-        if (view === 'ruin') ruinMenuExpanded = true;
+        if (view === 'ruin') ruinMenuExpanded = false;
         navigate(view);
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-ruin-child]').forEach(button => button.addEventListener('click', () => {
       if (active !== 'ruin') navigate('ruin');
+      ruinMenuExpanded = false;
+      updateChrome();
       (handles.get('ruin') as RuinWorkbenchHandle | undefined)?.selectPanel(button.dataset.ruinChild as RuinPanelId);
     }));
     root.querySelector<HTMLButtonElement>('[data-action="refresh"]')?.addEventListener('click', () => void refresh());
@@ -328,6 +364,8 @@ export function mountWorkbenchShell(
     if (context) context.textContent = definition.context;
     if (kicker) kicker.textContent = definition.kicker;
     if (status) status.textContent = statusText;
+    const modeLabel = root.querySelector<HTMLElement>('[data-mode-label]');
+    if (modeLabel) modeLabel.textContent = !snapshot ? '同步中' : snapshot.runtime.flowState === 'idle' ? '现实待机' : '探索中';
     const ledger = ledgerFor(active, snapshot);
     ledger.forEach((item, index) => {
       const label = root.querySelector<HTMLElement>(`[data-ledger-label="${index}"]`);
@@ -410,6 +448,12 @@ export function mountWorkbenchShell(
     if (snapshot) snapshot = { ...snapshot, settings: { ...snapshot.settings, appearance: next } };
     updateChrome();
     host.dataset.theme = next.mode;
+    host.dataset.text = next.text;
+    host.dataset.accent = next.accent;
+    const switcher = root.querySelector<HTMLButtonElement>('.p-moon')!;
+    switcher.setAttribute('aria-pressed', String(next.mode === 'dark'));
+    switcher.title = next.mode === 'dark' ? '切换至日间模式' : '切换至夜间模式';
+    recolor(root, next.mode);
     applyAppearance(host, next);
     const ownerDocument = host.ownerDocument;
     const overlay = host.closest<HTMLElement>('[data-eyon-history-overlay]')
@@ -448,6 +492,8 @@ export function mountWorkbenchShell(
   function close(): void {
     (handles.get('timeline') as TimelineWorkbenchHandle | undefined)?.closeReader();
     (handles.get('alchemy') as AlchemyWorkbenchHandle | undefined)?.closeReader();
+    root.querySelector<HTMLDetailsElement>('[data-court-status]')!.open = false;
+    ruinMenuExpanded = false;
     host.hidden = true;
     const overlay = host.closest<HTMLElement>('[data-eyon-history-overlay]')
       ?? host.ownerDocument.querySelector<HTMLElement>('[data-eyon-history-overlay]');
@@ -524,7 +570,7 @@ function ledgerFor(
     ];
   }
   if (view === 'alchemy') {
-    return [['材料来源', '楼层与传记'], ['炼成方向', '事件或怪物'], ['保存边界', '当前聊天']];
+    return [['材料来源', '楼层与传记'], ['炼成方向', '事相藏品'], ['保存边界', '当前聊天']];
   }
   return [
     ['生成模块', '05 项'],

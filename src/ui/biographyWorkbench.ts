@@ -1,3 +1,5 @@
+import { courtSheets } from './eclipse/sheets.ts';
+import { addWindowTracery, attachMoreActions } from './eclipse/interactions.ts';
 import type { WorkbenchStatusDetail } from '../runtime/facade.ts';
 import type { BiographyRecord } from '../storage/biographies.ts';
 import type { RuinBiographyReference } from '../storage/ruinReferences.ts';
@@ -150,7 +152,7 @@ export function mountBiographyWorkbench(
     const available = items();
     const selected = selectedItem();
     root.innerHTML = `
-      <style>${biographyCss}\n${courtModuleCss}</style>
+      <style>${biographyCss}\n${courtModuleCss}${options.embedded ? courtSheets(root, 'library') : ''}</style>
       <section class="workbench" data-theme="${theme}"
         ${options.embedded ? 'data-embedded' : ''}>
         ${options.embedded ? '' : `<header class="page-head">
@@ -221,6 +223,10 @@ export function mountBiographyWorkbench(
       </section>
     `;
     bindEvents();
+    if (options.embedded) {
+      attachMoreActions(root, '.book-tab');
+      addWindowTracery(root, '.codex-page-inner .opening');
+    }
     restore();
   }
 
@@ -296,6 +302,10 @@ export function mountBiographyWorkbench(
       state.open,
     )}`;
     bindLibraryContentEvents();
+    if (options.embedded) {
+      attachMoreActions(root, '.book-tab');
+      addWindowTracery(root, '.codex-page-inner .opening');
+    }
     restore();
   }
 

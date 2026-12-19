@@ -3,7 +3,7 @@
   "enabled": true,
   "name": "伊雍历史工作台-β1（自动更新加载器）",
   "id": "eyon-history-workbench-auto-loader",
-  "info": "伊雍历史工作台 β1（工作台 β2.0.4，更新协议 0.16.4，loader 0.3.5）。①加载器整段内联，无静态 import，规避 GitHub raw 的 text/plain 导致的 module MIME 拒绝；②清单多源：jsDelivr @main、GitHub raw、GitHub API 决定的最新提交三处并取版本最高，bundle 跟随选中来源并在 CDN/raw 间互备；清单30秒、每份代码120秒，逐字节校验SHA-256，全部失败再回退已验证缓存；③魔术棒入口已退役，工作台只由角色卡悬浮球打开，并已接上 eyon-history-workbench:open 桥接；④ready 通知后补一次 success，避免通知条目永久驻留导致悬浮球不回日常动作。请只保留一个已启用的工作台脚本，避免重复监听。",
+  "info": "伊雍历史工作台 β1（工作台 β2.0.5，更新协议 0.16.5，loader 0.3.5）。①加载器整段内联，无静态 import，规避 GitHub raw 的 text/plain 导致的 module MIME 拒绝；②清单多源：jsDelivr @main、GitHub raw、GitHub API 决定的最新提交三处并取版本最高，bundle 跟随选中来源并在 CDN/raw 间互备；清单30秒、每份代码120秒，逐字节校验SHA-256，全部失败再回退已验证缓存；③魔术棒入口已退役，工作台只由角色卡悬浮球打开，并已接上 eyon-history-workbench:open 桥接；④ready 通知后补一次 success，避免通知条目永久驻留导致悬浮球不回日常动作。请只保留一个已启用的工作台脚本，避免重复监听。",
   "button": {
     "enabled": true,
     "buttons": []

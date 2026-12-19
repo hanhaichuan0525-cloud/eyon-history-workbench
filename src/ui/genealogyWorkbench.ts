@@ -1,3 +1,5 @@
+import { courtSheets } from './eclipse/sheets.ts';
+import { addWindowTracery, attachMoreActions } from './eclipse/interactions.ts';
 import type {
   GenealogyCharacterOption,
   WorkbenchStatusDetail,
@@ -471,7 +473,7 @@ export function mountGenealogyWorkbench(
     const configOpen = state.configExpanded ?? !record;
     const showInspector = Boolean(viewRecord && node && state.inspectorOpen);
     root.innerHTML = `
-      <style>${genealogyCss}\n${courtModuleCss}</style>
+      <style>${genealogyCss}\n${courtModuleCss}${options.embedded ? courtSheets(root, 'library') : ''}</style>
       <main class="genealogy-app" data-theme="${theme}">
         ${options.embedded ? '' : renderWorkingState(state)}
         <div class="genealogy-layout">
@@ -616,6 +618,10 @@ export function mountGenealogyWorkbench(
       </main>
     `;
     bind(layout);
+    if (options.embedded) {
+      attachMoreActions(root, '.kin-node');
+      addWindowTracery(root, '.kinship-inspector .dossier-header');
+    }
     restore();
     const nextScroll = root.querySelector<HTMLElement>('[data-board-scroll]');
     if (nextScroll) {

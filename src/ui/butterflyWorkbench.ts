@@ -1,3 +1,5 @@
+import { illustration, recolor, scopeMark } from './eclipse/art.ts';
+import { courtSheets } from './eclipse/sheets.ts';
 import { WorkbenchUiClient } from './workbenchClient.ts';
 import { applyAppearance, courtModuleCss, type WorkbenchAppearance } from './appearance.ts';
 import { preserveDomState, ViewRefreshGuard } from './viewRefresh.ts';
@@ -14,7 +16,7 @@ import {
 import ruinCss from './ruinWorkbench.css?raw';
 import creativeCss from './creativeWorkbench.css?raw';
 
-export function mountButterflyWorkbench(container: HTMLElement, client: WorkbenchUiClient) {
+export function mountButterflyWorkbench(container: HTMLElement, client: WorkbenchUiClient, embedded = false) {
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'open' });
   container.append(host);
@@ -149,6 +151,11 @@ export function mountButterflyWorkbench(container: HTMLElement, client: Workbenc
     const feedback = root.querySelector<HTMLElement>('[data-console-error]');
     if (feedback) { feedback.textContent = error; feedback.hidden = !error; }
     if (!composing) {
+      if (embedded) {
+        const symbol = root.querySelector<HTMLElement>('[data-scope-mark]');
+        const next = scopeMark(refs.scope);
+        if (symbol && symbol.querySelector('img')?.dataset.eclipse !== next) symbol.innerHTML = illustration(next, theme);
+      }
       const preview = root.querySelector('[data-style-preview]');
       if (preview) preview.textContent = butterflyStylePreview(refs);
       const absurdityMeaning = root.querySelector('[data-absurdity-meaning]');
@@ -177,7 +184,7 @@ export function mountButterflyWorkbench(container: HTMLElement, client: Workbenc
     const stateKey = statusKey();
     const returnReady = !locked && confirmed && !saving && !returning;
     const clampedAbsurdity = Math.max(0, Math.min(100, Number.isFinite(refs.absurdity) ? refs.absurdity : 35));
-    root.innerHTML = `<style>${ruinCss}\n${creativeCss}\n${courtModuleCss}</style>
+    root.innerHTML = `<style>${ruinCss}\n${creativeCss}\n${courtModuleCss}${embedded ? courtSheets(root, 'ruin') : ''}</style>
       <main class="ruin-app butterfly-console" data-theme="${theme}">
         <header class="creative-heading"><div class="butterfly-heading-copy"><span class="ruin-eyebrow">THE SHAPE OF A RIPPLE</span>
           <h2>蝴蝶效应工作台</h2><p>微调归返现世时的叙事倾向与观察尺度；实际行动与史实优先，不预定结局。</p></div>
@@ -244,7 +251,7 @@ export function mountButterflyWorkbench(container: HTMLElement, client: Workbenc
     restore();
   }
   function select(key: ActiveButterflySelectKey): string {
-    return `<label class="field"><strong>${BUTTERFLY_FIELD_LABELS[key]}</strong><select data-reference="${key}" ${locked || returning ? 'disabled' : ''}>
+    return `<label class="field"><strong>${embedded && key === 'scope' ? '<span data-scope-mark aria-hidden="true">' + illustration(scopeMark(refs.scope), theme) + '</span>' : ''}${BUTTERFLY_FIELD_LABELS[key]}</strong><select data-reference="${key}" ${locked || returning ? 'disabled' : ''}>
       ${BUTTERFLY_OPTIONS[key].map(value => `<option value="${escape(value)}" ${refs[key] === value ? 'selected' : ''}>${escape(butterflyOptionCopy(key, value)[0])}</option>`).join('')}</select><small class="field-note">${escape((BUTTERFLY_MEANINGS[key] as Record<string, string>)[refs[key]])}</small></label>`;
   }
   async function act(work: () => Promise<unknown>): Promise<void> {
@@ -257,7 +264,7 @@ export function mountButterflyWorkbench(container: HTMLElement, client: Workbenc
   render();
   return {
     refresh,
-    setAppearance(appearance: WorkbenchAppearance) { theme = appearance.mode; applyAppearance(host, appearance); root.querySelector('main')?.setAttribute('data-theme', theme); },
+    setAppearance(appearance: WorkbenchAppearance) { theme = appearance.mode; applyAppearance(host, appearance); if (embedded) recolor(root, theme); root.querySelector('main')?.setAttribute('data-theme', theme); },
     dispose() { disposed = true; saveEpoch++; if (debounce) clearTimeout(debounce); reads.dispose(); offContext(); offData(); offStatus(); host.remove(); },
   };
 }

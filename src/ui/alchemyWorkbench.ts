@@ -1,3 +1,10 @@
+import { createCrucible } from './eclipse/crucible.ts';
+import { courtSheets } from './eclipse/sheets.ts';
+import { attachMoreActions } from './eclipse/interactions.ts';
+import { exhibitArt, styleMuseumReader } from './eclipse/readers.ts';
+import { ic } from './eclipse/ornaments.ts';
+import { cardImprint, imprintStyles } from './eclipse/cardImprints.ts';
+import { recolor } from './eclipse/art.ts';
 import type { AlchemySnapshot, AlchemySourceOption, AlchemyWorkbenchApi } from '../alchemy/contracts.ts';
 import { ALCHEMY_CARD_CATEGORIES, ALCHEMY_CARDS_PER_SOURCE } from '../alchemy/cards.ts';
 import { prepareAlchemyExtractionSource } from '../alchemy/extractionSource.ts';
@@ -16,7 +23,7 @@ import { shixiangExplorationClue, type RuinExplorationSeed } from '../core/explo
 import { renderExplorationClueCard } from './explorationClueCard.ts';
 import { dossierText, placeAnnalTenure, renderCreatureArchiveHtml, renderCustomBenefitHtml, renderCustomDimensionsHtml, renderCustomLegacyNotes, renderCustomSnapshotHtml, renderFaithOverviewHtml, renderFaithLegacyNotes, renderFaithSnapshotHtml, renderItemDetailsHtml, renderLedgerFacts, renderNaturalSnapshotHtml, renderOrganizationModulesHtml, renderOrganizationSnapshotHtml, renderPersonDetailsHtml, renderPersonGenderPill, renderPersonRadarSvg, renderPlaceArchiveHtml, renderPlaceTenuresHtml, renderRitualModulesHtml, renderRitualSnapshotHtml, shixiangClassification, type LedgerFactItem } from './shixiangDetails.ts';
 import alchemyV2Css from './alchemyV2.css?raw';
-import cauldronArt from './assets/court/cauldron.webp';
+import cauldronArt from './assets/court/eclipse/obsidian.webp';
 
 export interface AlchemyWorkbenchHandle {
   refresh(): Promise<void>;
@@ -46,7 +53,10 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   container.replaceChildren(host);
   let appearance: WorkbenchAppearance = { mode: options.theme ?? 'light', accent: 'jade', text: 'neutral', uiFont: 'mixed', proseFont: 'zhenkai', readingSize: 14, readingSizeVersion: 1 };
   applyAppearance(host, appearance);
-  root.innerHTML = `<style>${courtModuleCss}\n${alchemyV2Css}</style><section class="workbench ruin-app" ${options.embedded ? 'data-embedded' : ''}><header class="alchemy-header ruin-page-head"><div class="ruin-page-copy"><p class="ruin-eyebrow">CAUSAL ALCHEMY · 事相工坊</p><h1>因果炼金</h1><p>从一段经历，炼出下一段故事</p><span class="alchemy-status-chip">事相炼成免费 · 不扣 FP</span></div><div class="alchemy-tabs" role="tablist" aria-label="因果炼金步骤">${TABS.map(([id, label, subtitle, kicker], index) => `<button id="alchemy-tab-${id}" type="button" role="tab" data-tab="${id}" aria-controls="alchemy-panel"><span class="alchemy-tab-num">${TAB_NUMERALS[index]}</span><span class="alchemy-tab-text"><span class="alchemy-tab-kicker">${kicker}</span><strong>${label}</strong><small>${subtitle}</small></span></button>`).join('')}</div></header><div data-notices aria-live="polite"></div><div class="alchemy-main" id="alchemy-panel" role="tabpanel"></div></section><dialog class="alchemy-card-reader" aria-label="因果卡详情"></dialog>`;
+  root.innerHTML = `<style>${courtModuleCss}\n${alchemyV2Css}${imprintStyles}${options.embedded ? courtSheets(root, 'alchemy') : ''}</style><section class="workbench ruin-app" ${options.embedded ? 'data-embedded' : ''}><header class="alchemy-header ruin-page-head"><div class="ruin-page-copy"><p class="ruin-eyebrow">CAUSAL ALCHEMY · 事相工坊</p><h1>因果炼金</h1><p>从一段经历，炼出下一段故事</p><span class="alchemy-status-chip">事相炼成免费 · 不扣 FP</span></div><div class="alchemy-tabs" role="tablist" aria-label="因果炼金步骤">${TABS.map(([id, label, subtitle, kicker], index) => `<button id="alchemy-tab-${id}" type="button" role="tab" data-tab="${id}" aria-controls="alchemy-panel"><span class="alchemy-tab-num">${TAB_NUMERALS[index]}</span><span class="alchemy-tab-text"><span class="alchemy-tab-kicker">${kicker}</span><strong>${label}</strong><small>${subtitle}</small></span></button>`).join('')}</div></header><div data-notices aria-live="polite"></div><div class="alchemy-main" id="alchemy-panel" role="tabpanel"></div></section><dialog class="alchemy-card-reader" aria-label="因果卡详情"></dialog>`;
+  if (options.embedded) root.querySelectorAll('.alchemy-tabs [data-tab] strong').forEach(label => {
+    label.insertAdjacentHTML('afterbegin', ic(label.closest('[data-tab=table]') ? 'alchemy' : 'museum'));
+  });
   const exhibitReader = document.createElement('dialog');
   exhibitReader.className = 'sx-reader-dialog';
   exhibitReader.setAttribute('aria-labelledby', 'sx-reader-title');
@@ -96,6 +106,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   let museumContextMenu: { exhibitId: string; x: number; y: number } | null = null;
   let cardDrawerOpen = false;
   let handCardIds: string[] = [];
+  const crucible = options.embedded ? createCrucible(main, cauldronArt, SHIXIANG_MAX_HAND_DEFAULT) : null;
   let sourceKind: 'chat' | 'biography' = 'chat';
   let sources: AlchemySourceOption[] = [];
   let selectedSource = '';
@@ -211,6 +222,14 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
       const next = await backend.snapshot();
       if (!current()) return;
       snapshot = next;
+      const kept = handCardIds.filter(id => next.cards.some(card => card.id === id));
+      if (kept.length !== handCardIds.length) {
+        handCardIds = kept;
+        shixiangOperationId = '';
+        shixiangQuoteVersion++;
+        shixiangQuotePreview = null;
+        shixiangQuoteError = '';
+      }
       void Promise.all([
         backend.listShixiangExhibits(),
         backend.listShixiangReferences(),
@@ -290,7 +309,9 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
     else if (!snapshot) main.innerHTML = '<div class="empty"><p>正在读取当前聊天的炼金材料与历史状态</p><button type="button" class="primary-button" data-action="refresh">重新读取</button></div>';
     else if (tab === 'museum') main.innerHTML = renderMuseum();
     else main.innerHTML = renderTable();
+    if (options.embedded && tab === 'museum') attachMoreActions(main, '.sx-exhibit');
     updateExhibitReader();
+    crucible?.update(handCardIds.length);
     restore();
     wireCardDrag();
   }
@@ -355,8 +376,8 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   }
   function renderHand(): string {
     const hand = handCardIds.map(id => snapshot?.cards.find(item => item.id === id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
-    if (!hand.length) return '<span class="quiet">从右侧因果卡库点击“投入”或拖入卡牌</span>';
-    return hand.map(item => `<div class="hand-card"><button type="button" class="hand-thumb" data-card-open="${e(item.id)}" data-category="${e(item.category)}" aria-label="查看${e(item.name)}"><svg class="card-glyph" viewBox="0 0 60 60" aria-hidden="true">${CARD_GLYPHS[item.category] ?? CARD_GLYPHS.物件}</svg><span class="hand-tag">${e(item.category)}</span><strong>${e(item.name)}</strong></button><button type="button" class="hand-remove" data-hand-remove="${e(item.id)}" aria-label="移出${e(item.name)}">移出</button></div>`).join('');
+    if (!hand.length) return '<span class="quiet">在因果卡库点「投入」，或拖入卡牌</span>';
+    return hand.map(item => `<div class="hand-card"><button type="button" class="hand-thumb" data-card-open="${e(item.id)}" data-category="${e(item.category)}" aria-label="查看${e(item.name)}">${cardImprint('hand')}<span class="hand-tag">${e(item.category)}</span><strong>${e(item.name)}</strong></button><button type="button" class="hand-remove" data-hand-remove="${e(item.id)}" aria-label="移出${e(item.name)}">移出</button></div>`).join('');
   }
   async function refreshShixiangQuote(): Promise<void> {
     const backend = api();
@@ -404,7 +425,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
         <div class="rail-body">
           <div class="composer-card">
             <div class="generation-card-heading"><h2><span class="heading-index">02</span>投入因果卡</h2><span class="composer-count">手牌 ${handCardIds.length} / 8</span></div>
-            <div class="crucible-stage"><img class="cauldron-art" src="${cauldronArt}" alt="坩埚"><div class="card-hand" data-card-hand data-hand-zone>${renderHand()}</div></div>
+            <div class="crucible-stage" data-hand-drop>${crucible ? '<div data-vessel-slot></div>' : '<img class="cauldron-art" src="' + cauldronArt + '" alt="影蛇神的归一坩埚">'}<div class="card-hand" data-card-hand data-hand-zone>${renderHand()}</div></div>
           </div>
           ${renderForgePanel()}
         </div>
@@ -415,6 +436,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   function syncHand(): void {
     const zone = root.querySelector<HTMLElement>('[data-hand-zone]');
     if (zone) zone.innerHTML = renderHand();
+    crucible?.update(handCardIds.length);
     shixiangOperationId = '';
     void refreshShixiangQuote();
     root.querySelectorAll<HTMLButtonElement>('[data-hand-add]').forEach(button => {
@@ -975,7 +997,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
       <section id="sx-panel-archive" role="tabpanel" aria-labelledby="sx-tab-archive" class="sx-reader-panel" ${shixiangPanel === 'archive' ? '' : 'hidden'}>${person ? renderPersonArchive(item) : isItem ? renderItemArchive(item) : custom ? renderCustomArchive(item) : ritual ? renderRitualArchive(item) : faith ? renderFaithArchive(item) : organization ? renderOrganizationArchive(item) : renderNaturalArchive(item)}</section>
       <section id="sx-panel-annals" role="tabpanel" aria-labelledby="sx-tab-annals" class="sx-reader-panel" ${shixiangPanel === 'annals' ? '' : 'hidden'}>${renderShixiangAnnals(item)}</section>
       ${detailsLabel ? `<section id="sx-panel-details" role="tabpanel" aria-labelledby="sx-tab-details" class="sx-reader-panel sx-person-column" ${shixiangPanel === 'details' ? '' : 'hidden'}>${shixiangPanel === 'details' ? (person ? renderPersonDetails(item) : renderItemDetails(item)) : ''}</section>` : ''}
-      <footer class="sx-reader-footer"><span class="quiet">可在博物馆右键卡片快速管理参考与设定</span><div class="sx-reader-footer-actions"><button type="button" class="${inWorld ? 'quiet-button is-active sx-world-setting' : 'quiet-button sx-world-setting'}" data-shixiang-world-setting="${e(item.id)}" aria-pressed="${inWorld}">${inWorld ? '移出主世界设定' : '纳入主世界设定（绿灯）'}</button><button type="button" class="danger-button sx-delete" data-shixiang-delete="${e(item.id)}">删除藏品</button><button type="button" class="quiet-button" data-shixiang-close>关闭返回</button></div></footer>
+      <footer class="sx-reader-footer"><span class="quiet">在展柜中点「⋯」或右键管理参考与设定</span><div class="sx-reader-footer-actions"><button type="button" class="${inWorld ? 'quiet-button is-active sx-world-setting' : 'quiet-button sx-world-setting'}" data-shixiang-world-setting="${e(item.id)}" aria-pressed="${inWorld}">${inWorld ? '移出主世界设定' : '纳入主世界设定（绿灯）'}</button><button type="button" class="danger-button sx-delete" data-shixiang-delete="${e(item.id)}">删除藏品</button><button type="button" class="quiet-button" data-shixiang-close>关闭返回</button></div></footer>
     </div>`;
   }
   function updateExhibitReader(): void {
@@ -987,6 +1009,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
       const scroll = exhibitReader.scrollTop;
       const settingsOpen = exhibitReader.querySelector('details.sx-reading-settings')?.hasAttribute('open');
       exhibitReader.innerHTML = markup;
+      if (options.embedded) styleMuseumReader(exhibitReader, appearance.mode);
       if (settingsOpen) exhibitReader.querySelector('details.sx-reading-settings')?.setAttribute('open', '');
       exhibitReader.scrollTop = scroll;
       exhibitMarkup = markup;
@@ -1073,23 +1096,13 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
           <span class="sx-exhibit-form">${e(shixiangClassification(item, 2))}</span>
           <span class="sx-exhibit-badges">${referenced ? '<span class="sx-exhibit-ref">墟境参考</span>' : ''}${lampBadge}<span class="sx-exhibit-quality">${e(SHIXIANG_QUALITY_LABELS[item.control.quality])}</span></span>
         </div>
-        <div class="sx-exhibit-emblem">${shixiangExhibitGlyph(item)}</div>
+        <div class="sx-exhibit-emblem">${(options.embedded && exhibitArt(item.control.form, appearance.mode)) || shixiangExhibitGlyph(item)}</div>
         <strong>${e(item.document.title)}</strong>
         ${clue ? `<p class="sx-exhibit-clue">${e(clue)}</p>` : ''}
       </button>`;
     }).join('')}</div>${renderMuseumContextMenu(paidAll)}</section>`;
   }
   const CARD_CATEGORIES = ALCHEMY_CARD_CATEGORIES;
-  const CARD_GLYPHS: Record<string, string> = {
-    人物: '<circle cx="30" cy="26" r="12"/><path d="M10 58c4-14 12-21 20-21s16 7 20 21"/>',
-    生物: '<path d="M16 14c0 9 5 14 14 14s14-5 14-14"/><path d="M19 26c-4 6-4 14 0 21l11 5 11-5c4-7 4-15 0-21"/><circle cx="24" cy="36" r="2.2"/><circle cx="36" cy="36" r="2.2"/>',
-    言语: '<path d="M8 22h44M8 32h34M8 42h40"/><circle cx="52" cy="22" r="4"/>',
-    行动: '<path d="M12 48 28 18l8 18 12-16 8 28Z"/>',
-    物件: '<circle cx="30" cy="34" r="18"/><circle cx="30" cy="34" r="9"/>',
-    关系: '<circle cx="18" cy="34" r="9"/><circle cx="42" cy="34" r="9"/><path d="M27 34h6"/>',
-    地点: '<path d="M10 48h40M16 48V30a14 14 0 0 1 28 0v18"/><path d="M22 30a8 8 0 0 1 16 0"/>',
-    骨架: '<path d="M30 8v20M30 28 14 44M30 28l16 16M14 44v14M46 44v14"/>',
-  };
   function cardSource(card: NonNullable<typeof snapshot>['cards'][number]): { key: string; label: string } {
     const collections = snapshot?.collections ?? [];
     const direct = card.sourceKey ? collections.find(item => item.key === card.sourceKey) : undefined;
@@ -1114,7 +1127,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
       return `<article class="card-slot" draggable="true" data-card-id="${e(item.id)}" data-card-group="${e(item.category)}">
         <button type="button" class="alchemy-card-showcase" data-card-open="${e(item.id)}" data-category="${e(item.category)}" aria-label="查看${e(item.name)}">
           <span class="card-category-label">${e(item.category)}</span>
-          <svg class="card-glyph" viewBox="0 0 60 60" aria-hidden="true">${CARD_GLYPHS[item.category] ?? CARD_GLYPHS.物件}</svg>
+          ${cardImprint('shelf')}
           <span class="card-corner-tag">${e(tag)}</span>
           <strong class="card-title">${e(item.name)}</strong>
           <small class="card-effect">${e(effect)}</small>
@@ -1156,7 +1169,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   async function deleteCard(id: string): Promise<void> {
     if (!snapshot?.cards.some(card => card.id === id)) return;
     if (typeof window.confirm === 'function' && !window.confirm('删除这张因果卡？删除后不会影响原文与世界书。')) return;
-    handCardIds = handCardIds.filter(item => item !== id);
+    // Reconcile after a successful delete, preserving the hand if storage rejects it.
     await run('删除因果卡', async (backend, current) => {
       await backend.deleteCard(id);
       if (current()) notice = '已删除这张因果卡';
@@ -1257,7 +1270,6 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
   async function clearAllCards(): Promise<void> {
     if (!snapshot?.cards.length) return;
     if (typeof window.confirm === 'function' && !window.confirm('删除全部因果卡？此操作不会影响原文、世界书与 FP。')) return;
-    handCardIds = [];
     await run('清空因果卡', async (backend, current) => {
       await backend.deleteAllCards();
       if (current()) notice = '已删除全部因果卡';
@@ -1267,13 +1279,13 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
     root.querySelectorAll<HTMLElement>('[data-card-id]').forEach(card => {
       card.addEventListener('dragstart', event => { (event as DragEvent).dataTransfer?.setData('text/plain', card.dataset.cardId ?? ''); });
     });
-    root.querySelectorAll<HTMLElement>('[data-hand-zone], [data-card-shelf]').forEach(zone => {
+    root.querySelectorAll<HTMLElement>('[data-hand-drop], [data-card-shelf]').forEach(zone => {
       zone.addEventListener('dragover', event => event.preventDefault());
       zone.addEventListener('drop', event => {
         event.preventDefault();
         const id = (event as DragEvent).dataTransfer?.getData('text/plain');
         if (!id || !snapshot?.cards.some(item => item.id === id)) return;
-        if (zone.matches('[data-hand-zone]')) {
+        if (zone.matches('[data-hand-drop]')) {
           if (!handCardIds.includes(id)) {
             if (handCardIds.length >= SHIXIANG_MAX_HAND_DEFAULT) { error = '本炉最多 8 张，请先移出多余卡'; render(); return; }
             handCardIds = [...handCardIds, id];
@@ -1292,7 +1304,6 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
     if (!dialog) return;
     opener = root.activeElement instanceof HTMLElement ? root.activeElement : null;
     dialog.dataset.category = card.category;
-    const glyph = CARD_GLYPHS[card.category] ?? CARD_GLYPHS['物件'];
     const intro = card.effect?.trim() || card.note?.trim() || '这份材料的来由仍在原文中，尚未整理出介绍';
     dialog.innerHTML = `<div class="alchemy-card-dialog-shell">
       <div class="alchemy-card-dialog-scroll">
@@ -1300,7 +1311,7 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
           <button type="button" class="alchemy-card-close" data-card-close aria-label="关闭卡片详情">×</button>
           <header class="card-reader-identity"><span class="card-reader-category">${e(card.category)}</span></header>
           <h2 class="card-reader-name" tabindex="-1">${e(card.name)}</h2>
-          <div class="card-reader-emblem" aria-hidden="true"><svg viewBox="0 0 60 60">${glyph}</svg></div>
+          <div class="card-reader-emblem" aria-hidden="true">${cardImprint('reader')}</div>
           <ul class="card-reader-tags">${card.tags.map(tag => `<li>${e(tag)}</li>`).join('') || '<li>无标签</li>'}</ul>
           <p class="card-reader-introduction">${e(intro)}</p>
         </article>
@@ -1531,16 +1542,17 @@ export function mountAlchemyWorkbench(container: HTMLElement, client = new Workb
     snapshot = null; selectedCollectionKey = ''; pendingCollectionKey = ''; collectionKind = 'chat'; collectionKindTouched = false; sources = []; sourceKind = 'chat'; selectedSource = ''; sourcesLoaded = false; sourceLoading = false; hasMoreSources = true;
     tab = 'table'; busy = false; busyText = ''; error = ''; notice = ''; composing = false; pendingRender = false;
     sourceBrowserOpen = false; materialPickerOpen = false; handCardIds = [];
+    shixiangQuoteVersion++; shixiangQuotePreview = null; shixiangQuoteError = ''; crucible?.reset();
     render(); void refresh();
   });
   render(); void refresh();
   return {
     refresh,
-    selectCollection(key) { selectedCollectionKey = key; pendingCollectionKey = key; materialPickerOpen = true; handCardIds = []; tab = 'table'; void refresh(); },
+    selectCollection(key) { crucible?.reset(); shixiangOperationId = ''; shixiangQuoteVersion++; shixiangQuotePreview = null; shixiangQuoteError = ''; selectedCollectionKey = key; pendingCollectionKey = key; materialPickerOpen = true; handCardIds = []; tab = 'table'; void refresh(); },
     closeReader() { closeShixiang(); },
-    setTheme(mode) { appearance = { ...appearance, mode }; applyAppearance(host, appearance); workbench.dataset.theme = mode; exhibitReader.dataset.theme = mode; },
-    setAppearance(next) { appearance = next; applyAppearance(host, next); workbench.dataset.theme = next.mode; exhibitReader.dataset.theme = next.mode; if (shixiangOpenId) render(); },
-    dispose() { disposed = true; operationVersion++; sourceVersion++; reads.dispose(); closeShixiang(false); const cardDialog = root.querySelector<HTMLDialogElement>('.alchemy-card-reader'); if (cardDialog?.open) cardDialog.close(); handCardIds = []; offReady(); offData(); offContext(); host.remove(); },
+    setTheme(mode) { appearance = { ...appearance, mode }; applyAppearance(host, appearance); workbench.dataset.theme = mode; exhibitReader.dataset.theme = mode; recolor(root, mode); },
+    setAppearance(next) { appearance = next; applyAppearance(host, next); workbench.dataset.theme = next.mode; exhibitReader.dataset.theme = next.mode; recolor(root, next.mode); if (shixiangOpenId) render(); },
+    dispose() { disposed = true; crucible?.dispose(); operationVersion++; sourceVersion++; reads.dispose(); closeShixiang(false); const cardDialog = root.querySelector<HTMLDialogElement>('.alchemy-card-reader'); if (cardDialog?.open) cardDialog.close(); handCardIds = []; offReady(); offData(); offContext(); host.remove(); },
   };
 }
 

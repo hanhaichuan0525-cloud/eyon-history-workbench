@@ -1,3 +1,5 @@
+import { courtSheets } from './eclipse/sheets.ts';
+import { styleRuinComposer } from './eclipse/interactions.ts';
 import type { WorkbenchStatusDetail } from '../runtime/facade.ts';
 import { isTaskBusy } from '../runtime/taskStatus.ts';
 import { preserveDomState, ViewRefreshGuard } from './viewRefresh.ts';
@@ -121,7 +123,7 @@ export function mountRuinWorkbench(
   });
   container.replaceChildren(host);
   const butterflyContainer = document.createElement('div');
-  const butterfly = mountButterflyWorkbench(butterflyContainer, client);
+  const butterfly = mountButterflyWorkbench(butterflyContainer, client, options.embedded);
   let theme = options.theme ?? 'light';
   const reads = new ViewRefreshGuard(() => client.contextRevision());
   const mutations = new ViewRefreshGuard(() => client.contextRevision());
@@ -668,7 +670,7 @@ export function mountRuinWorkbench(
     const scrollLeft = previousTimeline?.scrollLeft ?? 0;
 
     root.innerHTML = `
-      <style>${ruinCss}\n${creativeCss}\n${courtModuleCss}</style>
+      <style>${ruinCss}\n${creativeCss}\n${courtModuleCss}${options.embedded ? courtSheets(root, 'ruin') : ''}</style>
       <main class="ruin-app ${options.embedded ? 'ruin-embedded' : ''}" data-theme="${theme}">
         <nav class="ruin-subtabs ${options.embedded ? 'embedded-subtabs' : ''}" aria-label="墟境探索子模块">
           ${RUIN_PANELS.map(panel => `<button type="button" data-ruin-panel="${panel}" aria-current="${state.panel === panel ? 'page' : 'false'}" ${!canOpenRuinPanel(state.runtime, panel) ? `disabled title="${panel === 'generation' ? '遣返现世后解锁' : '进入墟境后解锁'}"` : ''}>${{ generation: '墟境生成', tasks: '墟境任务', butterfly: '蝴蝶效应' }[panel]}</button>`).join('')}
@@ -683,6 +685,7 @@ export function mountRuinWorkbench(
       </main>`;
     root.querySelector('[data-butterfly-panel]')?.append(butterflyContainer);
     bind();
+    if (options.embedded) styleRuinComposer(root);
     restore();
     const timeline = root.querySelector<HTMLElement>('[data-timeline]');
     if (timeline) timeline.scrollLeft = scrollLeft;

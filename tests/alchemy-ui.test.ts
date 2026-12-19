@@ -178,7 +178,7 @@ test('因果炼金与事相博物馆对齐墟境布局按钮、品质图标配�
   for (const form of ['人物', '物品', '民俗', '仪式', '信仰', '组织', '生物', '地点']) {
     assert.match(ui, new RegExp(`${form}:`, 'u'));
   }
-  assert.match(ui, /生物: '<path/u);
+  assert.match(ui, /生物: `<path/u);
   assert.match(ui, /ax-forge-resonances/u);
   assert.match(css, /\[data-category="生物"\]/u);
   assert.match(css, /\.ax-resonance-pill/u);

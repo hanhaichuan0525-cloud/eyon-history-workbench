@@ -1,3 +1,5 @@
+import { courtSheets } from './eclipse/sheets.ts';
+import { addWindowTracery } from './eclipse/interactions.ts';
 import type { GenerationSettings } from '../runtime/settings.ts';
 import {
   normalizeCustomApiBaseUrl,
@@ -265,7 +267,7 @@ export function mountSettingsWorkbench(
       canonMemory = null;
     }
     root.innerHTML = `
-      <style>${settingsCss}\n${courtModuleCss}</style>
+      <style>${settingsCss}\n${courtModuleCss}${courtSheets(root, 'settings')}</style>
       <div class="settings">
         ${renderVersionBar()}
         <nav class="settings-nav" aria-label="设置分类">
@@ -285,6 +287,7 @@ export function mountSettingsWorkbench(
     applyAppearance(host, appearance);
     hydrateWorkbenchIcons(root);
     bind();
+    addWindowTracery(root, '.launcher-banner');
     restore();
   }
 

@@ -1,3 +1,8 @@
+import { courtSheets } from './eclipse/sheets.ts';
+import { createArchiveShelf } from './eclipse/shelf.ts';
+import { styleButterfly } from './eclipse/readers.ts';
+import { ic } from './eclipse/ornaments.ts';
+import { recolor } from './eclipse/art.ts';
 import type { RuinRuntimeSnapshot } from '../adapters/host.ts';
 import type { ButterflyRecord } from '../storage/butterflies.ts';
 import { resolveExplicitLampMode, type MemoryLampMode } from '../storage/ruinReferences.ts';
@@ -34,6 +39,7 @@ export function mountTimelineWorkbench(
 ): TimelineWorkbenchHandle {
   const host = container.ownerDocument.createElement('div');
   const root = host.attachShadow({ mode: 'open' });
+  const paintShelf = createArchiveShelf();
   container.replaceChildren(host);
   let appearance: WorkbenchAppearance = {
     mode: options.theme ?? 'light', accent: 'jade', text: 'neutral', proseFont: 'zhenkai', readingSize: 14, readingSizeVersion: 1,
@@ -58,7 +64,7 @@ export function mountTimelineWorkbench(
     return explicit === 'red' || (explicit === null && state.mutedRunIds.includes(runId));
   };
   // Keep the top-layer element stable through refreshes; only its trusted template changes.
-  root.innerHTML = `<style>${courtModuleCss}\n${timelineCss}</style><section class="workbench" ${options.embedded ? 'data-embedded' : ''}></section>
+  root.innerHTML = `<style>${courtModuleCss}\n${timelineCss}${options.embedded ? courtSheets(root, 'timeline') : ''}</style><section class="workbench" ${options.embedded ? 'data-embedded' : ''}></section>
     <dialog class="archive-reader" aria-labelledby="eyon-dossier-title"></dialog>`;
   const main = root.querySelector<HTMLElement>('.workbench')!;
   const reader = root.querySelector<HTMLDialogElement>('.archive-reader')!;
@@ -218,6 +224,7 @@ export function mountTimelineWorkbench(
         <div class="archive-list">${items.length ? renderArchiveCollection(items) : '<p class="empty-state">当前聊天尚无蝴蝶效应档案</p>'}</div>
       </section>`}
       ${renderArchiveContextMenu(items)}`;
+    if (options.embedded) paintShelf(main, appearance.mode);
     updateReader(); restore();
     if (focusArchiveAfterRender) {
       focusArchiveAfterRender = false;
@@ -309,7 +316,7 @@ export function mountTimelineWorkbench(
             : !item.retryable && explicit === 'green'
               ? ' is-green'
               : '';
-        return `<button class="archive-row${muted ? ' is-muted' : ''}" type="button" data-run-id="${escapeHtml(item.record.runId)}" aria-haspopup="dialog">
+        return `<button data-scope="${escapeHtml(item.record.result.effect.scope)}" class="archive-row${muted ? ' is-muted' : ''}" type="button" data-run-id="${escapeHtml(item.record.runId)}" aria-haspopup="dialog">
         <span class="archive-mark" aria-hidden="true">${bookIcon}</span><span class="archive-copy"><strong>${text(timelineDisplayTitle(item.title))}</strong>
         <span class="archive-meta"><span>${text(item.record.result.effect.scope)}</span><span class="archive-status${statusCls}">${muted ? '红灯禁用' : `${text(item.statusLabel)}${lampSuffix}`}</span>
         <span class="archive-date">${text(item.record.request?.anchors?.ruinEntry?.time || '时刻未记录')}</span></span></span>
@@ -346,7 +353,9 @@ export function mountTimelineWorkbench(
     const markup = renderArchiveDetail(item);
     if (markup !== readerMarkup) {
       const restore = preserveDomState(root), scroll = reader.scrollTop;
-      reader.innerHTML = markup; readerMarkup = markup; restore(); reader.scrollTop = scroll;
+      reader.innerHTML = markup;
+      if (options.embedded) styleButterfly(reader, appearance.mode);
+      readerMarkup = markup; restore(); reader.scrollTop = scroll;
     }
     if (!readerShown) {
       readerShown = true;
@@ -357,7 +366,7 @@ export function mountTimelineWorkbench(
   }
   function renderArchiveDetail(item: ButterflyArchiveItem): string {
     const effect = item.record.result.effect;
-    return `<article class="causal-dossier"><header class="dossier-head"><div><span class="reader-kind">蝴蝶效应</span>
+    return `<article class="causal-dossier" data-scope="${escapeHtml(effect.scope)}"><header class="dossier-head"><div><span class="reader-kind">蝴蝶效应</span>
       <h2 id="eyon-dossier-title">${text(timelineDisplayTitle(item.title))}</h2><p class="dossier-badges">${text(effect.scope)} <span aria-hidden="true">·</span> ${text(item.statusLabel)}</p></div>
       <button type="button" class="reader-close" data-reader-close aria-label="关闭档案">×</button></header>
       <details class="reading-settings" data-reading-settings><summary>阅读设置</summary><div class="court-font-controls">
@@ -384,6 +393,7 @@ export function mountTimelineWorkbench(
   }
   function setAppearance(next: WorkbenchAppearance): void {
     appearance = next; applyAppearance(host, next); main.dataset.theme = next.mode; reader.dataset.theme = next.mode;
+    if (host.shadowRoot) recolor(host.shadowRoot, next.mode);
   }
   root.addEventListener('keydown', event => {
     if ((event as KeyboardEvent).key === 'Escape' && state.contextMenu) {
@@ -406,6 +416,8 @@ export function mountTimelineWorkbench(
       position.y = Math.max(8, Math.min(position.y, window.innerHeight - height - 8));
       menu.style.left = `${position.x}px`;
       menu.style.top = `${position.y}px`;
+      menu.tabIndex = -1;
+      menu.focus({ preventScroll: true });
     }
   });
   root.addEventListener('click', event => {
@@ -435,6 +447,7 @@ export function mountTimelineWorkbench(
       root.querySelector('.time-stack')?.setAttribute('data-time-view', state.timeView);
       root.querySelectorAll<HTMLElement>('[data-plane]').forEach(plane => { const hidden = plane.dataset.plane !== state.timeView; plane.inert = hidden; plane.setAttribute('aria-hidden', String(hidden)); });
       button.textContent = state.timeView === 'ruin' ? '查看现实锚点' : '查看墟境';
+      if (options.embedded) button.insertAdjacentHTML('afterbegin', ic('switch'));
       root.querySelector('[data-time-announcement]')!.textContent = `正在查阅${state.timeView === 'ruin' ? '墟境时空' : '现实锚点'}`;
     } else if (button.hasAttribute('data-run-id')) { state.selectedRunId = button.dataset.runId ?? ''; updateReader(); }
     else if (button.hasAttribute('data-reader-close')) closeReader();

@@ -1,11 +1,5 @@
-import palaceNight from './assets/court/palace-night.webp';
-import palaceDay from './assets/court/palace-day.webp';
-import title from './assets/court/court-title.webp';
-import crest from './assets/court/crest.webp';
 import kai from './assets/court/LXGWZhenKaiGB-Regular.woff2';
 import blackletter from './assets/court/UnifrakturMaguntia-Book.woff2';
-
-export const COURT_ART = { palaceNight, palaceDay, title, crest };
 
 // Register in the owning document, not in a shadow stylesheet: nested module
 // shadows share these faces without injecting global selectors or remote URLs.
